@@ -39,11 +39,11 @@ const CARRY_CRAFT_KEY: Record<CarryItem['kind'], string> = {
   COOKED_KIBBEH: 'food_kibbeh',
   BASBOUSA_TRAY: 'food_basbousa',
   LENTIL_PACK: 'st_soup_pot',
-  CLEAN_BOWL: 'st_sink',
-  DIRTY_BOWL: 'st_sink',
-  SOUP_BOWL_FULL: 'st_soup_pot',
-  BURNED_WASTE: 'food_wrap_sleeved',
-  WRAP_ITEM: 'food_wrap_sleeved',
+  CLEAN_BOWL: 'prop_bowl_clean',
+  DIRTY_BOWL: 'prop_bowl_clean',
+  SOUP_BOWL_FULL: 'food_soup_bowl',
+  BURNED_WASTE: 'food_wrap_bare',
+  WRAP_ITEM: 'food_wrap_bare',
   EXTINGUISHER: 'st_extinguisher',
 };
 
@@ -76,6 +76,8 @@ export interface DioramaCallbacks {
   onSmartDispatch: (gx: number, gy: number) => void;
   onSwipeDash: (dirX: number, dirY: number) => void;
   onThrowRaw: (gx: number, gy: number) => void;
+  onSpitSwipeStroke: () => void;
+  onSwapActor: () => void;
 }
 
 /**
@@ -103,6 +105,8 @@ export class DioramaKitchenView {
   private readonly dynamicOverlayLayer = new Container();
   private readonly throwAimLine = new Graphics();
   private readonly refillBeamLayer = new Graphics();
+  private readonly spitShaveLayer = new Container();
+  private readonly swapActorBtn = new Container();
 
   private readonly stationNodes = new Map<string, Container>();
   private readonly stationDigests = new Map<string, string>();
@@ -113,6 +117,8 @@ export class DioramaKitchenView {
   private lastDynamicDigest = '';
   private lastDecalDigest = '';
   private lastQueueDigest = '';
+  private lastSpitShaveDigest = '';
+  private lastSwapDigest = '';
   private hintSourceType: string | null = null;
   private hintFromX = 375;
   private hintTimer = 0;
@@ -157,6 +163,8 @@ export class DioramaKitchenView {
       this.dynamicOverlayLayer,
       this.refillBeamLayer,
       this.throwAimLine,
+      this.spitShaveLayer,
+      this.swapActorBtn,
     );
 
     const p1Built = this.createWoolActorNode('P1');
@@ -203,12 +211,55 @@ export class DioramaKitchenView {
       const pos = this.view.toLocal(ev.global);
       const dist = Math.hypot(pos.x - this.dragStart.x, pos.y - this.dragStart.y);
       this.throwAimLine.clear();
-      if (dist >= 38) {
-        this.throwAimLine
-          .moveTo(this.dragStart.x, this.dragStart.y)
-          .lineTo(pos.x, pos.y)
-          .stroke({ color: 0xfde047, width: 4, alpha: 0.85 });
-        this.throwAimLine.circle(pos.x, pos.y, 11).stroke({ color: 0xfde047, width: 3 });
+      if (dist >= 34) {
+        const activeActor = this.lastStateRef
+          ? this.lastStateRef.actors[this.lastStateRef.activeControlledId]
+          : null;
+        const canThrow = Boolean(activeActor?.holding && RAW_THROWABLE_KINDS.has(activeActor.holding.kind));
+        if (canThrow && activeActor && this.lastStateRef) {
+          // Step 10: Curved white cotton-thread quadratic Bezier parabola + target snap halo!
+          const from = gridToScreen(this.proj, activeActor.x, activeActor.y);
+          const tgtCell = mapPointToCell(pos.x, pos.y);
+          const dst = tgtCell ? gridToScreen(this.proj, tgtCell.x, tgtCell.y) : pos;
+          const midX = (from.x + dst.x) / 2;
+          const midY = Math.min(from.y, dst.y) - 58;
+          const receiver =
+            this.lastStateRef.actors[activeActor.id === 'P1' ? 'AI_OR_P2' : 'P1'];
+          let isGoodTarget = false;
+          if (tgtCell) {
+            if (receiver.x >= 0 && Math.hypot(receiver.x - tgtCell.x, receiver.y - tgtCell.y) <= 1.35) {
+              isGoodTarget = true;
+            } else {
+              const st = this.lastStateRef.stations.get(`${tgtCell.x},${tgtCell.y}`);
+              if (st && ['CHOP', 'FRYER', 'SOUP_POT', 'SINK', 'PASS', 'SPIT'].includes(st.type)) {
+                isGoodTarget = true;
+              }
+            }
+          }
+          const arcColor = isGoodTarget ? 0x86efac : 0xfbf7ee;
+          const segs = 12;
+          for (let i = 0; i < segs; i += 2) {
+            const t0 = i / segs;
+            const t1 = Math.min(1, (i + 1.2) / segs);
+            const qx = (t: number) => (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * midX + t * t * dst.x;
+            const qy = (t: number) => (1 - t) * (1 - t) * (from.y - 18) + 2 * (1 - t) * t * midY + t * t * dst.y;
+            this.throwAimLine
+              .moveTo(qx(t0), qy(t0))
+              .lineTo(qx(t1), qy(t1))
+              .stroke({ color: arcColor, width: 4, alpha: 0.92, cap: 'round' });
+          }
+          this.throwAimLine
+            .circle(dst.x, dst.y, 18)
+            .fill({ color: arcColor, alpha: 0.22 })
+            .stroke({ color: arcColor, width: 3.2 });
+        } else {
+          // Dash direction arrow
+          this.throwAimLine
+            .moveTo(this.dragStart.x, this.dragStart.y)
+            .lineTo(pos.x, pos.y)
+            .stroke({ color: 0xfde047, width: 4, alpha: 0.85 });
+          this.throwAimLine.circle(pos.x, pos.y, 11).stroke({ color: 0xfde047, width: 3 });
+        }
       }
     });
 
@@ -222,7 +273,7 @@ export class DioramaKitchenView {
         const dx = pos.x - start.x;
         const dy = pos.y - start.y;
         const dist = Math.hypot(dx, dy);
-        if (dist >= 42) {
+        if (dist >= 38) {
           // Swipe with throwable raw item -> throw across gap; otherwise instant Swipe-Dash dodge!
           const activeActor = this.lastStateRef
             ? this.lastStateRef.actors[this.lastStateRef.activeControlledId]
@@ -365,6 +416,8 @@ export class DioramaKitchenView {
         st.y,
         st.state,
         Math.round(st.progress * 10),
+        Math.round(st.extinguishProgress * 10),
+        Math.round(st.washProgress * 10),
         st.spitPortions,
         st.item?.kind ?? '',
         st.hasExtinguisher ? 1 : 0,
@@ -385,6 +438,8 @@ export class DioramaKitchenView {
 
     this.syncActor('P1', state.actors.P1, state.activeControlledId === 'P1', splitPx);
     this.syncActor('AI_OR_P2', state.actors.AI_OR_P2, state.activeControlledId === 'AI_OR_P2', splitPx);
+    this.syncSpitShaveOverlay(state, splitPx);
+    this.syncSwapActorButton(state);
 
     // Airborne projectiles & rats
     const dynDigest =
@@ -573,11 +628,21 @@ export class DioramaKitchenView {
     const h = this.proj.tileH;
     const isConveyor = st.type.startsWith('CONVEYOR');
     const cfg = STATION_CRAFT_MAP[st.type];
+    const isPerimeter =
+      st.x === 0 || st.x === this.proj.cols - 1 || st.y === 0 || st.y === this.proj.rows - 1;
 
-    // 1. Contact shadow
-    const shadow = new Graphics();
-    shadow.ellipse(2, h * 0.28, w * 0.44, h * 0.26).fill({ color: 0x160d08, alpha: 0.34 });
-    node.addChild(shadow);
+    // Eliminate the 22 repetitive floating empty wooden cubes around perimeter walls!
+    // Perimeter built-in wooden cabinetry is already baked seamlessly into the stall interior in StaticStageBaker.
+    if (st.type === 'COUNTER' && isPerimeter && !st.item && !st.onFire) {
+      return;
+    }
+
+    // 1. Contact shadow (skip on baked perimeter cabinetry counters)
+    if (!(st.type === 'COUNTER' && isPerimeter)) {
+      const shadow = new Graphics();
+      shadow.ellipse(2, h * 0.28, w * 0.44, h * 0.24).fill({ color: 0x160d08, alpha: 0.3 });
+      node.addChild(shadow);
+    }
 
     // 2. Balsa counter block / conveyor track + handcrafted appliance sprite
     if (isConveyor) {
@@ -593,25 +658,33 @@ export class DioramaKitchenView {
       });
       arr.anchor.set(0.5);
       node.addChild(arr);
+    } else if (st.type === 'PASS') {
+      // Warm wide wooden Pass-Through Counter Window bridging directly to Foreground Workbench!
+      const hatch = new Graphics();
+      hatch
+        .roundRect(-w * 0.48, -h * 0.42, w * 0.96, h * 0.84, 8)
+        .fill({ color: 0xb98a56 })
+        .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
+      hatch
+        .roundRect(-w * 0.4, -h * 0.3, w * 0.8, h * 0.52, 6)
+        .fill({ color: 0xe8cc8c })
+        .stroke({ color: CRAFT_PALETTE.stitchRed, width: 1.8 });
+      drawDashedRect(hatch, -w * 0.34, -h * 0.24, w * 0.68, h * 0.4, CRAFT_PALETTE.stitchRed, 5, 3, 1.1);
+      node.addChild(hatch);
     } else {
       const counterTex = this.atlases.getCraftSprite('st_counter_wood');
-      if (counterTex && st.type !== 'SINK' && !st.type.startsWith('CRATE') && st.type !== 'FRIDGE_JUICE') {
+      const needsWoodenPedestal =
+        (st.type === 'COUNTER' && !isPerimeter) ||
+        st.type === 'WARMER_BASBOUSA' ||
+        st.type === 'TRASH' ||
+        st.type === 'RAT_HOLE';
+      if (counterTex && needsWoodenPedestal) {
         const baseSp = new Sprite(counterTex);
         baseSp.anchor.set(0.5, 0.56);
-        baseSp.width = Math.round(w * 0.96);
-        baseSp.height = Math.round(h * 1.06);
+        baseSp.width = Math.round(w * 0.92);
+        baseSp.height = Math.round(h * 1.0);
         baseSp.y = 4;
         node.addChild(baseSp);
-      }
-
-      if (st.type === 'PASS') {
-        const runner = new Graphics();
-        runner
-          .roundRect(-w * 0.38, -h * 0.34, w * 0.76, h * 0.5, 6)
-          .fill({ color: 0xe6c882 })
-          .stroke({ color: CRAFT_PALETTE.stitchRed, width: 1.8 });
-        drawDashedRect(runner, -w * 0.32, -h * 0.28, w * 0.64, h * 0.38, CRAFT_PALETTE.stitchRed, 5, 3, 1.2);
-        node.addChild(runner);
       }
 
       if (cfg && cfg.sprite !== 'st_counter_wood') {
@@ -619,7 +692,7 @@ export class DioramaKitchenView {
         if (spTex) {
           const sp = new Sprite(spTex);
           sp.anchor.set(0.5, 0.72);
-          const fit = st.type === 'SPIT' ? 1.12 : st.type === 'SINK' ? 1.0 : 0.9;
+          const fit = st.type === 'SPIT' ? 1.14 : st.type === 'SINK' ? 1.02 : 0.94;
           const maxDim = Math.round(Math.min(w, h * 1.12) * fit);
           const ratio = spTex.width / Math.max(1, spTex.height);
           if (ratio >= 1) {
@@ -632,7 +705,7 @@ export class DioramaKitchenView {
           if (st.type === 'EXTINGUISHER' && !st.hasExtinguisher) sp.alpha = 0.2;
           if (st.type === 'SPIT') {
             const meatRatio = st.spitPortions / Math.max(1, st.spitMaxPortions);
-            sp.scale.x *= 0.78 + 0.22 * meatRatio;
+            sp.scale.x *= 0.76 + 0.24 * meatRatio;
           }
           sp.y = st.type === 'SPIT' ? 14 : 10;
           node.addChild(sp);
@@ -644,11 +717,24 @@ export class DioramaKitchenView {
         if (itemTex) {
           const isp = new Sprite(itemTex);
           isp.anchor.set(0.5);
-          const idim = Math.round(Math.min(w, h) * 0.58);
+          const idim = Math.round(Math.min(w, h) * 0.56);
           isp.width = idim;
           isp.height = idim;
           isp.y = -10;
           node.addChild(isp);
+        }
+      }
+
+      // Show clean porcelain bowl stack beside Sink W
+      if (st.type === 'SINK' && st.cleanBowlsReady > 0) {
+        const bTex = this.atlases.getCraftSprite('prop_bowl_clean');
+        if (bTex) {
+          const bsp = new Sprite(bTex);
+          bsp.anchor.set(0.5);
+          bsp.width = 28;
+          bsp.height = 28;
+          bsp.position.set(w * 0.28, -14);
+          node.addChild(bsp);
         }
       }
     }
@@ -697,7 +783,7 @@ export class DioramaKitchenView {
       }
     }
 
-    // 5. Matte progress bar (PROCESSING) & bold "出锅!" callout (READY)
+    // 5. Matte progress bar (PROCESSING / SINK wash / EXTINGUISHER spray) & bold "出锅!" callout (READY)
     if (st.state === 'PROCESSING') {
       const bar = new Graphics();
       bar
@@ -706,7 +792,17 @@ export class DioramaKitchenView {
         .stroke({ color: CRAFT_PALETTE.kraft, width: 1.2 });
       bar
         .roundRect(-24, -44, Math.max(4, 48 * st.progress), 6, 3)
-        .fill({ color: 0xd99b38 });
+        .fill({ color: st.type === 'CHOP' ? 0xf59e0b : 0x5d9c59 });
+      node.addChild(bar);
+    } else if (st.type === 'SINK' && st.washProgress > 0) {
+      const bar = new Graphics();
+      bar
+        .roundRect(-26, -46, 52, 10, 4)
+        .fill({ color: CRAFT_PALETTE.walnutDeep })
+        .stroke({ color: 0xbae6fd, width: 1.2 });
+      bar
+        .roundRect(-24, -44, Math.max(4, 48 * Math.min(1, st.washProgress / 1.8)), 6, 3)
+        .fill({ color: 0x38bdf8 });
       node.addChild(bar);
     } else if (st.state === 'READY') {
       const bobY = -54 - Math.abs(Math.sin(this.animClock * 6)) * 4;
@@ -754,12 +850,24 @@ export class DioramaKitchenView {
         .stroke({ color: 0xfef3c7, width: 2 });
       node.addChild(extBadge);
       const extTxt = new Text({
-        text: '点我灭火!',
+        text: st.extinguishProgress > 0 ? '喷射灭火…' : '点我灭火!',
         style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfef3c7 },
       });
       extTxt.anchor.set(0.5);
       extTxt.position.set(0, -52);
       node.addChild(extTxt);
+
+      if (st.extinguishProgress > 0) {
+        const sprayBar = new Graphics();
+        sprayBar
+          .roundRect(-28, -36, 56, 8, 4)
+          .fill({ color: 0x1e130c })
+          .stroke({ color: 0xfbf7ee, width: 1 });
+        sprayBar
+          .roundRect(-26, -34, Math.max(4, 52 * Math.min(1, st.extinguishProgress / 1.8)), 4, 2)
+          .fill({ color: 0xf8fafc });
+        node.addChild(sprayBar);
+      }
     } else if (st.state === 'EXTINGUISHED_CHAR') {
       const charG = new Graphics();
       charG
@@ -839,6 +947,160 @@ export class DioramaKitchenView {
     if (marker) {
       marker.visible = isActiveControlled;
     }
+  }
+
+  /** Step 03: In-place Vertical Shawarma Spit Knife-Shaving Track Overlay */
+  private syncSpitShaveOverlay(state: StageState, splitPx: number): void {
+    const active = state.activeSpitShave;
+    const digest = active ? `${active.stationKey}:${active.strokesDone}:${active.strokesNeeded}` : 'none';
+    if (digest === this.lastSpitShaveDigest) return;
+    this.lastSpitShaveDigest = digest;
+
+    this.spitShaveLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    if (!active) return;
+
+    const st = state.stations.get(active.stationKey);
+    if (!st) return;
+
+    const scr = gridToScreen(this.proj, st.x, st.y);
+    const truckShift = this.hasTruckSplit ? (st.x <= 2 ? -splitPx : st.x >= 4 ? splitPx : 0) : 0;
+    const cardW = 144;
+    const cardH = 188;
+    const cx = Math.max(14, Math.min(750 - cardW - 14, Math.round(scr.x + truckShift + 42)));
+    const cy = Math.max(KITCHEN_TOP_Y + 12, Math.min(KITCHEN_TOP_Y + KITCHEN_HEIGHT - cardH - 12, Math.round(scr.y - 76)));
+
+    const card = new Container();
+    card.position.set(cx, cy);
+    card.eventMode = 'static';
+    card.cursor = 'ns-resize';
+
+    const bg = new Graphics();
+    bg.roundRect(0, 0, cardW, cardH, 14)
+      .fill({ color: CRAFT_PALETTE.linen, alpha: 0.96 })
+      .stroke({ color: CRAFT_PALETTE.terracotta, width: 3 });
+    drawDashedRect(bg, 5, 5, cardW - 10, cardH - 10, CRAFT_PALETTE.stitchRed, 6, 4, 1.2);
+    card.addChild(bg);
+
+    const spitTex = this.atlases.getCraftSprite('st_spit');
+    if (spitTex) {
+      const sp = new Sprite(spitTex);
+      sp.anchor.set(0.5);
+      sp.width = 74;
+      sp.height = 104;
+      sp.position.set(50, 96);
+      card.addChild(sp);
+    }
+
+    const knifeTex = this.atlases.getCraftSprite('prop_knife_spit');
+    const knifeSp = knifeTex ? new Sprite(knifeTex) : null;
+    if (knifeSp) {
+      knifeSp.anchor.set(0.5);
+      knifeSp.width = 76;
+      knifeSp.height = 76;
+      knifeSp.position.set(92, 62);
+      card.addChild(knifeSp);
+    }
+
+    // Downward stitch arrow guide
+    const guide = new Graphics();
+    guide.moveTo(116, 48).lineTo(116, 134).stroke({ color: CRAFT_PALETTE.terracotta, width: 3.5, cap: 'round' });
+    guide.poly([109, 126, 123, 126, 116, 140]).fill({ color: CRAFT_PALETTE.terracotta });
+    card.addChild(guide);
+
+    const title = new Text({
+      text: `↓ 下滑削肉 ${active.strokesDone}/${active.strokesNeeded}`,
+      style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
+    });
+    title.anchor.set(0.5);
+    title.position.set(cardW / 2, 22);
+    card.addChild(title);
+
+    const hint = new Text({
+      text: '按住向下划切',
+      style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '800', fill: CRAFT_PALETTE.espresso },
+    });
+    hint.anchor.set(0.5);
+    hint.position.set(cardW / 2, cardH - 18);
+    card.addChild(hint);
+
+    let startY: number | null = null;
+    let stroked = false;
+    card.on('pointerdown', (ev) => {
+      ev.stopPropagation();
+      startY = ev.global.y;
+      stroked = false;
+    });
+    card.on('pointermove', (ev) => {
+      if (startY === null || stroked) return;
+      ev.stopPropagation();
+      const dy = ev.global.y - startY;
+      if (knifeSp) knifeSp.y = Math.max(54, Math.min(136, 62 + dy * 0.9));
+      if (dy >= 28) {
+        stroked = true;
+        startY = null;
+        this.callbacks.onSpitSwipeStroke();
+      }
+    });
+    card.on('pointerup', (ev) => {
+      ev.stopPropagation();
+      // Gentle downward tap accessibility fallback if user simply taps the knife card
+      if (!stroked && startY !== null && Math.abs(ev.global.y - startY) < 12) {
+        this.callbacks.onSpitSwipeStroke();
+      }
+      startY = null;
+      stroked = false;
+      if (knifeSp) knifeSp.y = 62;
+    });
+
+    this.spitShaveLayer.addChild(card);
+  }
+
+  /** Step 12: Right-Pillar Dual-Chef Swap Badge (`切老头 / 切主厨`) */
+  private syncSwapActorButton(state: StageState): void {
+    const show = state.actors.AI_OR_P2.x >= 0 && state.mode !== 'coop_2p';
+    const digest = show ? `${state.activeControlledId}:${state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0}` : 'hide';
+    if (digest === this.lastSwapDigest) return;
+    this.lastSwapDigest = digest;
+
+    this.swapActorBtn.removeChildren().forEach((c) => c.destroy({ children: true }));
+    if (!show) return;
+
+    const btn = new Container();
+    btn.position.set(674, KITCHEN_TOP_Y + 12);
+    btn.eventMode = 'static';
+    btn.cursor = 'pointer';
+    btn.on('pointerdown', (ev) => {
+      ev.stopPropagation();
+      this.callbacks.onSwapActor();
+    });
+
+    const isOldMan = state.activeControlledId === 'AI_OR_P2';
+    const bg = new Graphics();
+    bg.roundRect(0, 0, 64, 68, 12)
+      .fill({ color: isOldMan ? 0xf6e3a8 : CRAFT_PALETTE.linen })
+      .stroke({ color: isOldMan ? 0xd97706 : CRAFT_PALETTE.kraftEdge, width: 2.4 });
+    drawDashedRect(bg, 4, 4, 56, 60, CRAFT_PALETTE.stitchRed, 4, 3, 1.1);
+    btn.addChild(bg);
+
+    const pTex = this.atlases.getCraftSprite(isOldMan ? 'char_chef_main' : 'portrait_oldman');
+    if (pTex) {
+      const sp = new Sprite(pTex);
+      sp.anchor.set(0.5);
+      sp.width = 38;
+      sp.height = 38;
+      sp.position.set(32, 24);
+      btn.addChild(sp);
+    }
+
+    const lbl = new Text({
+      text: isOldMan ? '切主厨' : '切老头',
+      style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+    });
+    lbl.anchor.set(0.5);
+    lbl.position.set(32, 54);
+    btn.addChild(lbl);
+
+    this.swapActorBtn.addChild(btn);
   }
 
   public destroy(): void {

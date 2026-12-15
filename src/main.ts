@@ -217,12 +217,91 @@ async function bootstrap(): Promise<void> {
     },
     getSave: () => saveStore.getState(),
     getStageSnapshot: () => activeStage?.sim.exportNetworkSnapshot() ?? null,
+    getActiveSim: () => activeStage?.sim ?? null,
     launchStage: (cfg: StageConfig) => launchStage(cfg),
     previewSettlement: (outcome: import('@sim/types').StageOutcome) =>
       activeStage?.previewSettlement(outcome),
   };
 
   hideBootDom();
+
+  // Optional QA scenario presets for deterministic mobile visual verification (`?qaPreset=...`)
+  const qaPreset = params.get('qaPreset');
+  if (qaPreset === '1-2-fire') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-2', seed: 100 });
+    stage.sim.state.countdownTimer = 0;
+    for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
+    for (const st of stage.sim.state.stations.values()) {
+      if (st.type === 'FRYER') {
+        st.onFire = true;
+        st.state = 'BURNED_ON_FIRE';
+        st.item = { kind: 'COOKED_FRIES' };
+        st.extinguishProgress = 0.85;
+        stage.sim.state.actors.P1.x = Math.min(stage.sim.state.cols - 2, st.x + 1);
+        stage.sim.state.actors.P1.y = st.y;
+        stage.sim.state.actors.P1.holding = { kind: 'EXTINGUISHER' };
+        break;
+      }
+    }
+    stage.sim.state.workbench.stagingSlots[0] = {
+      id: 701,
+      tortillaLaid: true,
+      bitmask: 0x000d,
+      rolled: true,
+      rollAnimTimer: 0,
+      grilled: true,
+      burned: false,
+      packaged: true,
+    };
+  } else if (qaPreset === '1-5-beggar-thief') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-5', seed: 15 });
+    stage.sim.state.countdownTimer = 0;
+    for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
+    stage.sim.state.remainingSec = 8;
+    stage.sim.state.customers[0] = {
+      slotIndex: 0,
+      customerId: 901,
+      npcId: 'NPC_CUST_BEGGAR',
+      nameCn: '逃单街头乞丐',
+      role: 'customer_beggar',
+      strictAccuracy: false,
+      tipMultiplier: 1,
+      phase: 'BEGGAR_FLEEING',
+      phaseTimer: 1.8,
+      patience: 30,
+      maxPatience: 35,
+      expression: 'SWEAT',
+      items: [],
+      pendingGold: 42,
+      bonksNeeded: 2,
+      bonksDone: 1,
+      isSultan: false,
+      lateralX: 0.64,
+      exitX: 0.95,
+      basbousaFed: false,
+      patienceFreezeTimer: 0,
+    };
+    stage.sim.state.thief = {
+      active: true,
+      hp: 2,
+      maxHp: 3,
+      stealTimer: 1.9,
+      targetCoinId: 910,
+      stunTimer: 0,
+    };
+    stage.sim.state.coinPiles = [
+      { id: 910, slotIndex: 1, amount: 42, xRatio: 0.28, age: 1.2 },
+      { id: 911, slotIndex: 2, amount: 58, xRatio: 0.68, age: 0.5 },
+    ];
+  } else if (qaPreset === '2-1-split-trucks') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '2-1', seed: 21 });
+    stage.sim.state.countdownTimer = 0;
+    for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
+    stage.sim.state.gimmicks.truckTimer = 16.0;
+    stage.sim.state.gimmicks.truckSplitActive = true;
+    stage.sim.state.gimmicks.truckSplitOffset = 1.0;
+    stage.sim.state.actors.P1.holding = { kind: 'RAW_POTATO' };
+  }
 
   // Optional direct settlement preview URL param for automated visual QA (`?previewSettlement=3star|0star`)
   const previewMode = params.get('previewSettlement');

@@ -7,7 +7,6 @@ import {
   addIngredientToWrap,
   createFreshWrap,
   evaluateWrapDelivery,
-  findMatchingCustomerSlots,
   parseHexBitmask,
 } from '@sim/WrapAssembly';
 import { computeActiveWorkbenchScope } from '@sim/WorkbenchVisibility';
@@ -96,10 +95,19 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     const firstCust = sim.state.customers.find((c) => c && c.phase === 'WAITING');
     expect(firstCust).toBeDefined();
 
-    // Lay tortilla, add meat, roll, serve to first customer (1-1 first 2 orders are forced R01 classic!)
+    // Lay tortilla, add meat, roll, sleeve in red-white paper bag, serve to first customer!
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    // Bare rolled wrap must NOT be accepted before red-white paper sleeve!
+    sim.dispatch({
+      type: 'WB_SERVE_WRAP',
+      customerSlot: firstCust!.slotIndex,
+      wrapSource: 'active',
+    });
+    expect(sim.state.servedOrders).toBe(0);
+
+    sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: -1 });
     sim.dispatch({
       type: 'WB_SERVE_WRAP',
       customerSlot: firstCust!.slotIndex,
@@ -142,8 +150,8 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     }
     expect(fryerKey).not.toBe('');
 
-    // Tick 4s -> enters OVERCOOK_WARN
-    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    // Tick 4.5s -> enters OVERCOOK_WARN (4.0s grace window)
+    for (let i = 0; i < 45; i++) sim.tick(0.1);
     expect(sim.state.stations.get(fryerKey)?.state).toBe('OVERCOOK_WARN');
 
     // Tick 4.5s more -> BURNED_ON_FIRE!
@@ -152,13 +160,12 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     expect(burning.onFire).toBe(true);
     expect(burning.state).toBe('BURNED_ON_FIRE');
 
-    // Hand extinguisher directly to P1 next to fryer and put out fire
+    // Hand extinguisher to P1 next to fryer -> tap starts 1.8s continuous foam spray!
     sim.state.actors.P1.holding = { kind: 'EXTINGUISHER' };
     sim.state.actors.P1.x = burning.x;
     sim.state.actors.P1.y = Math.min(sim.state.rows - 1, burning.y + 1);
-    for (let t = 0; t < 4; t++) {
-      sim.dispatch({ type: 'TAP_TILE', x: burning.x, y: burning.y });
-    }
+    sim.dispatch({ type: 'TAP_TILE', x: burning.x, y: burning.y });
+    for (let t = 0; t < 20; t++) sim.tick(0.1);
     expect(burning.onFire).toBe(false);
     expect(burning.state).toBe('EXTINGUISHED_CHAR');
   });
@@ -276,6 +283,7 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
                 sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'mayo' });
               }
               sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+              sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: -1 });
               sim.dispatch({ type: 'WB_SERVE_WRAP', customerSlot: c.slotIndex, wrapSource: 'active' });
               break;
             }
@@ -309,8 +317,8 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
   });
 });
 
-describe('Unified Core Interaction Redesign — Smart Dispatch, Auto-Refill, 1-Tap Extinguish & Auto-Serve', () => {
-  it('tapping an empty 0-stock meat bowl automatically dispatches P1 to Spit and flies meat back into bowl', () => {
+describe('V4 Authentic Dual-Core Gameplay — Zero Teleport, Real Overcooked Pipeline, 6-Step Shawarma & Street NPCs', () => {
+  it('tapping an empty 0-stock bowl ONLY emits EMPTY_TRAY_HINT and NEVER teleports or conjures stock', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -320,23 +328,161 @@ describe('Unified Core Interaction Redesign — Smart Dispatch, Auto-Refill, 1-T
     for (let i = 0; i < 25; i++) sim.tick(0.1);
     sim.drainEvents();
 
-    // Drain meat bowl completely to 0 and tap it!
     sim.state.workbench.trays.meat = 0;
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
-    expect(sim.state.actors.P1.taskQueue.length).toBeGreaterThanOrEqual(1);
+    const events = sim.drainEvents();
+    expect(events.some((e) => e.type === 'EMPTY_TRAY_HINT' && e.tray === 'meat' && e.sourceType === 'SPIT')).toBe(true);
+    expect(sim.state.actors.P1.taskQueue).toHaveLength(0);
 
-    let sawFlyRestock = false;
-    for (let i = 0; i < 40; i++) {
-      sim.tick(0.1);
-      for (const ev of sim.drainEvents()) {
-        if (ev.type === 'FLY_RESTOCK' && ev.tray === 'meat') sawFlyRestock = true;
-      }
-    }
-    expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
-    expect(sawFlyRestock).toBe(true);
+    // Tick 4s without walking -> meat must remain strictly 0!
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.meat).toBe(0);
   });
 
-  it('1-tap KITCHEN_SMART_DISPATCH on a burning fryer auto-fetches extinguisher, puts out fire & clears char', () => {
+  it('executes authentic Spit downward knife-shaving strokes -> Pass P delivery & J raw meat reload', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-4',
+      seed: 42,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+    sim.drainEvents();
+
+    const spit = Array.from(sim.state.stations.values()).find((s) => s.type === 'SPIT')!;
+    const pass = Array.from(sim.state.stations.values()).find((s) => s.type === 'PASS')!;
+    const meatCrate = Array.from(sim.state.stations.values()).find((s) => s.type === 'CRATE_MEAT')!;
+    expect(spit && pass && meatCrate).toBeTruthy();
+
+    // Tap SPIT -> chef walks over and opens activeSpitShave (2 downward strokes at Lv0!)
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: spit.x, y: spit.y });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    expect(sim.state.activeSpitShave).not.toBeNull();
+    expect(sim.state.activeSpitShave?.strokesNeeded).toBe(2);
+
+    sim.dispatch({ type: 'SPIT_SWIPE_STROKE' });
+    expect(sim.state.actors.P1.holding).toBeNull();
+    sim.dispatch({ type: 'SPIT_SWIPE_STROKE' });
+    expect(sim.state.activeSpitShave).toBeNull();
+    expect(sim.state.actors.P1.holding?.kind).toBe('COOKED_MEAT_PORTION');
+
+    // Deliver meat to Pass P -> tray increases & FLY_RESTOCK emitted!
+    sim.state.workbench.trays.meat = 0;
+    sim.drainEvents();
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: pass.x, y: pass.y });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    const events = sim.drainEvents();
+    expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
+    expect(events.some((e) => e.type === 'FLY_RESTOCK' && e.tray === 'meat')).toBe(true);
+
+    // Empty spit requires carrying RAW_MEAT_CONE from CRATE_MEAT (J)!
+    spit.spitPortions = 0;
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: spit.x, y: spit.y });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+    expect(spit.spitPortions).toBe(0);
+
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: meatCrate.x, y: meatCrate.y });
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    expect(sim.state.actors.P1.holding?.kind).toBe('RAW_MEAT_CONE');
+
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: spit.x, y: spit.y });
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    expect(spit.spitPortions).toBe(spit.spitMaxPortions);
+  });
+
+  it('executes authentic Overcooked O -> C (1.8s continuous chop) -> F (4.5s parallel fry) -> P fries loop', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 99,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    const crateO = Array.from(sim.state.stations.values()).find((s) => s.type === 'CRATE_POTATO')!;
+    const chopC = Array.from(sim.state.stations.values()).find((s) => s.type === 'CHOP')!;
+    const fryerF = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    const passP = Array.from(sim.state.stations.values()).find((s) => s.type === 'PASS')!;
+
+    sim.state.workbench.trays.fries = 0;
+
+    // Step 1: Pick RAW_POTATO from O
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: crateO.x, y: crateO.y });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    expect(sim.state.actors.P1.holding?.kind).toBe('RAW_POTATO');
+
+    // Step 2: Drop on C -> continuous 1.8s chop -> auto-picks up CHOPPED_POTATO!
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: chopC.x, y: chopC.y });
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    expect(sim.state.actors.P1.holding?.kind).toBe('CHOPPED_POTATO');
+
+    // Step 3: Drop into F -> hands free for 4.5s parallel fry!
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: fryerF.x, y: fryerF.y });
+    for (let i = 0; i < 20; i++) sim.tick(0.1);
+    expect(sim.state.actors.P1.holding).toBeNull();
+    expect(fryerF.state).toBe('PROCESSING');
+
+    // Tick 4.6s -> READY!
+    for (let i = 0; i < 46; i++) sim.tick(0.1);
+    expect(fryerF.state).toBe('READY');
+    expect(fryerF.item?.kind).toBe('COOKED_FRIES');
+
+    // Step 4: Scoop fries & walk to P -> fries tray increments!
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: fryerF.x, y: fryerF.y });
+    for (let i = 0; i < 20; i++) sim.tick(0.1);
+    expect(sim.state.actors.P1.holding?.kind).toBe('COOKED_FRIES');
+
+    sim.drainEvents();
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: passP.x, y: passP.y });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.fries).toBe(4);
+    expect(sim.drainEvents().some((e) => e.type === 'FLY_RESTOCK' && e.tray === 'fries')).toBe(true);
+  });
+
+  it('supports cross-gap slingshot THROW_RAW for CHOPPED_POTATO -> FRYER and DIRTY_BOWL -> SINK / shatter', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '3-4',
+      seed: 123,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    const sink = Array.from(sim.state.stations.values()).find((s) => s.type === 'SINK')!;
+    expect(sink).toBeDefined();
+
+    // 1. Throw DIRTY_BOWL cleanly into SINK
+    const beforeDirty = sink.dirtyBowlsWaiting;
+    sim.state.actors.P1.holding = { kind: 'DIRTY_BOWL' };
+    sim.dispatch({ type: 'THROW_RAW', targetX: sink.x, targetY: sink.y });
+    for (let i = 0; i < 10; i++) sim.tick(0.1);
+    expect(sink.dirtyBowlsWaiting).toBe(beforeDirty + 1);
+
+    // 2. Throw DIRTY_BOWL onto floor -> shatters (-15 score) and respawns in 3.0s
+    sim.state.score = 100;
+    sim.state.actors.P1.holding = { kind: 'DIRTY_BOWL' };
+    sim.dispatch({ type: 'THROW_RAW', targetX: 3, targetY: 3 });
+    for (let i = 0; i < 10; i++) sim.tick(0.1);
+    expect(sim.state.score).toBe(85);
+    expect(sim.state.pendingBowlRespawns.length).toBeGreaterThanOrEqual(1);
+
+    // 3. Throw CHOPPED_POTATO directly across split food-truck gap into idle FRYER on 2-1!
+    const sim21 = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '2-1',
+      seed: 21,
+    });
+    for (let i = 0; i < 25; i++) sim21.tick(0.1);
+    const fryer21 = Array.from(sim21.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    expect(fryer21).toBeDefined();
+    sim21.state.actors.P1.holding = { kind: 'CHOPPED_POTATO' };
+    sim21.dispatch({ type: 'THROW_RAW', targetX: fryer21.x, targetY: fryer21.y });
+    for (let i = 0; i < 10; i++) sim21.tick(0.1);
+    expect(fryer21.state).toBe('PROCESSING');
+    expect(fryer21.item?.kind).toBe('CHOPPED_POTATO');
+  });
+
+  it('1-tap KITCHEN_SMART_DISPATCH on a burning fryer fetches E, sprays 1.8s continuously, clears char & returns E', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -357,19 +503,18 @@ describe('Unified Core Interaction Redesign — Smart Dispatch, Auto-Refill, 1-T
     }
     expect(fryer).not.toBeNull();
 
-    // Single tap directly on the burning fryer!
     sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: fryer!.x, y: fryer!.y });
     expect(sim.state.actors.P1.taskQueue[0]?.kind).toBe('AUTO_EXTINGUISH');
 
-    // Run 5 seconds -> P1 walks to Extinguisher, sprints to Fryer, puts out fire, and returns extinguisher!
-    for (let i = 0; i < 50; i++) sim.tick(0.1);
+    // Run 7 seconds (real travel to E + travel to fryer + real 1.8s spray + return E!)
+    for (let i = 0; i < 70; i++) sim.tick(0.1);
 
     const resolved = sim.state.stations.get(`${fryer!.x},${fryer!.y}`)!;
     expect(resolved.onFire).toBe(false);
     expect(resolved.state).toBe('IDLE');
   });
 
-  it('computes live golden customer match preview and launches parabolic WB_AUTO_SERVE_WRAP + WB_AUTO_SERVE_SIDE', () => {
+  it('enforces explicit flatbread slap, Z-sauce drizzle, mandatory paper sleeve & Old Man 8s waste buff', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -379,19 +524,121 @@ describe('Unified Core Interaction Redesign — Smart Dispatch, Auto-Refill, 1-T
     for (let i = 0; i < 40; i++) sim.tick(0.1);
     sim.drainEvents();
 
-    // 1-1 guarantees 3 spacious customer slots
-    expect(sim.state.customers.length).toBe(3);
-
-    // Tap meat directly (auto-lays pita!), check golden match preview, roll & flick auto-serve!
+    // Tapping meat before laying flatbread must NOT auto-lay pita at Lv0!
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
-    const match = findMatchingCustomerSlots(sim.state.customers, sim.state.workbench.activeWrap);
-    expect(match.exactSlots.length).toBeGreaterThanOrEqual(1);
-    expect(match.bestServeSlot).not.toBeNull();
+    expect(sim.state.workbench.activeWrap).toBeNull();
 
+    // Lay flatbread -> add meat -> Z-drizzle mayo -> roll -> try auto-serve (blocked until sleeved!)
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
+    expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
+
+    // Feed mistake wrap to peeking Old Man -> clears mat & grants 8.0s speed buff!
+    sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(8.0);
+
+    // Now make exact classic wrap -> roll -> sleeve -> auto-serve!
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
+    expect(sim.state.servedOrders).toBe(0); // Must sleeve first!
+
+    sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: -1 });
     sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
     const events = sim.drainEvents();
     expect(sim.state.servedOrders).toBe(1);
     expect(events.some((e) => e.type === 'FLY_SERVE' && e.spriteKey === 'food_wrap_sleeved')).toBe(true);
+  });
+
+  it('triggers NPC_CUST_BEGGAR lateral dine-and-dash bonk, NPC_HAZARD_THIEF whack & Basbousa +45% patience freeze', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-5',
+      seed: 15,
+    });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+
+    // Inject NPC_CUST_BEGGAR into slot 0 finishing eating -> enters BEGGAR_FLEEING & moves laterally!
+    sim.state.customers[0] = {
+      slotIndex: 0,
+      customerId: 901,
+      npcId: 'NPC_CUST_BEGGAR',
+      nameCn: '逃单街头乞丐',
+      role: 'customer_beggar',
+      strictAccuracy: false,
+      tipMultiplier: 1,
+      phase: 'EATING',
+      phaseTimer: 0.1,
+      patience: 30,
+      maxPatience: 35,
+      expression: 'CHEW',
+      items: [],
+      pendingGold: 42,
+      bonksNeeded: 2,
+      bonksDone: 0,
+      isSultan: false,
+      lateralX: 0.125,
+      exitX: 0.05,
+      basbousaFed: false,
+      patienceFreezeTimer: 0,
+    };
+    sim.tick(0.15);
+    expect(sim.state.customers[0]?.phase).toBe('BEGGAR_FLEEING');
+    const x0 = sim.state.customers[0]!.lateralX;
+    sim.tick(0.8);
+    expect(sim.state.customers[0]!.lateralX).not.toBe(x0);
+
+    // 2 head bonks recover 42 + 10 = 52 gold onto the wooden sill!
+    sim.dispatch({ type: 'UPPER_BONK_BEGGAR', customerSlot: 0 });
+    expect(sim.state.customers[0]).not.toBeNull();
+    sim.dispatch({ type: 'UPPER_BONK_BEGGAR', customerSlot: 0 });
+    expect(sim.state.customers[0]).toBeNull();
+    expect(sim.state.coinPiles.some((p) => p.amount === 52)).toBe(true);
+
+    // Basbousa rescue heals +45% patience, locks for 6.0s, and enforces max 1 per customer
+    sim.state.workbench.trays.basbousa = 2;
+    sim.state.customers[1] = {
+      slotIndex: 1,
+      customerId: 902,
+      npcId: 'NPC_CUST_OFFICE',
+      nameCn: '上班族',
+      role: 'customer_impatient',
+      strictAccuracy: false,
+      tipMultiplier: 1.25,
+      phase: 'WAITING',
+      phaseTimer: 0,
+      patience: 10,
+      maxPatience: 40,
+      expression: 'ANGRY',
+      items: [],
+      pendingGold: 0,
+      bonksNeeded: 0,
+      bonksDone: 0,
+      isSultan: false,
+      lateralX: 0.375,
+      exitX: 0.05,
+      basbousaFed: false,
+      patienceFreezeTimer: 0,
+    };
+    sim.dispatch({ type: 'UPPER_FEED_BASBOUSA', customerSlot: 1 });
+    expect(sim.state.customers[1]!.patience).toBeCloseTo(28, 1);
+    expect(sim.state.customers[1]!.patienceFreezeTimer).toBe(6.0);
+    expect(sim.state.workbench.trays.basbousa).toBe(1);
+    // Second feed blocked!
+    sim.dispatch({ type: 'UPPER_FEED_BASBOUSA', customerSlot: 1 });
+    expect(sim.state.workbench.trays.basbousa).toBe(1);
+
+    // Thief whack 3 times knocks out for +15 gold bounty!
+    sim.state.thief = { active: true, hp: 3, maxHp: 3, stealTimer: 2.8, targetCoinId: null, stunTimer: 0 };
+    const goldBefore = sim.state.collectedGold;
+    sim.dispatch({ type: 'UPPER_WHACK_THIEF' });
+    sim.dispatch({ type: 'UPPER_WHACK_THIEF' });
+    sim.dispatch({ type: 'UPPER_WHACK_THIEF' });
+    expect(sim.state.thief.active).toBe(false);
+    expect(sim.state.collectedGold).toBe(goldBefore + 15);
   });
 });

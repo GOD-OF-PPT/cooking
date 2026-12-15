@@ -215,15 +215,20 @@ export function tickCustomersAndThief(
     if (state.spawnHoldTimer <= 0) {
       state.spawnHoldTimer = intervalSec;
 
-      // Filter customer-slot NPCs (exclude corner thief & rat)
+      // Filter customer-slot NPCs (exclude corner thief & kitchen rat — matches data/npcs.json IDs!)
       const customerPool = activeNpcIds.filter(
-        (id) => id !== 'NPC_THIEF' && id !== 'NPC_RAT' && catalog.npcById.has(id),
+        (id) =>
+          id !== 'NPC_HAZARD_THIEF' &&
+          id !== 'NPC_HAZARD_RAT' &&
+          id !== 'NPC_THIEF' &&
+          id !== 'NPC_RAT' &&
+          catalog.npcById.has(id),
       );
       const npcId =
         customerPool.length > 0 ? rng.pick(customerPool) : 'NPC_CUST_REGULAR';
       const npc = catalog.npcById.get(npcId) ?? catalog.npcById.get('NPC_CUST_REGULAR')!;
 
-      const isBeggar = npc.id === 'NPC_BEGGAR';
+      const isBeggar = npc.id === 'NPC_CUST_BEGGAR';
       const isSultan = npc.id === 'NPC_CUST_SULTAN';
       const basePatience = (typeof npc.patience_sec === 'number' ? npc.patience_sec : 42) * mods.shopPatienceMult;
       const forceClassic =
@@ -237,6 +242,10 @@ export function tickCustomersAndThief(
         rng,
         forceClassic,
       );
+
+      const slotCount = Math.max(1, state.customers.length);
+      const homeLateralX = (freeSlotIdx + 0.5) / slotCount;
+      const exitEdgeX = freeSlotIdx < slotCount / 2 ? 0.05 : 0.95;
 
       state.customers[freeSlotIdx] = {
         slotIndex: freeSlotIdx,
@@ -253,9 +262,13 @@ export function tickCustomersAndThief(
         expression: 'CALM',
         items,
         pendingGold: 0,
-        bonksNeeded: isBeggar ? 3 : 0,
+        bonksNeeded: isBeggar ? (mods.securityKnockLv1 ? 1 : 2) : 0,
         bonksDone: 0,
         isSultan,
+        lateralX: homeLateralX,
+        exitX: exitEdgeX,
+        basbousaFed: false,
+        patienceFreezeTimer: 0,
       };
     }
   }
@@ -272,12 +285,16 @@ export function tickCustomersAndThief(
     }
 
     if (c.phase === 'WAITING') {
-      // Freeze patience during Sultan Fever!
-      if (state.feverTimer <= 0) {
+      if (c.patienceFreezeTimer > 0) {
+        c.patienceFreezeTimer = Math.max(0, c.patienceFreezeTimer - dt);
+      }
+      // Freeze patience during Sultan Fever or Basbousa 6s sweetness freeze!
+      if (state.feverTimer <= 0 && c.patienceFreezeTimer <= 0) {
         c.patience -= dt;
       }
       const ratio = c.patience / Math.max(1, c.maxPatience);
-      if (ratio > 0.5) c.expression = 'CALM';
+      if (c.patienceFreezeTimer > 0) c.expression = 'HEART_EYES';
+      else if (ratio > 0.5) c.expression = 'CALM';
       else if (ratio > 0.2) c.expression = 'SWEAT';
       else c.expression = 'ANGRY';
 
@@ -305,16 +322,16 @@ export function tickCustomersAndThief(
     if (c.phase === 'EATING') {
       c.phaseTimer -= dt;
       if (c.phaseTimer <= 0) {
-        if (c.npcId === 'NPC_BEGGAR') {
+        if (c.npcId === 'NPC_CUST_BEGGAR') {
           c.phase = 'BEGGAR_FLEEING';
-          c.phaseTimer = 4.5;
+          c.phaseTimer = 3.2;
           c.expression = 'SWEAT';
           events.push({
             type: 'FLOATING_TEXT',
             zone: 'upper',
             x: 110 + i * 175,
-            y: 210,
-            text: '乞丐要逃单！快狂点敲头！',
+            y: 205,
+            text: '乞丐要逃单！快追着敲头！',
             color: 0xfacc15,
           });
         } else {
@@ -326,7 +343,7 @@ export function tickCustomersAndThief(
               zone: 'upper',
               x: 375,
               y: 150,
-              text: '👑 苏丹狂热！6秒冻结耐心+双倍金币！',
+              text: '苏丹狂热！6秒冻结耐心+双倍金币！',
               color: 0xfde047,
             });
           }
@@ -339,14 +356,18 @@ export function tickCustomersAndThief(
 
     if (c.phase === 'BEGGAR_FLEEING') {
       c.phaseTimer -= dt;
+      const slotCount = Math.max(1, state.customers.length);
+      const startX = (i + 0.5) / slotCount;
+      const t = Math.max(0, Math.min(1, 1 - c.phaseTimer / 3.2));
+      c.lateralX = startX + (c.exitX - startX) * t;
       if (c.phaseTimer <= 0) {
-        // Escaped without paying
+        // Escaped without paying (does NOT break combo per spec!)
         events.push({
           type: 'FLOATING_TEXT',
           zone: 'upper',
-          x: 110 + i * 175,
-          y: 220,
-          text: '乞丐跑掉了…',
+          x: Math.round(48 + c.exitX * 654),
+          y: 215,
+          text: '乞丐溜走啦…',
           color: 0xfca5a5,
         });
         state.customers[i] = null;
@@ -367,8 +388,11 @@ export function tickCustomersAndThief(
     pile.age += dt;
   }
 
-  // Corner Thief logic (isolated in window corner — never steals a customer slot!)
-  const thiefEnabled = activeNpcIds.includes('NPC_THIEF') || state.mode === 'endless';
+  // Corner Thief logic (isolated in left brick window corner — never steals a customer slot!)
+  const thiefEnabled =
+    activeNpcIds.includes('NPC_HAZARD_THIEF') ||
+    activeNpcIds.includes('NPC_THIEF') ||
+    state.mode === 'endless';
   if (thiefEnabled) {
     const th = state.thief;
     if (th.stunTimer > 0) {
@@ -376,20 +400,32 @@ export function tickCustomersAndThief(
     } else if (!th.active) {
       if (state.coinPiles.length > 0 && rng.next() < dt * 0.14) {
         if (mods.securityAutoSweepLv2) {
-          // Lv2 security completely prevents thief
+          // Lv2 laser security auto-zaps thief & awards +15 bounty!
+          state.collectedGold += 15;
+          state.score += 15;
+          th.stunTimer = 14.0;
+          events.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
+          events.push({
+            type: 'FLOATING_TEXT',
+            zone: 'upper',
+            x: 120,
+            y: 220,
+            text: '激光击退小偷 +15',
+            color: 0x86efac,
+          });
         } else {
           th.active = true;
           th.hp = mods.securityKnockLv1 ? 1 : 3;
           th.maxHp = th.hp;
-          th.stealTimer = 4.2;
+          th.stealTimer = 2.8;
           th.targetCoinId = state.coinPiles[0]?.id ?? null;
           events.push({ type: 'SFX', cue: 'SFX_OVERCOOK_BEEP' });
           events.push({
             type: 'FLOATING_TEXT',
             zone: 'upper',
-            x: 640,
-            y: 230,
-            text: '🦝 小偷摸金币！快点打他！',
+            x: 140,
+            y: 225,
+            text: '小偷伸手摸金币！连点拍飞！',
             color: 0xfca5a5,
           });
         }
@@ -397,18 +433,20 @@ export function tickCustomersAndThief(
     } else {
       th.stealTimer -= dt;
       if (th.stealTimer <= 0) {
-        // Steals one coin pile if still present!
+        // Steals up to 60 gold from target coin pile if still present!
         const idx = state.coinPiles.findIndex((p) => p.id === th.targetCoinId);
         const stealIdx = idx !== -1 ? idx : 0;
         const stolen = state.coinPiles[stealIdx];
         if (stolen) {
-          state.coinPiles.splice(stealIdx, 1);
+          const taken = Math.min(60, stolen.amount);
+          stolen.amount -= taken;
+          if (stolen.amount <= 0) state.coinPiles.splice(stealIdx, 1);
           events.push({
             type: 'FLOATING_TEXT',
             zone: 'upper',
-            x: 600,
-            y: 260,
-            text: `被偷走 ${stolen.amount} 金币！`,
+            x: 160,
+            y: 255,
+            text: `被顺走 ${taken} 金币！记得勤扫币`,
             color: 0xef4444,
           });
         }

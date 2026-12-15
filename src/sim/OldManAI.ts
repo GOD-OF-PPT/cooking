@@ -41,8 +41,8 @@ export function tickOldManAI(
     ai.speedBuffTimer = Math.max(0, ai.speedBuffTimer - dt);
   }
 
-  // If moving along a path or executing a player-dispatched kitchen queue, let task engine run first
-  if (ai.path.length > 0 || ai.taskQueue.length > 0) return;
+  // If moving along a path, actively working at chop/sink/extinguisher, or executing a player-dispatched kitchen queue, wait!
+  if (ai.path.length > 0 || ai.taskQueue.length > 0 || ai.workingStationKey !== null) return;
 
   // If arrived at pending target, execute interaction
   if (ai.pendingInteractTarget) {

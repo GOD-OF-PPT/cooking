@@ -64,10 +64,14 @@ export const RAW_THROWABLE_KINDS: ReadonlySet<CarryItemKind> = new Set<CarryItem
   'TORTILLA_PACK',
   'CONDIMENT_PACK',
   'RAW_POTATO',
+  'CHOPPED_POTATO',
   'RAW_TOMATO_ONION',
+  'CHOPPED_TOMATO_ONION',
   'RAW_CHEESE',
+  'SLICED_CHEESE',
   'RAW_KIBBEH',
   'LENTIL_PACK',
+  'DIRTY_BOWL',
 ]);
 
 export type FacingDir = 'S' | 'N' | 'E' | 'W';
@@ -94,6 +98,7 @@ export interface ActorState {
   facing: FacingDir;
   path: Array<{ x: number; y: number }>;
   pendingInteractTarget: { x: number; y: number } | null;
+  workingStationKey: string | null;
   taskQueue: QueuedTask[];
   holding: CarryItem | null;
   dashCooldown: number;
@@ -217,6 +222,10 @@ export interface CustomerSlotState {
   bonksNeeded: number;
   bonksDone: number;
   isSultan: boolean;
+  lateralX: number; // 0..1 normalized position along upper wooden sill
+  exitX: number; // 0.05 or 0.95 street exit edge for fleeing beggar
+  basbousaFed: boolean; // max 1 basbousa rescue per customer
+  patienceFreezeTimer: number; // 6.0s freeze after basbousa heal
 }
 
 export interface CounterCoinPile {
@@ -311,6 +320,7 @@ export interface UpgradeModifiers {
   spitAutoLv3: boolean;
   autoTortilla: boolean;
   wrapAutoRoll: boolean;
+  wrapSemiPackage: boolean;
   wrapAutoPackage: boolean;
   toppingTapsNeeded: number;
   pomegranateUnlocked: boolean;
@@ -328,6 +338,8 @@ export interface UpgradeModifiers {
   orangeJuiceUnlocked: boolean;
   colaDuration: number;
   colaAutoCup: boolean;
+  soupCookDuration: number;
+  washDuration: number;
   oldManTrained: boolean;
   oldManSpeedMult: number;
   securityKnockLv1: boolean;
@@ -398,6 +410,13 @@ export interface StageState {
   endlessWaveTimer: number;
   // Soup bowl pool (constant 3 bowls)
   pendingBowlRespawns: number[];
+  // Active in-place Shawarma Spit knife-shaving interaction (Step 03)
+  activeSpitShave: {
+    actorId: 'P1' | 'AI_OR_P2';
+    stationKey: string;
+    strokesDone: number;
+    strokesNeeded: number;
+  } | null;
   // Active tutorial hint
   activeTutorial: TutorialPrompt | null;
   completedTutorials: Set<string>;
@@ -413,7 +432,9 @@ export type SimCommand =
   | { type: 'ACTION_BUTTON'; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'THROW_RAW'; targetX: number; targetY: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'SWAP_CONTROLLED_ACTOR' }
+  | { type: 'SPIT_SWIPE_STROKE' }
   | { type: 'WB_TAP_TRAY'; tray: keyof WorkbenchTrays }
+  | { type: 'WB_DRIZZLE_SAUCE'; tray: 'mayo' | 'pomegranate' | 'harissa' }
   | { type: 'WB_REFILL_EMPTY_TRAY'; tray: keyof WorkbenchTrays }
   | { type: 'WB_SWIPE_ROLL' }
   | { type: 'WB_PACKAGE_WRAP'; slotIndex?: -1 | 0 | 1 }

@@ -193,15 +193,30 @@ def pack_spritesheet(sprites: dict[str, Image.Image], sheet_w: int = 1024) -> tu
 
 
 def main() -> None:
-    # 1. Export the 3 real macro stop-motion backdrops as crisp WebP
-    upper_im = crop_cover(Image.open(find_latest("bg_upper_street_craft")).convert("RGB"), 750, 250)
-    upper_im.save(OUT_DIR / "bg_upper_street.webp", format="WEBP", quality=84, method=5)
+    # 1. Export the 3 real macro stop-motion backdrops as crisp WebP (preferring V4 cutaway stall scenes!)
+    upper_src = (
+        find_latest("bg_upper_street_v4")
+        if list(BRAIN_DIR.glob("bg_upper_street_v4*.jpg"))
+        else find_latest("bg_upper_street_craft")
+    )
+    upper_im = crop_cover(Image.open(upper_src).convert("RGB"), 750, 230)
+    upper_im.save(OUT_DIR / "bg_upper_street.webp", format="WEBP", quality=82, method=5)
 
-    floor_im = crop_cover(Image.open(find_latest("bg_diorama_floor_craft")).convert("RGB"), 750, 580)
-    floor_im.save(OUT_DIR / "bg_diorama_floor.webp", format="WEBP", quality=84, method=5)
+    floor_src = (
+        find_latest("bg_diorama_floor_v4")
+        if list(BRAIN_DIR.glob("bg_diorama_floor_v4*.jpg"))
+        else find_latest("bg_diorama_floor_craft")
+    )
+    floor_im = crop_cover(Image.open(floor_src).convert("RGB"), 750, 544)
+    floor_im.save(OUT_DIR / "bg_diorama_floor.webp", format="WEBP", quality=82, method=5)
 
-    wb_im = crop_cover(Image.open(find_latest("bg_workbench_craft")).convert("RGB"), 750, 394)
-    wb_im.save(OUT_DIR / "bg_workbench.webp", format="WEBP", quality=84, method=5)
+    wb_src = (
+        find_latest("bg_workbench_v4")
+        if list(BRAIN_DIR.glob("bg_workbench_v4*.jpg"))
+        else find_latest("bg_workbench_craft")
+    )
+    wb_im = crop_cover(Image.open(wb_src).convert("RGB"), 750, 482)
+    wb_im.save(OUT_DIR / "bg_workbench.webp", format="WEBP", quality=82, method=5)
 
     # 2. Extract all bespoke needle-felted wool & clay cutout sprites
     sprites: dict[str, Image.Image] = {}
@@ -329,8 +344,36 @@ def main() -> None:
             base_medals[k] = deep_shadow_medals[k]
         sprites.update(base_medals)
 
+    # V4 3x3 tactile stop-motion craft props sheet (bare wrap, paper sleeves, spit knife, 3 sauce bottles, beggar, bowls)
+    v4_props_matches = list(BRAIN_DIR.glob("sheet_craft_v4_props*.jpg"))
+    if v4_props_matches:
+        sprites.update(
+            slice_grid(
+                find_latest("sheet_craft_v4_props"),
+                cols=3,
+                rows=3,
+                names=[
+                    "food_wrap_bare",
+                    "prop_paper_sleeves",
+                    "prop_knife_spit",
+                    "prop_bottle_mayo",
+                    "prop_bottle_pomegranate",
+                    "prop_bottle_harissa",
+                    "char_beggar",
+                    "prop_bowl_clean",
+                    "food_soup_bowl",
+                ],
+                max_dim=144,
+                white_thresh=236,
+                sat_thresh=20,
+            )
+        )
+
     # Also save an upper-body portrait crop of each wool character for crisp customer cards!
-    for key in ["char_cust_regular", "char_cust_office", "char_cust_sultan", "char_oldman", "char_thief"]:
+    portrait_keys = ["char_cust_regular", "char_cust_office", "char_cust_sultan", "char_oldman", "char_thief"]
+    if "char_beggar" in sprites:
+        portrait_keys.append("char_beggar")
+    for key in portrait_keys:
         full = sprites[key]
         fw, fh = full.size
         bust = full.crop((0, 0, fw, int(fh * 0.66)))

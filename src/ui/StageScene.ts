@@ -9,7 +9,12 @@ import { gridToScreen } from '@render/StaticStageBaker';
 import { UpperStreetView } from '@render/UpperStreetView';
 import { VfxLayerView } from '@render/VfxLayerView';
 import { DESIGN_WIDTH } from '@render/ViewportScaler';
-import { WorkbenchView, type DragPayload } from '@render/WorkbenchView';
+import {
+  WORKBENCH_ZONES,
+  WorkbenchView,
+  type DragPayload,
+  type SauceTrayKey,
+} from '@render/WorkbenchView';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
 import type { StageOutcome } from '@sim/types';
@@ -36,7 +41,13 @@ const DRAG_SPRITE_MAP: Record<SideServeKind, string> = {
   cola: 'food_cola',
   kibbeh: 'food_kibbeh',
   basbousa: 'food_basbousa',
-  soup: 'st_soup_pot',
+  soup: 'food_soup_bowl',
+};
+
+const SAUCE_SPRITE_MAP: Record<SauceTrayKey, { sprite: string; color: number }> = {
+  mayo: { sprite: 'prop_bottle_mayo', color: 0xfaf3e0 },
+  pomegranate: { sprite: 'prop_bottle_pomegranate', color: 0x881337 },
+  harissa: { sprite: 'prop_bottle_harissa', color: 0xdc2626 },
 };
 
 /**
@@ -74,6 +85,8 @@ export class StageScene {
 
   private activeDrag: DragPayload | null = null;
   private dragGhostSprite: Sprite | null = null;
+  private readonly sauceTrailGfx = new Graphics();
+  private sauceDrizzledInDrag = false;
   private activeSettlement: SettlementView | null = null;
   private anyAlertActive = false;
   private settled = false;
@@ -125,6 +138,8 @@ export class StageScene {
           this.sim.dispatch({ type: 'DOUBLE_TAP_DASH', dirX, dirY }),
         onThrowRaw: (gx, gy) =>
           this.sim.dispatch({ type: 'THROW_RAW', targetX: gx, targetY: gy }),
+        onSpitSwipeStroke: () => this.sim.dispatch({ type: 'SPIT_SWIPE_STROKE' }),
+        onSwapActor: () => this.sim.dispatch({ type: 'SWAP_CONTROLLED_ACTOR' }),
       },
     );
 
@@ -135,7 +150,9 @@ export class StageScene {
       this.sim.mods,
       {
         onTapTray: (tray) => this.sim.dispatch({ type: 'WB_TAP_TRAY', tray }),
+        onDrizzleSauce: (sauce) => this.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: sauce }),
         onSwipeRoll: () => this.sim.dispatch({ type: 'WB_SWIPE_ROLL' }),
+        onPackageWrap: (slotIndex) => this.sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex }),
         onAutoServeWrap: (wrapSource) =>
           this.sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource }),
         onAutoServeSide: (side) =>
@@ -157,6 +174,7 @@ export class StageScene {
       this.vfxView.view,
       this.hudLayer,
       this.tutorialBanner,
+      this.sauceTrailGfx,
       this.dragGhostLayer,
       this.modalLayer,
     );
@@ -223,29 +241,29 @@ export class StageScene {
     return root;
   }
 
-  /** Ultra-slim 84px Walnut HUD (strictly avoiding WeChat top-right capsule X: 550..750). */
+  /** Ultra-slim 78px Walnut HUD (strictly avoiding WeChat top-right capsule X: 550..750). */
   private buildTopHud(): void {
     const bar = new Graphics();
-    bar.rect(0, 0, DESIGN_WIDTH, 84).fill({ color: CRAFT_PALETTE.walnutMid });
-    bar.moveTo(0, 84).lineTo(DESIGN_WIDTH, 84).stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
+    bar.rect(0, 0, DESIGN_WIDTH, 78).fill({ color: CRAFT_PALETTE.walnutMid });
+    bar.moveTo(0, 78).lineTo(DESIGN_WIDTH, 78).stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
     this.hudLayer.addChild(bar);
 
     this.hudLayer.addChild(
-      this.buildIconPatchButton(14, 15, 52, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(14, 12, 52, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
     );
     this.hudLayer.addChild(
-      this.buildIconPatchButton(74, 15, 52, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(74, 12, 52, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
     );
 
     // Wide stitched linen score + timer plaque (X: 136..540)
     const infoCard = new Graphics();
     infoCard
-      .roundRect(136, 13, 404, 58, 10)
+      .roundRect(136, 10, 404, 58, 10)
       .fill({ color: CRAFT_PALETTE.linen })
       .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-    drawDashedRect(infoCard, 141, 18, 394, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
-    drawCraftIcon(infoCard, 'coin', 162, 42, 22, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 376, 42, 20, CRAFT_PALETTE.terracottaDark);
+    drawDashedRect(infoCard, 141, 15, 394, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+    drawCraftIcon(infoCard, 'coin', 162, 39, 22, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 376, 39, 20, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
@@ -258,7 +276,7 @@ export class StageScene {
       },
     });
     this.scoreText.anchor.set(0, 0.5);
-    this.scoreText.position.set(182, 42);
+    this.scoreText.position.set(182, 39);
 
     this.timerText = new Text({
       text: '02:30',
@@ -270,7 +288,7 @@ export class StageScene {
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(394, 42);
+    this.timerText.position.set(394, 39);
 
     this.comboText = new Text({
       text: '',
@@ -282,41 +300,60 @@ export class StageScene {
       },
     });
     this.comboText.anchor.set(1, 0.5);
-    this.comboText.position.set(526, 42);
+    this.comboText.position.set(526, 39);
 
     this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
 
   private buildTutorialBanner(): void {
-    this.tutorialBanner.position.set(16, 804);
+    // Tucked cleanly along the top wooden back-wall beam between corner lanterns — ZERO overlap with bottom stations!
+    this.tutorialBanner.position.set(112, 310);
     const bg = new Graphics();
-    bg.roundRect(0, 0, 718, 38, 10)
-      .fill({ color: 0x231710, alpha: 0.92 })
-      .stroke({ color: CRAFT_PALETTE.kraft, width: 1.8 });
+    bg.roundRect(0, 0, 526, 30, 9)
+      .fill({ color: 0x231710, alpha: 0.88 })
+      .stroke({ color: CRAFT_PALETTE.kraft, width: 1.6 });
     this.tutorialText = new Text({
       text: '',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.linenLight },
+      style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: CRAFT_PALETTE.linenLight },
     });
     this.tutorialText.anchor.set(0.5);
-    this.tutorialText.position.set(359, 19);
+    this.tutorialText.position.set(263, 15);
     this.tutorialBanner.addChild(bg, this.tutorialText);
     this.tutorialBanner.visible = false;
   }
 
   private beginDrag(payload: DragPayload, globalX: number, globalY: number): void {
     this.activeDrag = payload;
+    this.sauceDrizzledInDrag = false;
+    this.sauceTrailGfx.clear();
     this.dragGhostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    const key = payload.kind === 'wrap' ? 'food_wrap_sleeved' : DRAG_SPRITE_MAP[payload.side];
+    let key = 'food_wrap_sleeved';
+    if (payload.kind === 'sauce') {
+      key = SAUCE_SPRITE_MAP[payload.sauce].sprite;
+    } else if (payload.kind === 'side') {
+      key = DRAG_SPRITE_MAP[payload.side];
+    } else {
+      const wb = this.sim.state.workbench;
+      const w =
+        payload.source === 'active'
+          ? wb.activeWrap
+          : payload.source === 'staging0'
+            ? wb.stagingSlots[0]
+            : wb.stagingSlots[1];
+      key = w && !w.packaged ? 'food_wrap_bare' : 'food_wrap_sleeved';
+    }
+
     const tex = this.atlases.getCraftSprite(key);
     if (!tex) return;
 
     const ghost = new Sprite(tex);
     ghost.anchor.set(0.5);
-    ghost.width = 76;
-    ghost.height = 76;
+    ghost.width = payload.kind === 'sauce' ? 62 : 76;
+    ghost.height = payload.kind === 'sauce' ? 78 : 76;
+    if (payload.kind === 'sauce') ghost.rotation = -2.2; // Inverted squeeze bottle pouring!
     const local = this.view.toLocal({ x: globalX, y: globalY });
-    ghost.position.set(local.x, local.y - 48);
+    ghost.position.set(local.x, local.y - 36);
     this.dragGhostSprite = ghost;
     this.dragGhostLayer.addChild(ghost);
   }
@@ -326,11 +363,31 @@ export class StageScene {
     this.view.on('globalpointermove', (ev) => {
       if (!this.activeDrag || !this.dragGhostSprite) return;
       const local = this.view.toLocal(ev.global);
-      this.dragGhostSprite.position.set(local.x, local.y - 48);
+      this.dragGhostSprite.position.set(local.x, local.y - 36);
+
+      // Step 16: Live Z-drizzle sauce ribbon when dragging a squeeze bottle across the center linen mat!
+      if (this.activeDrag.kind === 'sauce') {
+        const mz = WORKBENCH_ZONES.linenMat;
+        if (
+          local.x >= mz.x + 12 &&
+          local.x <= mz.x + mz.w - 12 &&
+          local.y >= mz.y + 12 &&
+          local.y <= mz.y + mz.h - 24
+        ) {
+          const col = SAUCE_SPRITE_MAP[this.activeDrag.sauce].color;
+          this.sauceTrailGfx.circle(local.x, local.y, 6).fill({ color: col, alpha: 0.88 });
+          if (!this.sauceDrizzledInDrag) {
+            this.sauceDrizzledInDrag = true;
+            this.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: this.activeDrag.sauce });
+          }
+        }
+        return;
+      }
+
       const slot = this.upperView.findSlotAtScreenPos(
         this.sim.state.customers.length,
         local.x,
-        local.y - 48,
+        local.y - 36,
       );
       this.upperView.setMagnetHighlight(slot, this.sim.state.customers.length);
     });
@@ -339,17 +396,57 @@ export class StageScene {
       if (!this.activeDrag) return;
       const payload = this.activeDrag;
       this.activeDrag = null;
+      this.sauceTrailGfx.clear();
       this.dragGhostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
       this.dragGhostSprite = null;
       this.upperView.setMagnetHighlight(null, this.sim.state.customers.length);
 
+      if (payload.kind === 'sauce') return;
+
       const local = this.view.toLocal(ev.global);
-      const dropY = local.y - 48;
-      if (dropY < 380) {
+      const dropX = local.x;
+      const dropY = local.y - 24;
+
+      // 1. Wrap drop onto Peeking Hungry Red-Fez Old Man (Step 19: Zero Trash Can!)
+      if (payload.kind === 'wrap') {
+        const slotIdx: -1 | 0 | 1 =
+          payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
+        const oz = WORKBENCH_ZONES.oldManPocket;
+        if (
+          dropX >= oz.x - 16 &&
+          dropX <= oz.x + oz.w + 18 &&
+          dropY >= oz.y - 24 &&
+          dropY <= oz.y + oz.h + 24
+        ) {
+          this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: slotIdx });
+          return;
+        }
+
+        // 2. Bare rolled wrap dropped onto Red-and-White Striped Paper Sleeve Stack (Step 18!)
+        const pz = WORKBENCH_ZONES.paperSleeves;
+        if (
+          dropX >= pz.x - 16 &&
+          dropX <= pz.x + pz.w + 16 &&
+          dropY >= pz.y - 20 &&
+          dropY <= pz.y + pz.h + 20
+        ) {
+          this.sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: slotIdx });
+          return;
+        }
+
+        // 3. Bare rolled wrap dropped into middle kitchen (send to Grill G if idle!)
+        if (dropY >= 340 && dropY <= 845) {
+          this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
+          return;
+        }
+      }
+
+      // 4. Dropped onto Upper Street Window customer (Step 20 & Step 21 Basbousa rescue!)
+      if (dropY < 370) {
         const slot = this.upperView.findSlotAtScreenPos(
           this.sim.state.customers.length,
-          local.x,
-          Math.max(120, dropY),
+          dropX,
+          Math.max(116, dropY),
         );
         if (slot !== null) {
           if (payload.kind === 'wrap') {

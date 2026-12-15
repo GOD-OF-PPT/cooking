@@ -58,44 +58,69 @@ export function depositCarryIntoPass(
   item: CarryItem,
   mods: UpgradeModifiers,
   events: SimEvent[],
+  passStation?: StationRuntime,
 ): boolean {
   const trays = state.workbench.trays;
+
+  const emitFly = (tray: keyof WorkbenchTrays, spriteKey: string): void => {
+    if (!passStation) return;
+    events.push({
+      type: 'FLY_RESTOCK',
+      spriteKey,
+      fromGridX: passStation.x,
+      fromGridY: passStation.y,
+      tray,
+    });
+  };
 
   switch (item.kind) {
     case 'COOKED_MEAT_PORTION':
       addTrayStock(trays, 'meat', mods.spitPortionsPerShave);
+      emitFly('meat', 'food_meat');
       return true;
     case 'TORTILLA_PACK':
-      addTrayStock(trays, 'tortilla', 5);
+      addTrayStock(trays, 'tortilla', 8);
+      emitFly('tortilla', 'food_tortilla');
       return true;
     case 'CONDIMENT_PACK':
-      addTrayStock(trays, 'pickle', 6);
-      addTrayStock(trays, 'mayo', 8);
-      if (mods.pomegranateUnlocked) addTrayStock(trays, 'pomegranate', 8);
-      if (state.chapter >= 4) addTrayStock(trays, 'harissa', 8);
+      addTrayStock(trays, 'pickle', 8);
+      addTrayStock(trays, 'mayo', 15);
+      if (mods.pomegranateUnlocked || state.chapter >= 2) addTrayStock(trays, 'pomegranate', 15);
+      if (state.chapter >= 4 || state.mode === 'coop_2p') addTrayStock(trays, 'harissa', 15);
+      emitFly('pickle', 'food_pickle');
       return true;
     case 'COOKED_FRIES':
       addTrayStock(trays, 'fries', 4);
+      emitFly('fries', 'food_fries');
       return true;
     case 'CHOPPED_TOMATO_ONION':
       addTrayStock(trays, 'tomatoOnion', 4);
+      emitFly('tomatoOnion', 'food_tomato_onion');
       return true;
     case 'SLICED_CHEESE':
       addTrayStock(trays, 'cheese', 4);
+      emitFly('cheese', 'food_cheese');
       return true;
     case 'ORANGE_JUICE_PACK':
       addTrayStock(trays, 'orangeJuice', 4);
+      emitFly('orangeJuice', 'food_orange_juice');
       return true;
     case 'COLA_FULL':
-      return addTrayStock(trays, 'cola', 1);
+      if (!addTrayStock(trays, 'cola', 1)) return false;
+      emitFly('cola', 'food_cola');
+      return true;
     case 'COOKED_KIBBEH':
       addTrayStock(trays, 'kibbeh', 4);
+      emitFly('kibbeh', 'food_kibbeh');
       return true;
     case 'BASBOUSA_TRAY':
       addTrayStock(trays, 'basbousa', 3);
+      emitFly('basbousa', 'food_basbousa');
       return true;
     case 'SOUP_BOWL_FULL':
-      return addTrayStock(trays, 'soup', 1);
+      if (!addTrayStock(trays, 'soup', 1)) return false;
+      emitFly('soup', 'food_soup_bowl');
+      return true;
     case 'WRAP_ITEM':
       if (!item.wrap) return false;
       // Place finished/grilled wrap cleanly into free dual staging slot without clobbering activeWrap!
@@ -113,6 +138,114 @@ export function depositCarryIntoPass(
     default:
       return false;
   }
+}
+
+/**
+ * Advances continuous in-place physical work (CHOP 1.8s -> auto pickup, SINK 1.8s wash, EXTINGUISHER 1.8s fan foam)
+ * while an actor remains orthogonally adjacent and stationary. Breakpoint progress is preserved if interrupted!
+ */
+export function stepActorContinuousWork(
+  state: StageState,
+  actor: ActorState,
+  mods: UpgradeModifiers,
+  dt: number,
+  events: SimEvent[],
+): void {
+  if (!actor.workingStationKey) return;
+  if (actor.path.length > 0 || actor.dashTimer > 0 || Math.hypot(actor.vx, actor.vy) > 0.05) {
+    actor.workingStationKey = null;
+    return;
+  }
+
+  const st = state.stations.get(actor.workingStationKey);
+  if (!st) {
+    actor.workingStationKey = null;
+    return;
+  }
+  const manhattan = Math.abs(Math.round(actor.x) - st.x) + Math.abs(Math.round(actor.y) - st.y);
+  if (manhattan > 1) {
+    actor.workingStationKey = null;
+    return;
+  }
+
+  // 1. Extinguisher 1.8s continuous foam spray (1.5-tile fan radius douses neighboring spread fires!)
+  if (actor.holding?.kind === 'EXTINGUISHER' && (st.onFire || st.state === 'BURNED_ON_FIRE')) {
+    st.extinguishProgress += dt;
+    if (st.extinguishProgress >= 1.8) {
+      for (const other of state.stations.values()) {
+        if ((other.onFire || other.state === 'BURNED_ON_FIRE') && Math.hypot(other.x - st.x, other.y - st.y) <= 1.5) {
+          other.onFire = false;
+          other.extinguishProgress = 0;
+          other.fireSpreadTimer = 0;
+          other.state = other.item ? 'EXTINGUISHED_CHAR' : 'IDLE';
+          other.charClearProgress = 0;
+        }
+      }
+      actor.workingStationKey = null;
+      events.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+      events.push({ type: 'HAPTIC', kind: 'medium' });
+      events.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: st.x,
+        y: st.y,
+        text: '灭火成功！',
+        color: 0x86efac,
+      });
+    }
+    return;
+  }
+
+  // 2. Chopping board active work (auto-picks up finished item into empty hands!)
+  if (st.type === 'CHOP' && st.state === 'PROCESSING' && st.item) {
+    st.progress += dt / Math.max(0.4, st.cookDuration);
+    if (st.progress >= 1) {
+      let result: CarryItem = st.item;
+      if (st.item.kind === 'RAW_POTATO') result = { kind: 'CHOPPED_POTATO' };
+      else if (st.item.kind === 'RAW_TOMATO_ONION') result = { kind: 'CHOPPED_TOMATO_ONION' };
+      else if (st.item.kind === 'RAW_CHEESE') result = { kind: 'SLICED_CHEESE' };
+
+      if (!actor.holding) {
+        actor.holding = result;
+        st.item = null;
+        st.state = 'IDLE';
+        st.progress = 0;
+      } else {
+        st.item = result;
+        st.state = 'READY';
+        st.progress = 1;
+      }
+      actor.workingStationKey = null;
+      events.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP' });
+      events.push({ type: 'HAPTIC', kind: 'light' });
+    }
+    return;
+  }
+
+  // 3. Dish Sink continuous washing (1.8s per bowl, 0.7s with UPG_SOUP_01)
+  if (st.type === 'SINK' && st.dirtyBowlsWaiting > 0 && !actor.holding) {
+    st.washProgress += dt;
+    if (st.washProgress >= mods.washDuration) {
+      st.washProgress = 0;
+      st.dirtyBowlsWaiting -= 1;
+      st.cleanBowlsReady += 1;
+      events.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
+      events.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: st.x,
+        y: st.y,
+        text: '洗净净碗 ✓',
+        color: 0xbae6fd,
+      });
+      if (st.dirtyBowlsWaiting <= 0) {
+        actor.workingStationKey = null;
+      }
+    }
+    return;
+  }
+
+  actor.workingStationKey = null;
 }
 
 /**
@@ -164,19 +297,24 @@ export function interactWithStation(
   mods: UpgradeModifiers,
   events: SimEvent[],
 ): boolean {
-  // 1. Extinguisher priority: putting out fires or clearing char!
+  // 1. Extinguisher priority: putting out fires (starts 1.8s continuous foam spray + small tap burst)!
   if (actor.holding?.kind === 'EXTINGUISHER') {
     if (st.onFire || st.state === 'BURNED_ON_FIRE') {
-      // Instant tap starts/advances extinguishing smoothly (1.8s handled continuously or via repeated ticks)
-      st.extinguishProgress += 0.65;
+      actor.workingStationKey = st.key;
+      st.extinguishProgress += 0.45;
       events.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
       events.push({ type: 'HAPTIC', kind: 'medium' });
       if (st.extinguishProgress >= 1.8) {
-        st.onFire = false;
-        st.extinguishProgress = 0;
-        st.fireSpreadTimer = 0;
-        st.state = st.item ? 'EXTINGUISHED_CHAR' : 'IDLE';
-        st.charClearProgress = 0;
+        for (const other of state.stations.values()) {
+          if ((other.onFire || other.state === 'BURNED_ON_FIRE') && Math.hypot(other.x - st.x, other.y - st.y) <= 1.5) {
+            other.onFire = false;
+            other.extinguishProgress = 0;
+            other.fireSpreadTimer = 0;
+            other.state = other.item ? 'EXTINGUISHED_CHAR' : 'IDLE';
+            other.charClearProgress = 0;
+          }
+        }
+        actor.workingStationKey = null;
         events.push({
           type: 'FLOATING_TEXT',
           zone: 'middle',
@@ -257,9 +395,9 @@ export function interactWithStation(
     return false;
   }
 
-  // 4. Pass Hatch P (delivers cooked/ready goods directly to foreground workbench trays!)
+  // 4. Pass Hatch P (delivers cooked/ready goods directly to foreground workbench trays with FLY_RESTOCK arc!)
   if (st.type === 'PASS') {
-    if (actor.holding && depositCarryIntoPass(state, actor.holding, mods, events)) {
+    if (actor.holding && depositCarryIntoPass(state, actor.holding, mods, events, st)) {
       actor.holding = null;
       events.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP' });
       events.push({ type: 'HAPTIC', kind: 'light' });
@@ -320,21 +458,37 @@ export function interactWithStation(
     }
 
     if (!actor.holding) {
-      st.spitShaveTaps += 1;
-      events.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
-      if (st.spitShaveTaps >= mods.spitShaveTaps || mods.spitAutoLv2) {
+      // Auto Lv2/Lv3 or AI helper shaves immediately into hands; player Lv0/Lv1 opens tactile downward knife-shaving track!
+      if (mods.spitAutoLv2 || mods.spitAutoLv3 || !actor.isControlledByPlayer) {
         st.spitShaveTaps = 0;
         const taken = Math.min(st.spitPortions, mods.spitPortionsPerShave);
         st.spitPortions = Math.max(0, st.spitPortions - taken);
         actor.holding = { kind: 'COOKED_MEAT_PORTION' };
+        events.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
         events.push({ type: 'HAPTIC', kind: 'light' });
+        return true;
       }
+      state.activeSpitShave = {
+        actorId: actor.id,
+        stationKey: st.key,
+        strokesDone: st.spitShaveTaps,
+        strokesNeeded: mods.spitShaveTaps,
+      };
+      events.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
+      events.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: st.x,
+        y: st.y,
+        text: `向下滑刀削肉 (${st.spitShaveTaps}/${mods.spitShaveTaps})`,
+        color: 0xfde047,
+      });
       return true;
     }
     return false;
   }
 
-  // 7. Chopping Board C
+  // 7. Chopping Board C (locks actor in continuous 1.8s/1.5s chopping until 100% -> auto picks up!)
   if (st.type === 'CHOP') {
     if (st.state === 'READY' && st.item && !actor.holding) {
       actor.holding = st.item;
@@ -352,18 +506,18 @@ export function interactWithStation(
         st.state = 'PROCESSING';
         st.progress = 0;
         st.cookDuration =
-          k === 'RAW_CHEESE'
-            ? Math.min(1.8, mods.chopDuration)
-            : k === 'RAW_TOMATO_ONION'
-              ? Math.min(2.2, mods.chopDuration)
-              : mods.chopDuration;
+          k === 'RAW_CHEESE' || k === 'RAW_TOMATO_ONION'
+            ? Math.min(1.5, mods.chopDuration)
+            : mods.chopDuration;
+        actor.workingStationKey = st.key;
         events.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
         return true;
       }
     }
-    // Tap while processing gives manual chop speed boost!
+    // Resume continuous chop (plus subtle manual tap nudge)
     if (st.state === 'PROCESSING') {
-      st.progress = Math.min(1, st.progress + 0.35);
+      actor.workingStationKey = st.key;
+      st.progress = Math.min(0.99, st.progress + 0.18);
       events.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
       return true;
     }
@@ -506,7 +660,7 @@ export function interactWithStation(
         st.state = 'PROCESSING';
         st.progress = 0;
         st.overcookTimer = 0;
-        st.cookDuration = 8.0;
+        st.cookDuration = mods.soupCookDuration;
         st.soupServingsLeft = 3;
       }
       return true;
@@ -514,29 +668,40 @@ export function interactWithStation(
     return false;
   }
 
-  // 13. Dish Sink W (3-bowl constant pool)
+  // 13. Dish Sink W (3-bowl constant pool, continuous 1.8s / 0.7s washing)
   if (st.type === 'SINK') {
     if (actor.holding?.kind === 'DIRTY_BOWL') {
       actor.holding = null;
       st.dirtyBowlsWaiting += 1;
+      actor.workingStationKey = st.key;
       events.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
       return true;
     }
-    if (!actor.holding && st.cleanBowlsReady > 0) {
-      st.cleanBowlsReady -= 1;
-      actor.holding = { kind: 'CLEAN_BOWL' };
-      events.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
-      return true;
-    }
-    if (!actor.holding && st.dirtyBowlsWaiting > 0) {
-      st.washProgress += 0.65;
-      events.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
-      if (st.washProgress >= 1.8) {
-        st.washProgress = 0;
-        st.dirtyBowlsWaiting -= 1;
-        st.cleanBowlsReady += 1;
+    if (!actor.holding) {
+      let soupReady = false;
+      for (const s of state.stations.values()) {
+        if (s.type === 'SOUP_POT' && (s.state === 'READY' || s.state === 'OVERCOOK_WARN') && s.soupServingsLeft > 0) {
+          soupReady = true;
+          break;
+        }
       }
-      return true;
+      if (st.cleanBowlsReady > 0 && (st.dirtyBowlsWaiting === 0 || soupReady)) {
+        st.cleanBowlsReady -= 1;
+        actor.holding = { kind: 'CLEAN_BOWL' };
+        events.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
+        return true;
+      }
+      if (st.dirtyBowlsWaiting > 0) {
+        actor.workingStationKey = st.key;
+        st.washProgress += 0.3;
+        events.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
+        if (st.washProgress >= mods.washDuration) {
+          st.washProgress = 0;
+          st.dirtyBowlsWaiting -= 1;
+          st.cleanBowlsReady += 1;
+        }
+        return true;
+      }
     }
     return false;
   }
@@ -638,24 +803,19 @@ export function tickStations(
       }
     }
 
-    // 5. Processing stations
-    if (st.state === 'PROCESSING') {
-      const rate = st.type === 'CHOP' ? 0.5 : 1.0; // Chop board progresses passively slower unless tapped/upgraded
-      st.progress += (dt * rate) / Math.max(0.4, st.cookDuration);
+    // 5. Processing stations (CHOP requires active actor standing at board; FRYER/GRILL/SOUP/SODA cook hands-free!)
+    if (st.state === 'PROCESSING' && st.type !== 'CHOP') {
+      st.progress += dt / Math.max(0.4, st.cookDuration);
       if (st.progress >= 1) {
         st.progress = 1;
         st.state = 'READY';
         st.overcookTimer = 0;
 
-        if (st.type === 'CHOP' && st.item) {
-          if (st.item.kind === 'RAW_POTATO') st.item = { kind: 'CHOPPED_POTATO' };
-          else if (st.item.kind === 'RAW_TOMATO_ONION') st.item = { kind: 'CHOPPED_TOMATO_ONION' };
-          else if (st.item.kind === 'RAW_CHEESE') st.item = { kind: 'SLICED_CHEESE' };
-        } else if (st.type === 'FRYER' && st.item) {
+        if (st.type === 'FRYER' && st.item) {
           if (st.item.kind === 'CHOPPED_POTATO') st.item = { kind: 'COOKED_FRIES' };
           else if (st.item.kind === 'RAW_KIBBEH') st.item = { kind: 'COOKED_KIBBEH' };
           // Lv3 auto-pop to workbench if anti-burn unlocked
-          if (mods.fryAntiBurn && depositCarryIntoPass(state, st.item, mods, events)) {
+          if (mods.fryAntiBurn && depositCarryIntoPass(state, st.item, mods, events, st)) {
             st.item = null;
             st.state = 'IDLE';
             st.progress = 0;
@@ -672,7 +832,7 @@ export function tickStations(
             st.progress = 0;
           }
         } else if (st.type === 'SODA_MACHINE' && mods.colaAutoCup && st.item) {
-          if (depositCarryIntoPass(state, st.item, mods, events)) {
+          if (depositCarryIntoPass(state, st.item, mods, events, st)) {
             st.item = null;
             st.state = 'IDLE';
             st.progress = 0;
@@ -689,8 +849,16 @@ export function tickStations(
 
     if (canBurn && st.state === 'READY') {
       st.overcookTimer += dt;
-      // 3.5s grace window in Ready before OvercookWarn
-      if (st.overcookTimer >= 3.5) {
+      // Grace window before OvercookWarn: 4.0s for Fryer/Grill (8.5s for Lv2 Grill), 6.0s for Soup (12.0s with UPG_SOUP_01)
+      const graceSec =
+        st.type === 'SOUP_POT'
+          ? mods.soupCookDuration <= 5.0
+            ? 12.0
+            : 6.0
+          : st.type === 'GRILL' && mods.grillSlots >= 2
+            ? 8.5
+            : 4.0;
+      if (st.overcookTimer >= graceSec) {
         st.state = 'OVERCOOK_WARN';
         st.overcookTimer = 0;
         events.push({ type: 'SFX', cue: 'SFX_OVERCOOK_BEEP' });
@@ -712,7 +880,7 @@ export function tickStations(
           zone: 'middle',
           x: st.x,
           y: st.y,
-          text: '🔥 起火了！',
+          text: '起火了！快拿灭火器',
           color: 0xef4444,
         });
       }

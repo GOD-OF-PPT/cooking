@@ -12,14 +12,15 @@ export function computeUpgradeModifiers(
     owned.has(id) && save.bonus_menu_toggles[id] !== false;
 
   const mods: UpgradeModifiers = {
-    spitShaveTaps: 3,
-    spitPortionsPerShave: 3,
+    spitShaveTaps: 2,
+    spitPortionsPerShave: 5,
     spitAutoLv2: false,
     spitAutoLv3: false,
     autoTortilla: false,
     wrapAutoRoll: false,
+    wrapSemiPackage: false,
     wrapAutoPackage: false,
-    toppingTapsNeeded: 3,
+    toppingTapsNeeded: 1,
     pomegranateUnlocked: levelChapter >= 2,
     pomegranateInfinite: false,
     customModifiersUnlocked: levelChapter >= 3,
@@ -28,13 +29,15 @@ export function computeUpgradeModifiers(
     grillAntiBurn: false,
     kibbehUnlocked: levelChapter >= 3,
     basbousaUnlocked: levelChapter >= 2,
-    chopDuration: 2.5,
-    fryDuration: 5.0,
+    chopDuration: 1.8,
+    fryDuration: 4.5,
     frySlots: 1,
     fryAntiBurn: false,
     orangeJuiceUnlocked: levelChapter >= 2,
     colaDuration: 2.8,
     colaAutoCup: false,
+    soupCookDuration: 8.0,
+    washDuration: 1.8,
     oldManTrained: false,
     oldManSpeedMult: 1.0,
     securityKnockLv1: false,
@@ -45,22 +48,27 @@ export function computeUpgradeModifiers(
   // UPG_MEAT
   if (owned.has('UPG_MEAT_01')) {
     mods.spitShaveTaps = 1;
-    mods.spitPortionsPerShave = 4;
+    mods.spitPortionsPerShave = 6;
   }
   if (owned.has('UPG_MEAT_02')) {
     mods.spitAutoLv2 = true;
-    mods.spitPortionsPerShave = 5;
+    mods.spitPortionsPerShave = 6;
   }
   if (owned.has('UPG_MEAT_03')) {
     mods.spitAutoLv3 = true;
     mods.spitPortionsPerShave = 6;
   }
 
-  // UPG_WRAP
+  // UPG_WRAP: UPG_WRAP_03 enables 1-tap semi-auto paper sleeve; ONLY UPG_WRAP_04 auto-sleeves instantly on roll!
   if (owned.has('UPG_WRAP_01')) mods.autoTortilla = true;
   if (owned.has('UPG_WRAP_02')) mods.wrapAutoRoll = true;
-  if (owned.has('UPG_WRAP_03') || owned.has('UPG_WRAP_04')) {
+  if (owned.has('UPG_WRAP_03')) {
     mods.wrapAutoRoll = true;
+    mods.wrapSemiPackage = true;
+  }
+  if (owned.has('UPG_WRAP_04')) {
+    mods.wrapAutoRoll = true;
+    mods.wrapSemiPackage = true;
     mods.wrapAutoPackage = true;
   }
 
@@ -111,6 +119,8 @@ export function computeUpgradeModifiers(
     mods.colaAutoCup = true;
   }
   if (owned.has('UPG_SOUP_01')) {
+    mods.soupCookDuration = 4.5;
+    mods.washDuration = 0.7;
     mods.chopDuration = Math.min(mods.chopDuration, 1.4);
   }
 
