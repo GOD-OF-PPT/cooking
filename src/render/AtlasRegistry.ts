@@ -1,0 +1,142 @@
+import { Assets, Spritesheet, Texture } from 'pixi.js';
+import { BOOT_ATLASES, type GameCatalog } from '@data/loader';
+import type { AtlasName, TextureAssetEntry } from '@data/types';
+import type { PlatformAdapter } from '@platform/PlatformAdapter';
+
+export interface AtlasLoadProgress {
+  loadedCount: number;
+  totalCount: number;
+  ratio: number;
+  currentLabel: string;
+}
+
+/**
+ * Manages the 9 uniform 1024×2048 PixiJS v8 WebP+JSON atlases plus the locked-in
+ * stop-motion wool-clay hero texture. Enforces boot-6 resident / Ch2-4 lazy-chapter budget.
+ */
+export class AtlasRegistry {
+  private readonly catalog: GameCatalog;
+  private readonly platform: PlatformAdapter;
+  private readonly loadedSheets = new Map<AtlasName, Spritesheet>();
+  private heroTexture: Texture | null = null;
+  private activeChapterAtlas: AtlasName = 'atlas_ch1_street';
+
+  constructor(catalog: GameCatalog, platform: PlatformAdapter) {
+    this.catalog = catalog;
+    this.platform = platform;
+  }
+
+  public async loadBootBundle(
+    onProgress?: (progress: AtlasLoadProgress) => void,
+  ): Promise<void> {
+    const total = BOOT_ATLASES.length + 1; // 6 boot atlases + 1 hero artwork
+    let loaded = 0;
+
+    const notify = (label: string) => {
+      onProgress?.({
+        loadedCount: loaded,
+        totalCount: total,
+        ratio: loaded / total,
+        currentLabel: label,
+      });
+    };
+
+    notify('加载定格毛毡主视觉');
+    this.heroTexture = await Assets.load<Texture>(this.platform.resolveHeroUrl());
+    loaded += 1;
+    notify('主视觉就绪');
+
+    for (const atlasName of BOOT_ATLASES) {
+      notify(`加载图集 ${atlasName}`);
+      await this.loadAtlas(atlasName);
+      loaded += 1;
+      notify(`已载入 ${atlasName}`);
+    }
+  }
+
+  public async loadAtlas(atlasName: AtlasName): Promise<Spritesheet> {
+    const existing = this.loadedSheets.get(atlasName);
+    if (existing) return existing;
+
+    const url = this.platform.resolveAtlasUrl(atlasName);
+    const sheet = await Assets.load<Spritesheet>(url);
+    this.loadedSheets.set(atlasName, sheet);
+    return sheet;
+  }
+
+  /**
+   * Swaps the active chapter atlas while unloading previous non-Ch1 chapter atlases
+   * to keep resident GPU atlas count fixed at <= 6 (<= 36MB VRAM budget).
+   */
+  public async activateChapterAtlas(chapterAtlas: AtlasName): Promise<void> {
+    if (this.activeChapterAtlas === chapterAtlas && this.loadedSheets.has(chapterAtlas)) {
+      return;
+    }
+    if (
+      this.activeChapterAtlas !== 'atlas_ch1_street' &&
+      this.activeChapterAtlas !== chapterAtlas &&
+      this.loadedSheets.has(this.activeChapterAtlas)
+    ) {
+      const oldUrl = this.platform.resolveAtlasUrl(this.activeChapterAtlas);
+      await Assets.unload(oldUrl);
+      this.loadedSheets.delete(this.activeChapterAtlas);
+    }
+
+    await this.platform.loadChapterSubpackage(chapterAtlas);
+    await this.loadAtlas(chapterAtlas);
+    this.activeChapterAtlas = chapterAtlas;
+  }
+
+  public getHeroTexture(): Texture {
+    if (!this.heroTexture) {
+      throw new Error('Hero texture not loaded yet — call loadBootBundle() first.');
+    }
+    return this.heroTexture;
+  }
+
+  public getTexture(textureId: string): Texture {
+    const meta = this.catalog.textureById.get(textureId);
+    if (!meta) {
+      throw new Error(`Unknown texture_id: ${textureId}`);
+    }
+    const sheet = this.loadedSheets.get(meta.atlas);
+    if (!sheet) {
+      throw new Error(`Atlas "${meta.atlas}" for "${textureId}" is not loaded.`);
+    }
+    const tex = sheet.textures[textureId] ?? sheet.textures[`${textureId}_f00`];
+    if (!tex) {
+      throw new Error(`Frame "${textureId}" missing from loaded spritesheet "${meta.atlas}".`);
+    }
+    return tex;
+  }
+
+  public getAnimationFrames(textureId: string): Texture[] {
+    const meta = this.catalog.textureById.get(textureId);
+    if (!meta) {
+      throw new Error(`Unknown texture_id: ${textureId}`);
+    }
+    const sheet = this.loadedSheets.get(meta.atlas);
+    if (!sheet) {
+      throw new Error(`Atlas "${meta.atlas}" for "${textureId}" is not loaded.`);
+    }
+    const anim = sheet.animations[textureId];
+    if (anim && anim.length > 0) return anim;
+    return [this.getTexture(textureId)];
+  }
+
+  public getMeta(textureId: string): TextureAssetEntry | undefined {
+    return this.catalog.textureById.get(textureId);
+  }
+
+  public getLoadedAtlasNames(): AtlasName[] {
+    return [...this.loadedSheets.keys()];
+  }
+
+  public getLoadedFrameCount(): number {
+    let count = 0;
+    for (const sheet of this.loadedSheets.values()) {
+      count += Object.keys(sheet.data.frames).length;
+    }
+    return count;
+  }
+}

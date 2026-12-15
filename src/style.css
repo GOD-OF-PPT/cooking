@@ -1,0 +1,137 @@
+:root {
+  --walnut-deep: #231710;
+  --walnut-mid: #3a2518;
+  --linen-cream: #eae0cc;
+  --kraft-tan: #c9ae84;
+  --terracotta: #ba5a3c;
+  --espresso: #3b2416;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--walnut-deep);
+  background-image:
+    radial-gradient(circle at 50% 30%, rgba(112, 74, 48, 0.34), transparent 65%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 240, 220, 0.015) 0px,
+      rgba(255, 240, 220, 0.015) 2px,
+      transparent 2px,
+      transparent 10px
+    );
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+  touch-action: none;
+}
+
+#app-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#stage-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#stage-host canvas {
+  display: block;
+  touch-action: none;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+/* Matte stitched-linen boot splash (zero plastic gloss) */
+#boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #3d281b 0%, #231710 76%);
+  transition: opacity 0.28s ease;
+}
+
+#boot-splash.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-tag {
+  width: min(300px, 84vw);
+  background: var(--linen-cream);
+  color: var(--espresso);
+  border: 3px solid var(--kraft-tan);
+  border-radius: 12px;
+  padding: 24px 22px 20px;
+  position: relative;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.boot-tag::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1.5px dashed #a84d3a;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.boot-title {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+
+.boot-sub {
+  font-size: 12px;
+  color: #6b4e38;
+  margin-bottom: 16px;
+}
+
+.boot-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #d8ccb5;
+  border: 1px solid #b5a080;
+  overflow: hidden;
+}
+
+.boot-bar {
+  width: 8%;
+  height: 100%;
+  background: var(--terracotta);
+  transition: width 0.16s ease-out;
+}
+
+.boot-detail {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #7d624a;
+  font-variant-numeric: tabular-nums;
+}
