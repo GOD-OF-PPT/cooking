@@ -268,6 +268,7 @@ export class WorkbenchView {
       anyCustomerWantsGrill ? 1 : 0,
       Array.from(tabooSet).join(','),
       this.flashTray ?? '',
+      state.priorityRestockTimer > 0 ? (state.priorityRestockTray ?? '') : '',
     ].join('|');
 
     if (digest === this.lastDigest) return;
@@ -1250,6 +1251,8 @@ export class WorkbenchView {
       const stock = state.workbench.trays[meta.tray];
       const isEmpty = stock <= 0;
       const isWanted = wantedSides.has(sideKey);
+      const isPriority =
+        isEmpty && state.priorityRestockTimer > 0 && state.priorityRestockTray === meta.tray;
 
       const col = idx % cols;
       const row = Math.floor(idx / cols);
@@ -1263,10 +1266,13 @@ export class WorkbenchView {
       const sBg = new Graphics();
       sBg
         .roundRect(0, 0, cellW, cellH, 9)
-        .fill({ color: isEmpty ? 0x5c3c24 : isWanted ? 0xfcf2d6 : 0xb58a5e, alpha: isEmpty ? 0.72 : 0.95 })
+        .fill({
+          color: isPriority ? 0x7c4820 : isEmpty ? 0x5c3c24 : isWanted ? 0xfcf2d6 : 0xb58a5e,
+          alpha: isEmpty ? 0.85 : 0.95,
+        })
         .stroke({
-          color: isWanted && !isEmpty ? 0xf5c542 : CRAFT_PALETTE.espresso,
-          width: isWanted && !isEmpty ? 2.8 : 1.5,
+          color: isPriority || (isWanted && !isEmpty) ? 0xf5c542 : CRAFT_PALETTE.espresso,
+          width: isPriority || (isWanted && !isEmpty) ? 2.8 : 1.5,
         });
       slot.addChild(sBg);
 
@@ -1278,24 +1284,28 @@ export class WorkbenchView {
         sp.width = dim;
         sp.height = dim;
         sp.position.set(cellW / 2, Math.round((cellH - 22) / 2));
-        sp.alpha = isEmpty ? 0.32 : 1;
+        sp.alpha = isEmpty ? 0.42 : 1;
         slot.addChild(sp);
       }
 
       const tag = new Graphics();
       tag
         .roundRect(3, cellH - 24, cellW - 6, 20, 5)
-        .fill({ color: isEmpty ? 0x7c5333 : CRAFT_PALETTE.linen })
+        .fill({ color: isPriority ? 0xf5c542 : isEmpty ? 0x7c5333 : CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.espresso, width: 1.1 });
       slot.addChild(tag);
 
       const lbl = new Text({
-        text: isEmpty ? '备料中' : `${meta.label}${cols === 1 ? ` ×${stock}` : stock}`,
+        text: isPriority
+          ? '⚡赶制中'
+          : isEmpty
+            ? '点此催单'
+            : `${meta.label}${cols === 1 ? ` ×${stock}` : stock}`,
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: cols === 1 ? 13 : 11,
           fontWeight: '900',
-          fill: isEmpty ? 0xf4e6d2 : CRAFT_PALETTE.espresso,
+          fill: isPriority ? 0x2b1708 : isEmpty ? 0xf4e6d2 : CRAFT_PALETTE.espresso,
         },
       });
       lbl.anchor.set(0.5);
@@ -1306,7 +1316,7 @@ export class WorkbenchView {
       slot.eventMode = 'static';
       slot.cursor = 'pointer';
       slot.on('pointerdown', () => {
-        if (!isEmpty) this.callbacks.onAutoServeSide(sideKey);
+        this.callbacks.onAutoServeSide(sideKey);
       });
 
       this.sidesLayer.addChild(slot);

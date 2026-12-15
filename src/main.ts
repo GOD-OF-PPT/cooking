@@ -6,7 +6,7 @@ import { WebPlatformAdapter } from '@platform/WebPlatformAdapter';
 import { WeChatPlatformAdapter } from '@platform/WeChatPlatformAdapter';
 import { AtlasRegistry } from '@render/AtlasRegistry';
 import { DESIGN_HEIGHT, DESIGN_WIDTH, ViewportScaler } from '@render/ViewportScaler';
-import { CRAFT_FONT, createSafeAreaOverlay } from '@ui/CraftComponents';
+import { CRAFT_FONT, createSafeAreaOverlay, setCraftUiTapAudioHook } from '@ui/CraftComponents';
 import { HomeScreen } from '@ui/HomeScreen';
 import { StageScene } from '@ui/StageScene';
 import { ModalRouter } from '@ui/SubModals';
@@ -42,6 +42,16 @@ async function bootstrap(): Promise<void> {
     : new WebPlatformAdapter();
   const saveStore = new SaveStore(catalog, platform);
   const audio = new AudioManager(saveStore, platform);
+  audio.setBgmTrack('menu');
+  setCraftUiTapAudioHook(() => {
+    audio.unlockOnGesture();
+    audio.playSfx('SFX_UI_CLICK');
+  });
+
+  // Unlock WebAudio & start Bazaar BGM on the very first touch/click/key anywhere in the window
+  const unlockAudioOnce = () => audio.unlockOnGesture();
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, capture: true });
+  window.addEventListener('keydown', unlockAudioOnce, { passive: true, capture: true });
 
   // 2. Initialize PixiJS v8 Application (750×1334 @2x canonical vertical stage)
   const app = new Application();
@@ -80,6 +90,8 @@ async function bootstrap(): Promise<void> {
     }
     home.view.visible = true;
     home.syncDynamicState();
+    audio.setBgmHighEnergy(false);
+    audio.setBgmTrack('menu');
     if (openWorkshopAfter) {
       modals.openWorkshop();
     }
@@ -106,6 +118,8 @@ async function bootstrap(): Promise<void> {
     }
 
     home.view.visible = false;
+    audio.setBgmHighEnergy(false);
+    audio.setBgmTrack('stage');
     const stage = new StageScene(app, catalog, saveStore, atlases, audio, config, {
       onExitToHome: () => returnHome(false),
       onExitToWorkshop: () => returnHome(true),
@@ -174,6 +188,7 @@ async function bootstrap(): Promise<void> {
 
   // Pause audio & stage cleanly on mobile tab switch / wx.onHide equivalent
   platform.onVisibilityChange((visible) => {
+    audio.setVisibilityPaused(!visible);
     if (!visible) {
       audio.setAlertDucking(true);
       if (activeStage) activeStage.sim.dispatch({ type: 'SET_PAUSED', paused: true });
@@ -216,6 +231,7 @@ async function bootstrap(): Promise<void> {
       loadedAtlases: atlases.getLoadedAtlasNames(),
     },
     getSave: () => saveStore.getState(),
+    getAudioState: () => audio.getDebugState(),
     getStageSnapshot: () => activeStage?.sim.exportNetworkSnapshot() ?? null,
     getActiveSim: () => activeStage?.sim ?? null,
     launchStage: (cfg: StageConfig) => launchStage(cfg),

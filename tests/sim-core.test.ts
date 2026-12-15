@@ -807,4 +807,87 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     expect(sim.state.thief.active).toBe(false);
     expect(sim.state.collectedGold).toBe(goldBefore + 15);
   });
+
+  it('1-3 exposes BOTH fries & orange_juice (R11_BOXED_ORANGE_JUICE) on workbench and fulfills orange_juice orders cleanly', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-3',
+      seed: 130,
+    });
+
+    const scope = computeActiveWorkbenchScope(catalog, sim.unlockedRecipes, sim.mods);
+    expect(scope.sideTrays).toContain('fries');
+    expect(scope.sideTrays).toContain('orange_juice');
+    expect(sim.state.workbench.trays.fries).toBe(4);
+    expect(sim.state.workbench.trays.orangeJuice).toBe(4);
+
+    // Run until a customer orders R11_BOXED_ORANGE_JUICE -> verify kind is 'orange_juice' (NEVER 'wrap'!)
+    let juiceCustomerSlot: number | null = null;
+    for (let step = 0; step < 300; step++) {
+      sim.tick(0.1);
+      for (const c of sim.state.customers) {
+        if (!c || c.phase !== 'WAITING') continue;
+        const ojItem = c.items.find((it) => it.recipeId === 'R11_BOXED_ORANGE_JUICE');
+        if (ojItem) {
+          expect(ojItem.kind).toBe('orange_juice');
+          juiceCustomerSlot = c.slotIndex;
+          break;
+        }
+      }
+      if (juiceCustomerSlot !== null) break;
+      // Clear first customer if needed to cycle new spawns
+      if (step % 40 === 35) {
+        for (let i = 0; i < sim.state.customers.length; i++) {
+          const c = sim.state.customers[i];
+          if (c && !c.items.some((it) => it.recipeId === 'R11_BOXED_ORANGE_JUICE')) {
+            sim.state.customers[i] = null;
+          }
+        }
+      }
+    }
+
+    expect(juiceCustomerSlot).not.toBeNull();
+    const ojBefore = sim.state.workbench.trays.orangeJuice;
+    sim.dispatch({ type: 'WB_AUTO_SERVE_SIDE', side: 'orange_juice' });
+    expect(sim.state.workbench.trays.orangeJuice).toBe(ojBefore - 1);
+    const ojOrder = sim.state.customers[juiceCustomerSlot!]!.items.find(
+      (it) => it.recipeId === 'R11_BOXED_ORANGE_JUICE',
+    );
+    expect(ojOrder?.fulfilled).toBe(true);
+  });
+
+  it('1-3 reliably auto-restocks fries (O -> C -> F -> P) & orange juice without burning, even after tapping Old Man or empty side cards', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-3',
+      seed: 131,
+    });
+    // Skip 2s countdown
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    // Drain fries & orange juice to 0 with 0 upgrades purchased
+    sim.state.workbench.trays.fries = 0;
+    sim.state.workbench.freshTrays.fries = 0;
+    sim.state.workbench.trays.orangeJuice = 0;
+
+    // Tap empty fries side card AND tap Old Man's floor position -> sets priorityRestockTray & brigadeHustleTimer cleanly!
+    sim.dispatch({ type: 'WB_AUTO_SERVE_SIDE', side: 'fries' });
+    expect(sim.state.priorityRestockTray).toBe('fries');
+    expect(sim.state.brigadeHustleTimer).toBeGreaterThan(0);
+
+    const om = sim.state.actors.AI_OR_P2;
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: Math.round(om.x), y: Math.round(om.y) });
+    // Tapping Old Man in solo mode must NEVER lock P1 into manualControlTimer!
+    expect(sim.state.actors.P1.manualControlTimer).toBe(0);
+
+    // Tick 16 seconds -> BOTH trays.fries and trays.orangeJuice MUST auto-restock with ZERO fryer fire!
+    for (let i = 0; i < 160; i++) sim.tick(0.1);
+
+    expect(sim.state.workbench.trays.fries).toBeGreaterThanOrEqual(4);
+    expect(sim.state.workbench.trays.orangeJuice).toBeGreaterThanOrEqual(4);
+    const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    expect(fryer.onFire).toBe(false);
+  });
 });

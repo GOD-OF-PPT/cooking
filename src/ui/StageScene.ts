@@ -240,7 +240,11 @@ export class StageScene {
     root.addChild(bg);
     root.eventMode = 'static';
     root.cursor = 'pointer';
-    root.on('pointertap', onTap);
+    root.on('pointertap', () => {
+      this.audio.unlockOnGesture();
+      this.audio.playSfx('SFX_UI_CLICK');
+      onTap();
+    });
     return root;
   }
 
@@ -606,6 +610,11 @@ export class StageScene {
       this.tutorialBanner.visible = false;
     }
 
+    const isHighEnergy =
+      st.hearthFeverTimer > 0 ||
+      (st.mode !== 'endless' && st.remainingSec > 0 && st.remainingSec <= 18);
+    this.audio.setBgmHighEnergy(isHighEnergy);
+
     this.upperView.sync(st, dt);
     this.dioramaView.sync(st, dt);
     this.workbenchView.sync(st, dt);
@@ -622,17 +631,21 @@ export class StageScene {
 
   private openPauseAndRecipes(): void {
     this.sim.dispatch({ type: 'SET_PAUSED', paused: true });
+    this.audio.setAlertDucking(true);
     this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    const resumeStage = () => {
+      this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
+      this.audio.setAlertDucking(this.anyAlertActive);
+    };
 
     const shell = createCraftModal({
       title: `暂停 · ${this.sim.state.levelId} 菜谱速查`,
       subtitle: '局内倒计时已冻结，合上后立即恢复营业',
       width: 650,
-      height: 820,
-      onClose: () => {
-        this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-        this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
-      },
+      height: 868,
+      onClose: resumeStage,
     });
 
     const recipes = this.sim.unlockedRecipes
@@ -665,18 +678,50 @@ export class StageScene {
     body.position.set(0, 8);
     shell.content.addChild(body);
 
+    // Quick BGM & SFX toggle strip right inside pause modal
+    const audioSettings = this.saveStore.getState().settings;
+    const bgmBtn = createCraftButton({
+      label: audioSettings.bgm_volume > 0 ? '背景音乐：开启' : '背景音乐：静音',
+      width: 280,
+      height: 54,
+      variant: audioSettings.bgm_volume > 0 ? 'sage' : 'linen',
+      fontSize: 18,
+      onTap: () => {
+        this.saveStore.updateSettings({
+          bgm_volume: audioSettings.bgm_volume > 0 ? 0 : 0.7,
+        });
+        this.audio.unlockOnGesture();
+        this.openPauseAndRecipes();
+      },
+    });
+    bgmBtn.position.set(0, 444);
+    shell.content.addChild(bgmBtn);
+
+    const sfxBtn = createCraftButton({
+      label: audioSettings.sfx_volume > 0 ? '点击与音效：开启' : '点击与音效：静音',
+      width: 280,
+      height: 54,
+      variant: audioSettings.sfx_volume > 0 ? 'sage' : 'linen',
+      fontSize: 18,
+      onTap: () => {
+        this.saveStore.updateSettings({
+          sfx_volume: audioSettings.sfx_volume > 0 ? 0 : 0.85,
+        });
+        this.openPauseAndRecipes();
+      },
+    });
+    sfxBtn.position.set(298, 444);
+    shell.content.addChild(sfxBtn);
+
     const resumeBtn = createCraftButton({
       label: '继续营业',
       width: 578,
       height: 64,
       variant: 'terracotta',
       fontSize: 22,
-      onTap: () => {
-        this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-        this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
-      },
+      onTap: resumeStage,
     });
-    resumeBtn.position.set(0, 466);
+    resumeBtn.position.set(0, 516);
     shell.content.addChild(resumeBtn);
 
     const replayBtn = createCraftButton({
@@ -687,7 +732,7 @@ export class StageScene {
       fontSize: 20,
       onTap: () => this.callbacks.onReplay(this.config),
     });
-    replayBtn.position.set(0, 546);
+    replayBtn.position.set(0, 594);
     shell.content.addChild(replayBtn);
 
     const exitBtn = createCraftButton({
@@ -698,7 +743,7 @@ export class StageScene {
       fontSize: 20,
       onTap: () => this.callbacks.onExitToHome(),
     });
-    exitBtn.position.set(298, 546);
+    exitBtn.position.set(298, 594);
     shell.content.addChild(exitBtn);
 
     this.modalLayer.addChild(shell.overlay);
@@ -706,6 +751,8 @@ export class StageScene {
 
   private openSettlementModal(outcome: StageOutcome, isPreviewOnly = false): void {
     this.activeSettlement = null;
+    this.audio.setBgmHighEnergy(false);
+    this.audio.setBgmTrack('menu');
     this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
     let bonusGold = 0;

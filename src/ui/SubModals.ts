@@ -35,6 +35,7 @@ function recipeCraftSprite(recipeId: string): string {
   switch (recipeId) {
     case 'R10_FRENCH_FRIES':
       return 'food_fries';
+    case 'R11_BOXED_ORANGE_JUICE':
     case 'R11_ORANGE_JUICE':
       return 'food_orange_juice';
     case 'R12_FOUNTAIN_COLA':
@@ -51,8 +52,10 @@ function recipeCraftSprite(recipeId: string): string {
       return 'food_pomegranate';
     case 'R06_TOMATO_ONION_WRAP':
       return 'food_tomato_onion';
+    case 'R07_CHEESE_DELUXE_WRAP':
     case 'R07_MELTED_CHEESE_WRAP':
       return 'food_cheese';
+    case 'R08_VOLCANO_SPICY_WRAP':
     case 'R08_HARISSA_VOLCANO_WRAP':
       return 'food_harissa';
     default:
@@ -920,9 +923,9 @@ export class ModalRouter {
     const s = this.saveStore.getState().settings;
     const shell = createCraftModal({
       title: '厨房偏好设置',
-      subtitle: '声音、震动与存档管理',
+      subtitle: '音乐、音效、震动与存档管理',
       width: 644,
-      height: 680,
+      height: 750,
       onClose: () => this.closeCurrent(),
     });
     this.addModalAwning(shell.panel, 644);
@@ -934,7 +937,18 @@ export class ModalRouter {
       onTap: () => void;
     }> = [
       {
-        label: '厨房音效与反馈声',
+        label: '巴扎背景音乐',
+        btnLabel: s.bgm_volume > 0 ? `开启 (${Math.round(s.bgm_volume * 100)}%)` : '已静音',
+        variant: s.bgm_volume > 0 ? 'sage' : 'linen',
+        onTap: () => {
+          this.saveStore.updateSettings({ bgm_volume: s.bgm_volume > 0 ? 0 : 0.7 });
+          this.audio.unlockOnGesture();
+          this.audio.playSfx('SFX_UI_TOGGLE');
+          this.openSettingsModal();
+        },
+      },
+      {
+        label: '厨房音效与点击声',
         btnLabel: s.sfx_volume > 0 ? `开启 (${Math.round(s.sfx_volume * 100)}%)` : '已静音',
         variant: s.sfx_volume > 0 ? 'sage' : 'linen',
         onTap: () => {
@@ -976,7 +990,7 @@ export class ModalRouter {
     ];
 
     rows.forEach((r, idx) => {
-      const y = idx * 90 + 16;
+      const y = idx * 80 + 12;
       const lbl = new Text({
         text: r.label,
         style: {
@@ -986,13 +1000,13 @@ export class ModalRouter {
           fill: CRAFT_PALETTE.espresso,
         },
       });
-      lbl.position.set(4, y + 18);
+      lbl.position.set(4, y + 16);
       shell.content.addChild(lbl);
 
       const btn = createCraftButton({
         label: r.btnLabel,
         width: 236,
-        height: 58,
+        height: 56,
         variant: r.variant,
         fontSize: 19,
         onTap: r.onTap,
@@ -1018,7 +1032,7 @@ export class ModalRouter {
         this.openSettingsModal();
       },
     });
-    grantBtn.position.set(0, 424);
+    grantBtn.position.set(0, 446);
     shell.content.addChild(grantBtn);
 
     const resetBtn = createCraftButton({
@@ -1033,7 +1047,7 @@ export class ModalRouter {
         this.openSettingsModal();
       },
     });
-    resetBtn.position.set(292, 424);
+    resetBtn.position.set(292, 446);
     shell.content.addChild(resetBtn);
 
     this.mount(shell.overlay);

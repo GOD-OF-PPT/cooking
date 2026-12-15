@@ -551,6 +551,7 @@ export function interactWithStation(
       st.state = 'IDLE';
       st.progress = 0;
       st.overcookTimer = 0;
+      st.startedByBrigade = false;
       events.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
       return true;
     }
@@ -562,6 +563,7 @@ export function interactWithStation(
         st.state = 'PROCESSING';
         st.progress = 0;
         st.overcookTimer = 0;
+        st.startedByBrigade = !actor.isControlledByPlayer || actor.manualControlTimer <= 0;
         st.cookDuration = k === 'RAW_KIBBEH' ? Math.max(2.2, mods.fryDuration * 0.7) : mods.fryDuration;
         events.push({ type: 'SFX', cue: 'SFX_FRY_SIZZLE' });
         return true;
@@ -649,6 +651,7 @@ export function interactWithStation(
           st.soupHasLentil = false;
           st.soupHasVeg = false;
           st.progress = 0;
+          st.startedByBrigade = false;
         }
         events.push({ type: 'SFX', cue: 'SFX_SAUCE_SQUIRT' });
         return true;
@@ -679,6 +682,7 @@ export function interactWithStation(
         st.state = 'PROCESSING';
         st.progress = 0;
         st.overcookTimer = 0;
+        st.startedByBrigade = !actor.isControlledByPlayer || actor.manualControlTimer <= 0;
         st.cookDuration = mods.soupCookDuration;
         st.soupServingsLeft = 3;
       }

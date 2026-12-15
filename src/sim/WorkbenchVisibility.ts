@@ -38,7 +38,7 @@ export function computeActiveWorkbenchScope(
       if ((mask & WrapBit.HARISSA) !== 0) wrapSet.add('harissa');
     } else if (r.id === 'R10_FRENCH_FRIES') {
       sideSet.add('fries');
-    } else if (r.id === 'R11_ORANGE_JUICE') {
+    } else if (r.id === 'R11_BOXED_ORANGE_JUICE' || r.id === 'R11_ORANGE_JUICE') {
       sideSet.add('orange_juice');
     } else if (r.id === 'R12_FOUNTAIN_COLA') {
       sideSet.add('cola');

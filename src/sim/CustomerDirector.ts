@@ -39,7 +39,7 @@ export function getComboMultiplier(combo: number): number {
 
 function recipeToOrderKind(recipe: RecipeSpec): OrderItemSpec['kind'] {
   if (recipe.id === 'R10_FRENCH_FRIES') return 'fries';
-  if (recipe.id === 'R11_ORANGE_JUICE') return 'orange_juice';
+  if (recipe.id === 'R11_BOXED_ORANGE_JUICE' || recipe.id === 'R11_ORANGE_JUICE') return 'orange_juice';
   if (recipe.id === 'R12_FOUNTAIN_COLA') return 'cola';
   if (recipe.id === 'R13_CRISPY_KIBBEH') return 'kibbeh';
   if (recipe.id === 'R14_SWEET_BASBOUSA') return 'basbousa';

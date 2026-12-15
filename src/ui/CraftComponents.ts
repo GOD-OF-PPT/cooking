@@ -75,6 +75,13 @@ export function drawBrassBrad(g: Graphics, cx: number, cy: number, radius = 6): 
   });
 }
 
+let craftUiTapAudioHook: (() => void) | null = null;
+
+/** Registers a global tactile click SFX hook fired on every Craft button press & modal dismiss. */
+export function setCraftUiTapAudioHook(hook: (() => void) | null): void {
+  craftUiTapAudioHook = hook;
+}
+
 export interface CraftButtonOptions {
   label: string;
   width: number;
@@ -180,6 +187,7 @@ export function createCraftButton(opts: CraftButtonOptions): Container {
     pressed = true;
     body.y = 3;
     shadow.alpha = 0.55;
+    craftUiTapAudioHook?.();
   });
   root.on('pointerup', () => {
     if (!pressed) return;
@@ -213,7 +221,10 @@ export function createCraftModal(opts: {
   const scrim = new Graphics();
   scrim.rect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT).fill({ color: 0x140c07, alpha: 0.78 });
   scrim.eventMode = 'static';
-  scrim.on('pointertap', () => opts.onClose());
+  scrim.on('pointertap', () => {
+    craftUiTapAudioHook?.();
+    opts.onClose();
+  });
   overlay.addChild(scrim);
 
   const panel = new Container();

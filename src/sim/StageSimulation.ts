@@ -177,7 +177,7 @@ export class StageSimulation {
         'R03_FRIES_STUFFED_WRAP',
         'R05_GRILLED_PANINI_WRAP',
         'R10_FRENCH_FRIES',
-        'R11_ORANGE_JUICE',
+        'R11_BOXED_ORANGE_JUICE',
       ];
       activeNpcIds = [
         'NPC_CUST_REGULAR',
@@ -418,6 +418,9 @@ export class StageSimulation {
       hearthHeat: 0,
       hearthFeverTimer: 0,
       nearThumbPrompt: null,
+      priorityRestockTray: null,
+      priorityRestockTimer: 0,
+      brigadeHustleTimer: 0,
       endlessHearts: catalog.endlessMode.reputation_hearts,
       endlessMaxHearts: catalog.endlessMode.reputation_hearts,
       endlessWave: 1,
@@ -596,6 +599,23 @@ export class StageSimulation {
     );
 
     // 6. Step actors (movement, dash, pathfollowing, portal warp, respawn) & decay manual override
+    if (st.brigadeHustleTimer > 0) {
+      st.brigadeHustleTimer = Math.max(0, st.brigadeHustleTimer - dt);
+    }
+    if (st.priorityRestockTimer > 0) {
+      st.priorityRestockTimer = Math.max(0, st.priorityRestockTimer - dt);
+      const prKey = st.priorityRestockTray;
+      if (prKey) {
+        const satTarget = prKey === 'cola' || prKey === 'soup' ? 1 : 3;
+        if (st.workbench.trays[prKey] >= satTarget) {
+          st.priorityRestockTray = null;
+          st.priorityRestockTimer = 0;
+        }
+      }
+      if (st.priorityRestockTimer <= 0) {
+        st.priorityRestockTray = null;
+      }
+    }
     if (st.actors.P1.manualControlTimer > 0) {
       st.actors.P1.manualControlTimer = Math.max(0, st.actors.P1.manualControlTimer - dt);
     }
@@ -699,12 +719,15 @@ export class StageSimulation {
 
     const hearthSpeed =
       this.state.hearthFeverTimer > 0 ? 1.45 : this.state.hearthHeat >= 50 ? 1.25 : 1.0;
+    const hustleMult =
+      this.state.brigadeHustleTimer > 0 && actor.manualControlTimer <= 0 ? 1.38 : 1.0;
     const baseSpeed =
       actor.id === 'P1'
-        ? 4.6 * hearthSpeed
+        ? 4.6 * hearthSpeed * hustleMult
         : 3.9 *
           this.mods.oldManSpeedMult *
           hearthSpeed *
+          hustleMult *
           (actor.speedBuffTimer > 0 ? 2.2 : 1.0);
 
     // Dash impulse
@@ -957,11 +980,104 @@ export class StageSimulation {
     return best;
   }
 
+  private getTrayDisplayName(tray: keyof WorkbenchTrays): string {
+    const names: Record<keyof WorkbenchTrays, string> = {
+      tortilla: '面饼',
+      meat: '烤肉',
+      pickle: '酸黄瓜',
+      mayo: '白酱',
+      fries: '脆薯条',
+      tomatoOnion: '鲜蔬',
+      cheese: '芝士',
+      pomegranate: '石榴酱',
+      harissa: '火山辣酱',
+      orangeJuice: '冰橙汁',
+      cola: '冰可乐',
+      kibbeh: '炸克比',
+      basbousa: '甜点',
+      soup: '热汤',
+    };
+    return names[tray];
+  }
+
+  private pickUrgentRestockTarget(): keyof WorkbenchTrays {
+    const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
+    const trays = this.state.workbench.trays;
+    const fresh = this.state.workbench.freshTrays;
+
+    const sideToTray: Record<'fries' | 'orange_juice' | 'cola' | 'kibbeh' | 'basbousa' | 'soup', keyof WorkbenchTrays> = {
+      fries: 'fries',
+      orange_juice: 'orangeJuice',
+      cola: 'cola',
+      kibbeh: 'kibbeh',
+      basbousa: 'basbousa',
+      soup: 'soup',
+    };
+
+    // 1. Any unlocked side dish that is completely out of stock (0)
+    for (const s of scope.sideTrays) {
+      const k = sideToTray[s];
+      if (trays[k] <= 0) return k;
+    }
+    // 2. Any customer-ordered side dish running low (<= 2)
+    for (const c of this.state.customers) {
+      if (!c || c.phase !== 'WAITING') continue;
+      for (const it of c.items) {
+        if (it.fulfilled || it.kind === 'wrap') continue;
+        const k = sideToTray[it.kind];
+        if (trays[k] <= 2) return k;
+      }
+    }
+    // 3. Any unlocked side dish running low (<= 1)
+    for (const s of scope.sideTrays) {
+      const k = sideToTray[s];
+      if (trays[k] <= 1) return k;
+    }
+    // 4. Lowest fresh wrap bowl (prefer fries if unlocked and low, else meat)
+    if (scope.wrapTrays.includes('fries') && (trays.fries <= 2 || fresh.fries <= 1)) {
+      return 'fries';
+    }
+    if (fresh.meat <= 2) return 'meat';
+    if (scope.sideTrays.includes('fries') && trays.fries < 4) return 'fries';
+    if (scope.sideTrays.includes('orange_juice') && trays.orangeJuice < 4) return 'orangeJuice';
+    return 'meat';
+  }
+
+  private triggerBrigadeHustle(tray: keyof WorkbenchTrays, fromOldManTap: boolean): void {
+    this.state.priorityRestockTray = tray;
+    this.state.priorityRestockTimer = 14.0;
+    this.state.brigadeHustleTimer = Math.max(this.state.brigadeHustleTimer, 4.5);
+    this.handleRefillEmptyTray(tray);
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_CLICK' });
+    this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+    const label = this.getTrayDisplayName(tray);
+    if (fromOldManTap) {
+      const om = this.state.actors.AI_OR_P2.x >= 0 ? this.state.actors.AI_OR_P2 : this.state.actors.P1;
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: Math.max(1, om.x),
+        y: Math.max(1, om.y),
+        text: `老头收到：优先赶制【${label}】!`,
+        color: 0xfde047,
+      });
+    } else {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 565,
+        y: 1110,
+        text: `⚡已催单：双厨优先赶制${label}！`,
+        color: 0xfde047,
+      });
+    }
+  }
+
   /**
    * Native Touch Point-to-Task Conductor:
    * - Tap burning station -> 1-tap automatic extinguisher fetch + putout + char clear!
-   * - Tap any kitchen station -> queues up to 3 stitched tasks (`① → ② → ③`) & executes closed-loop restock!
-   * - Automatically dispatches Old Man on opposite island if P1 cannot reach across a chasm/split truck!
+   * - In solo mode, tapping Old Man or empty floor NEVER hijacks/freezes P1 — instead it triggers a crisp Priority Hustle Nudge!
+   * - Tap any kitchen station -> queues up to 3 stitched tasks (`① → ② → ③`) & aligns priorityRestockTray so Old Man assists!
    */
   private handleSmartKitchenDispatch(
     tx: number,
@@ -978,6 +1094,11 @@ export class StageSimulation {
 
     const st = getStationAt(this.state, tx, ty);
     if (!st) {
+      if (this.state.mode !== 'coop_2p') {
+        // Solo mode: tapping Old Man or kitchen floor gently nudges the autonomous brigade instead of cancelling P1's prep!
+        this.triggerBrigadeHustle(this.pickUrgentRestockTarget(), true);
+        return;
+      }
       const actor = this.chooseActorForTarget(tx, ty, false, preferredId);
       if (!actor) return;
       const path = findGridPath(
@@ -995,6 +1116,28 @@ export class StageSimulation {
         actor.path = path;
       }
       return;
+    }
+
+    // Align priority restock target when player explicitly taps a prep station so autonomous partner cooperates!
+    if (this.state.mode !== 'coop_2p') {
+      const stationPriorityMap: Partial<Record<StationRuntime['type'], keyof WorkbenchTrays>> = {
+        CRATE_POTATO: 'fries',
+        FRYER: 'fries',
+        FRIDGE_JUICE: 'orangeJuice',
+        SODA_MACHINE: 'cola',
+        CRATE_KIBBEH: 'kibbeh',
+        WARMER_BASBOUSA: 'basbousa',
+        CRATE_LENTIL: 'soup',
+        SOUP_POT: 'soup',
+        CRATE_VEG: 'tomatoOnion',
+        CRATE_CHEESE: 'cheese',
+        SPIT: 'meat',
+      };
+      const pr = stationPriorityMap[st.type];
+      if (pr) {
+        this.state.priorityRestockTray = pr;
+        this.state.priorityRestockTimer = 12.0;
+      }
     }
 
     const actor = this.chooseActorForTarget(st.x, st.y, true, preferredId);
@@ -1448,6 +1591,7 @@ export class StageSimulation {
           st.state = 'PROCESSING';
           st.progress = 0;
           st.overcookTimer = 0;
+          st.startedByBrigade = true;
           st.cookDuration =
             p.item.kind === 'RAW_KIBBEH'
               ? Math.max(2.2, this.mods.fryDuration * 0.7)
@@ -1862,8 +2006,7 @@ export class StageSimulation {
     };
     const trayKey = trayMap[side];
     if (this.state.workbench.trays[trayKey] <= 0) {
-      this.emitEmptyTray(trayKey);
-      this.handleRefillEmptyTray(trayKey);
+      this.triggerBrigadeHustle(trayKey, false);
       return;
     }
 
@@ -1918,8 +2061,7 @@ export class StageSimulation {
     };
     const trayKey = trayMap[side];
     if (this.state.workbench.trays[trayKey] <= 0) {
-      this.emitEmptyTray(trayKey);
-      this.handleRefillEmptyTray(trayKey);
+      this.triggerBrigadeHustle(trayKey, false);
       return;
     }
 

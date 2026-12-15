@@ -423,6 +423,10 @@ export interface StageState {
   hearthHeat: number;
   hearthFeverTimer: number;
   nearThumbPrompt: NearThumbBoostPrompt | null;
+  // V5.2 Priority Restock & Brigade Hustle Nudge (tapping Old Man or empty side card accelerates target pipeline!)
+  priorityRestockTray: keyof WorkbenchTrays | null;
+  priorityRestockTimer: number;
+  brigadeHustleTimer: number;
   // Endless mode
   endlessHearts: number;
   endlessMaxHearts: number;

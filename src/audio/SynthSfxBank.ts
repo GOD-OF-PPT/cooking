@@ -1,4 +1,5 @@
 export type SfxCueId =
+  | 'SFX_UI_CLICK'
   | 'SFX_UI_PATCH_TAP'
   | 'SFX_UI_MODAL_OPEN'
   | 'SFX_UI_MODAL_CLOSE'
@@ -9,6 +10,7 @@ export type SfxCueId =
   | 'SFX_TORTILLA_SLAP'
   | 'SFX_SAUCE_SQUIRT'
   | 'SFX_WRAP_ROLL_SWOOSH'
+  | 'SFX_PAPER_SLEEVE_SNAP'
   | 'SFX_THROW_WHOOSH'
   | 'SFX_DASH_ZIP'
   | 'SFX_OVERCOOK_BEEP'
@@ -16,17 +18,25 @@ export type SfxCueId =
   | 'SFX_COIN_SWEEP'
   | 'SFX_BONK_COMIC'
   | 'SFX_BASBOUSA_HEAL'
-  | 'SFX_SHUTTER_CLOSE';
+  | 'SFX_SHUTTER_CLOSE'
+  | 'SFX_FRY_SIZZLE'
+  | 'SFX_GRILL_PRESS'
+  | 'SFX_OLDMAN_MUNCH'
+  | 'SFX_SINK_WASH'
+  | 'SFX_FOAM_EXTINGUISH'
+  | 'SFX_FIRE_ROAR'
+  | 'SFX_GIMMICK_WARN';
 
 const COMBO_NOTES_HZ = [523.25, 587.33, 659.25, 783.99]; // C5 -> D5 -> E5 -> G5
 
 /**
- * Zero-dependency WebAudio procedural SFX synthesizer implementing tactile matte craft sounds
- * and core 24-Cue gameplay feedback before real studio recordings drop in during M4/M5.
+ * Zero-dependency WebAudio procedural SFX synthesizer implementing warm tactile craft sounds
+ * and all gameplay audio cues for 《老板来一卷》.
  */
 export class SynthSfxBank {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private targetVolume = 0.85;
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
@@ -38,7 +48,7 @@ export class SynthSfxBank {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.85;
+      this.masterGain.gain.value = this.targetVolume;
       this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
@@ -46,36 +56,49 @@ export class SynthSfxBank {
     }
   }
 
+  public getContext(): AudioContext | null {
+    return this.ctx;
+  }
+
   public setVolume(volume: number): void {
+    this.targetVolume = Math.max(0, Math.min(1, volume));
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(Math.max(0, Math.min(1, volume)), this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.targetVolume, this.ctx.currentTime, 0.02);
     }
   }
 
   public play(cue: SfxCueId, comboLevel = 1): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.masterGain || this.targetVolume <= 0.001) return;
 
     const now = this.ctx.currentTime;
     switch (cue) {
+      case 'SFX_UI_CLICK':
+        // Crisp warm balsa-wood & brass button click (42ms, pleasant and non-fatiguing)
+        this.tone(now, 'triangle', 620, 320, 0.042, 0.24);
+        this.tone(now, 'sine', 1180, 740, 0.024, 0.11);
+        this.noiseBurst(now, 0.018, 2200, 0.06);
+        break;
       case 'SFX_UI_PATCH_TAP':
-        // Soft damped wooden/felt thump (zero metallic plastic ping)
-        this.tone(now, 'triangle', 210, 125, 0.075, 0.34);
-        this.noiseBurst(now, 0.03, 900, 0.08);
+        // Soft damped wooden/felt patch thump + crisp click top
+        this.tone(now, 'triangle', 260, 140, 0.068, 0.3);
+        this.tone(now, 'sine', 780, 480, 0.028, 0.09);
+        this.noiseBurst(now, 0.026, 1100, 0.08);
         break;
       case 'SFX_UI_MODAL_OPEN':
-        this.tone(now, 'triangle', 280, 420, 0.11, 0.22);
-        this.tone(now + 0.05, 'sine', 420, 560, 0.12, 0.18);
+        this.tone(now, 'triangle', 293.66, 440, 0.1, 0.2);
+        this.tone(now + 0.05, 'sine', 440, 587.33, 0.12, 0.17);
         break;
       case 'SFX_UI_MODAL_CLOSE':
-        this.tone(now, 'triangle', 390, 230, 0.09, 0.22);
+        this.tone(now, 'triangle', 392, 246.94, 0.085, 0.2);
         break;
       case 'SFX_UI_TOGGLE':
-        this.tone(now, 'sine', 340, 490, 0.06, 0.2);
+        this.tone(now, 'triangle', 392, 587.33, 0.055, 0.21);
+        this.noiseBurst(now, 0.016, 1800, 0.05);
         break;
       case 'SFX_UI_LOCKED':
-        this.tone(now, 'sawtooth', 160, 120, 0.11, 0.16);
-        this.tone(now + 0.09, 'sawtooth', 130, 100, 0.12, 0.14);
+        this.tone(now, 'triangle', 175, 130, 0.095, 0.2);
+        this.tone(now + 0.085, 'triangle', 145, 108, 0.11, 0.18);
         break;
       case 'SFX_COIN_SWEEP':
         this.tone(now, 'sine', 1318.5, 1760, 0.09, 0.22);
@@ -89,28 +112,40 @@ export class SynthSfxBank {
         break;
       }
       case 'SFX_OVERCOOK_BEEP':
-        this.tone(now, 'square', 880, 880, 0.08, 0.18);
+        this.tone(now, 'triangle', 880, 860, 0.075, 0.2);
+        this.tone(now + 0.085, 'triangle', 1046.5, 1020, 0.065, 0.16);
         break;
       case 'SFX_KNIFE_SHAVE':
         this.noiseBurst(now, 0.09, 2600, 0.18);
+        this.tone(now, 'sine', 760, 420, 0.05, 0.08);
         break;
       case 'SFX_CHOP_WOOD':
-        this.tone(now, 'triangle', 260, 95, 0.055, 0.32);
+        this.tone(now, 'triangle', 280, 102, 0.055, 0.3);
+        this.noiseBurst(now, 0.025, 1350, 0.09);
         break;
       case 'SFX_TORTILLA_SLAP':
-        this.tone(now, 'sine', 190 + comboLevel * 12, 110, 0.06, 0.25);
+        this.tone(now, 'sine', 200 + comboLevel * 12, 112, 0.062, 0.25);
+        this.noiseBurst(now, 0.03, 950, 0.08);
         break;
       case 'SFX_SAUCE_SQUIRT':
-        this.tone(now, 'sine', 420, 190, 0.09, 0.18);
+        this.tone(now, 'sine', 440, 195, 0.09, 0.18);
+        this.noiseBurst(now, 0.06, 1600, 0.07);
         break;
       case 'SFX_WRAP_ROLL_SWOOSH':
-        this.noiseBurst(now, 0.14, 1400, 0.14);
+        this.noiseBurst(now, 0.14, 1450, 0.15);
+        this.tone(now, 'triangle', 260, 390, 0.1, 0.1);
+        break;
+      case 'SFX_PAPER_SLEEVE_SNAP':
+        this.noiseBurst(now, 0.06, 2900, 0.14);
+        this.tone(now, 'triangle', 480, 320, 0.04, 0.14);
         break;
       case 'SFX_THROW_WHOOSH':
         this.tone(now, 'sine', 300, 620, 0.14, 0.16);
+        this.noiseBurst(now, 0.1, 1700, 0.08);
         break;
       case 'SFX_DASH_ZIP':
         this.noiseBurst(now, 0.08, 1800, 0.16);
+        this.tone(now, 'sine', 360, 580, 0.07, 0.1);
         break;
       case 'SFX_BONK_COMIC':
         this.tone(now, 'triangle', 320, 120, 0.12, 0.35);
@@ -123,6 +158,45 @@ export class SynthSfxBank {
       case 'SFX_SHUTTER_CLOSE':
         this.noiseBurst(now, 0.26, 650, 0.28);
         this.tone(now + 0.16, 'triangle', 140, 58, 0.16, 0.35);
+        break;
+      case 'SFX_FRY_SIZZLE':
+        // Warm deep-fryer oil crackle & golden bubble pop
+        this.noiseBurst(now, 0.22, 2500, 0.16);
+        this.noiseBurst(now + 0.06, 0.16, 3600, 0.11);
+        this.tone(now + 0.03, 'sine', 520, 340, 0.045, 0.08);
+        break;
+      case 'SFX_GRILL_PRESS':
+        // Cast-iron panini press thud + steam sear hiss
+        this.tone(now, 'triangle', 165, 76, 0.11, 0.28);
+        this.noiseBurst(now + 0.02, 0.22, 3100, 0.15);
+        break;
+      case 'SFX_OLDMAN_MUNCH':
+        // Happy double crunchy bite + cheerful rise
+        this.noiseBurst(now, 0.06, 1300, 0.16);
+        this.tone(now, 'triangle', 320, 210, 0.055, 0.18);
+        this.noiseBurst(now + 0.09, 0.065, 1500, 0.16);
+        this.tone(now + 0.16, 'sine', 523.25, 783.99, 0.12, 0.16);
+        break;
+      case 'SFX_SINK_WASH':
+        // Bubbling dishwater ripple
+        this.noiseBurst(now, 0.16, 1650, 0.14);
+        this.tone(now + 0.03, 'sine', 640, 1120, 0.09, 0.12);
+        break;
+      case 'SFX_FOAM_EXTINGUISH':
+        // Pressurized foam spray whoosh
+        this.noiseBurst(now, 0.26, 1200, 0.22);
+        this.tone(now, 'sine', 240, 120, 0.16, 0.12);
+        break;
+      case 'SFX_FIRE_ROAR':
+        // Low dramatic flame flare + urgent brass chime
+        this.noiseBurst(now, 0.28, 520, 0.24);
+        this.tone(now, 'triangle', 190, 88, 0.22, 0.22);
+        this.tone(now + 0.05, 'triangle', 740, 680, 0.11, 0.14);
+        break;
+      case 'SFX_GIMMICK_WARN':
+        // Brass bazaar bell warning chime
+        this.tone(now, 'triangle', 587.33, 587.33, 0.12, 0.2);
+        this.tone(now + 0.12, 'triangle', 880, 860, 0.16, 0.2);
         break;
     }
   }
@@ -143,7 +217,7 @@ export class SynthSfxBank {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), startTime + duration);
 
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.01);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     osc.connect(gain);
