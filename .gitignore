@@ -13,17 +13,12 @@ dist-wechat/
 build/
 .vite/
 .cache/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-.venv/
-venv/
+.wrangler/
 
 # Environment & Secrets
 .env
 .env.*
+.dev.vars*
 !.env.example
 
 # Logs & Temp

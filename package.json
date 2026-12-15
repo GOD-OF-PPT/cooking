@@ -9,6 +9,7 @@
     "dev:server": "node --experimental-strip-types server/coop-server.ts",
     "build": "tsc --noEmit && vite build",
     "build:wechat": "pnpm build && node scripts/export_minigame.mjs",
+    "deploy:cf": "pnpm build && wrangler deploy",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
