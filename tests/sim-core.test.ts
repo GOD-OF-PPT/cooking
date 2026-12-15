@@ -312,8 +312,8 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
   });
 });
 
-describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Physics', () => {
-  it('Two-Tier Bowls NEVER block at 0 fresh stock and award +25%/+45%/+65% Golden Freshness payout & +15% patience heal', () => {
+describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man Duties & P&L Ledger', () => {
+  it('Real 3-Tier Terracotta Bowls deplete to 0, trigger direct Spit-to-Bowl carving refill, and award Golden Freshness payout & patience heal', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -324,14 +324,28 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     const firstCust = sim.state.customers.find((c) => c && c.phase === 'WAITING')!;
     expect(firstCust).toBeDefined();
 
-    // Zero out meat stock completely -> 常备∞ base pantry MUST still craft & serve uninterrupted!
+    // Empty meat bowl (`trays.meat === 0`) blocks free infinite meat and opens direct Spit-to-Bowl carving!
     sim.state.workbench.trays.meat = 0;
     sim.state.workbench.freshTrays.meat = 0;
     sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     expect(sim.state.workbench.activeWrap).not.toBeNull();
+    expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) === 0).toBe(true);
+    expect(sim.state.activeSpitShave?.directToBowl).toBe(true);
+
+    // Complete 2 downward knife strokes -> meat bowl refills directly with fresh roasted meat!
+    sim.dispatch({ type: 'SPIT_SWIPE_STROKE' });
+    sim.dispatch({ type: 'SPIT_SWIPE_STROKE' });
+    expect(sim.state.activeSpitShave).toBeNull();
+    expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
+
+    // Drain freshTrays only (keep base bowl stock) -> crafts standard wrap with freshCount === 0
+    sim.state.workbench.freshTrays.meat = 0;
+    const stockBefore = sim.state.workbench.trays.meat;
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) !== 0).toBe(true);
     expect(sim.state.workbench.activeWrap!.freshCount).toBe(0);
+    expect(sim.state.workbench.trays.meat).toBe(stockBefore - 1);
 
     sim.dispatch({ type: 'WB_SWIPE_ROLL' });
     sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
@@ -339,7 +353,7 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     const baseGold = firstCust.pendingGold;
     expect(baseGold).toBeGreaterThan(0);
 
-    // Wait for next customer (1-1 wave 1 interval_sec is ~13.5s) and serve with Golden Fresh charges!
+    // Wait for next customer and serve with Golden Fresh charges -> higher payout & patience heal!
     for (let i = 0; i < 200; i++) {
       sim.tick(0.1);
       if (sim.state.customers.some((c) => c && c.phase === 'WAITING')) break;
@@ -349,6 +363,9 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     secondCust.patience = secondCust.maxPatience * 0.6;
     const patBefore = secondCust.patience;
 
+    sim.state.workbench.trays.meat = 6;
+    sim.state.workbench.trays.pickle = 6;
+    sim.state.workbench.trays.mayo = 6;
     sim.state.workbench.freshTrays.meat = 4;
     sim.state.workbench.freshTrays.pickle = 4;
     sim.state.workbench.freshTrays.mayo = 4;
@@ -465,7 +482,7 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     expect(sim.state.collectedGold).toBe(goldBefore + 50); // 40 * 1.25 = 50!
   });
 
-  it('Dedicated [压烤铁板槽] auto-rolls, sears, and returns packaged grilled wrap to staging + auto-sweeps slot coins on serve', () => {
+  it('Brass Sear Dial on [压烤铁板槽] holds in Golden Sear Window, pulls goldenCrisp (+35%) on WB_PULL_GRILL, and penalizes burn waste', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -474,20 +491,41 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     });
     for (let i = 0; i < 30; i++) sim.tick(0.1);
 
-    // Open wrap with meat -> tap dedicated grill button without even manually swiping roll!
+    // 1. Open wrap with meat -> send to Cast-Iron Panini Press
     sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: -1 });
     expect(sim.state.workbench.activeWrap).toBeNull();
 
-    // Tick 3.0s -> auto-returns crispy & sleeved into stagingSlots[0]!
-    for (let i = 0; i < 32; i++) sim.tick(0.1);
+    // Tick into Golden Sear Window (`state === 'READY'`) -> press holds awaiting golden pull!
+    const grill = Array.from(sim.state.stations.values()).find((s) => s.type === 'GRILL')!;
+    for (let i = 0; i < 28; i++) {
+      sim.tick(0.1);
+      if (grill.state === 'READY') break;
+    }
+    expect(grill.state).toBe('READY');
+
+    // Pull during Golden Sear Window -> goldenCrisp === true, grilled === true, packaged === true!
+    sim.dispatch({ type: 'WB_PULL_GRILL' });
     const returned = sim.state.workbench.stagingSlots[0];
     expect(returned).not.toBeNull();
     expect(returned?.grilled).toBe(true);
+    expect(returned?.goldenCrisp).toBe(true);
     expect(returned?.packaged).toBe(true);
 
-    // Serving a customer at slot 0 automatically sweeps existing coin pile at slot 0!
+    // 2. Neglecting a grilled wrap past OVERCOOK_WARN triggers burn fire & -12 gold waste ledger penalty!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: -1 });
+    for (let i = 0; i < 95; i++) {
+      sim.tick(0.1);
+      if (grill.state === 'BURNED_ON_FIRE') break;
+    }
+    expect(grill.state).toBe('BURNED_ON_FIRE');
+    expect(sim.state.wasteCount).toBeGreaterThanOrEqual(1);
+    expect(sim.state.wastePenaltyGold).toBeGreaterThanOrEqual(12);
+
+    // 3. Serving a customer automatically sweeps existing coin pile at that slot!
     const waiting = sim.state.customers.find((c) => c && c.phase === 'WAITING');
     if (waiting) {
       sim.state.coinPiles.push({ id: 777, slotIndex: waiting.slotIndex, amount: 30, xRatio: 0.2, age: 0.1 });
@@ -502,6 +540,36 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
         expect(sim.state.collectedGold).toBeGreaterThanOrEqual(goldBefore + 30);
       }
     }
+  });
+
+  it('Red-Fez Old Man HALL_GUARD duty auto-whacks Thief, sweeps aged coins, and tracks V6 itemized P&L ledger', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-5',
+      seed: 15,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'HALL_GUARD' });
+    expect(sim.state.oldManDuty).toBe('HALL_GUARD');
+
+    // Spawn an active thief and an aged coin pile -> HALL_GUARD auto-defends & collects!
+    sim.state.coinPiles.push({ id: 501, slotIndex: 0, amount: 35, xRatio: 0.3, age: 2.2 });
+    sim.state.thief = { active: true, hp: 2, maxHp: 3, stealTimer: 4.5, targetCoinId: 501, stunTimer: 0 };
+    const goldBefore = sim.state.collectedGold;
+
+    for (let i = 0; i < 35; i++) sim.tick(0.1);
+    expect(sim.state.thief.active).toBe(false);
+    expect(sim.state.bountyGold).toBeGreaterThan(0);
+    expect(sim.state.collectedGold).toBeGreaterThanOrEqual(goldBefore + 35);
+
+    // Feeding mistake wrap logs -6 waste penalty into P&L ledger
+    const wasteBefore = sim.state.wastePenaltyGold;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
+    expect(sim.state.wastePenaltyGold).toBe(wasteBefore + 6);
   });
 
   it('executes authentic Spit downward knife-shaving strokes -> Pass P delivery & J raw meat reload', () => {
@@ -563,6 +631,7 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
       seed: 99,
     });
     for (let i = 0; i < 25; i++) sim.tick(0.1);
+    sim.state.actors.AI_OR_P2.manualControlTimer = 99;
 
     const crateO = Array.from(sim.state.stations.values()).find((s) => s.type === 'CRATE_POTATO')!;
     const chopC = Array.from(sim.state.stations.values()).find((s) => s.type === 'CHOP')!;
@@ -819,7 +888,7 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     const scope = computeActiveWorkbenchScope(catalog, sim.unlockedRecipes, sim.mods);
     expect(scope.sideTrays).toContain('fries');
     expect(scope.sideTrays).toContain('orange_juice');
-    expect(sim.state.workbench.trays.fries).toBe(4);
+    expect(sim.state.workbench.trays.fries).toBe(5);
     expect(sim.state.workbench.trays.orangeJuice).toBe(4);
 
     // Run until a customer orders R11_BOXED_ORANGE_JUICE -> verify kind is 'orange_juice' (NEVER 'wrap'!)

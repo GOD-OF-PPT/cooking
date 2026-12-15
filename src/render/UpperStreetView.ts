@@ -2,7 +2,13 @@ import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
 import { findMatchingCustomerSlots } from '@sim/WrapAssembly';
 import { WrapBit, type CustomerSlotState, type OrderItemSpec, type StageState } from '@sim/types';
-import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
+import {
+  CRAFT_FONT,
+  CRAFT_PALETTE,
+  createCraftNineSlice,
+  drawDashedRect,
+  fitTextWidth,
+} from '@ui/CraftComponents';
 import { drawCraftIcon } from '@ui/CraftIcons';
 import type { AtlasRegistry } from './AtlasRegistry';
 
@@ -29,8 +35,8 @@ const NPC_SHORT_NAME: Record<string, string> = {
 const NPC_CHAR_KEY: Record<string, string> = {
   NPC_CUST_REGULAR: 'char_cust_regular',
   NPC_CUST_OFFICE: 'char_cust_office',
-  NPC_CUST_VIP: 'char_cust_sultan',
-  NPC_CUST_CRITIC: 'char_cust_office',
+  NPC_CUST_VIP: 'char_cust_vip_lady',
+  NPC_CUST_CRITIC: 'char_cust_critic',
   NPC_CUST_SULTAN: 'char_cust_sultan',
   NPC_CUST_BEGGAR: 'char_beggar',
 };
@@ -78,6 +84,18 @@ export class UpperStreetView {
   private lastRenderDigest = '';
   private lastCustomersSnapshot: Array<CustomerSlotState | null> = [];
   private animClock = 0;
+  private slotAnims: Array<{
+    slotIdx: number;
+    charSprite: Sprite;
+    baseX: number;
+    baseY: number;
+    baseScaleX: number;
+    baseScaleY: number;
+    fxSprite: Sprite | null;
+    fxBaseY: number;
+    expression: CustomerSlotState['expression'];
+    phase: CustomerSlotState['phase'];
+  }> = [];
 
   constructor(
     catalog: GameCatalog,
@@ -177,7 +195,12 @@ export class UpperStreetView {
       awningLayer.addChild(strip);
     }
 
-    // Place awning above customers/bubbles? Keep BELOW bubbleLayer? Wait: placing above customerBodyLayer & below bubbleLayer ensures bubbles stay 100% legible!
+    // Dark-walnut horizontal ticket rail right below awning where wooden clothespins clip!
+    const rail = new Graphics();
+    rail.rect(0, UPPER_TOP_Y + 34, 750, 7).fill({ color: 0x3b2416 }).stroke({ color: 0x1e1109, width: 1.2 });
+    rail.rect(0, UPPER_TOP_Y + 35, 750, 2).fill({ color: 0x8f6239, alpha: 0.6 });
+    awningLayer.addChild(rail);
+
     const idx = this.view.getChildIndex(this.bubbleLayer);
     this.view.addChildAt(awningLayer, idx);
   }
@@ -236,34 +259,43 @@ export class UpperStreetView {
     this.view.addChildAt(swipeHit, coinIdx);
   }
 
-  /** Left Brick-Pillar Creeping Corner Thief Wanted Plaque (`X: 86, Y: 214`, `148×132` hit box) */
+  /** Left Brick-Pillar Creeping Corner Thief Wanted Plaque (`X: 74, Y: 214`, compact `136×124` so Slot 0 customer face stays clear) */
   private buildThiefWidget(): void {
-    this.thiefContainer.position.set(86, 214);
+    this.thiefContainer.position.set(74, 214);
     this.thiefContainer.visible = false;
     this.thiefContainer.eventMode = 'static';
     this.thiefContainer.cursor = 'pointer';
-    this.thiefContainer.hitArea = new Rectangle(-74, -66, 148, 132);
+    this.thiefContainer.hitArea = new Rectangle(-68, -62, 136, 124);
     this.thiefContainer.on('pointerdown', (ev) => {
       ev.stopPropagation();
       this.callbacks.onWhackThief();
     });
 
     const shadow = new Graphics();
-    shadow.roundRect(-72, -62, 148, 132, 14).fill({ color: 0x160d08, alpha: 0.48 });
+    shadow.roundRect(-66, -58, 136, 124, 14).fill({ color: 0x160d08, alpha: 0.48 });
     this.thiefContainer.addChild(shadow);
 
-    const badge = new Graphics();
-    badge
-      .roundRect(-74, -66, 148, 132, 14)
-      .fill({ color: CRAFT_PALETTE.linen, alpha: 0.98 })
-      .stroke({ color: 0xb91c1c, width: 3.6 });
-    drawDashedRect(badge, -68, -60, 136, 120, 0xd97706, 5, 4, 1.4);
-    this.thiefContainer.addChild(badge);
+    const slice = createCraftNineSlice('ui_btn_linen', 136, 124, 0.2);
+    if (slice) {
+      slice.position.set(-68, -62);
+      this.thiefContainer.addChild(slice);
+      const border = new Graphics();
+      border.roundRect(-68, -62, 136, 124, 14).stroke({ color: 0xb91c1c, width: 3.2 });
+      this.thiefContainer.addChild(border);
+    } else {
+      const badge = new Graphics();
+      badge
+        .roundRect(-68, -62, 136, 124, 14)
+        .fill({ color: CRAFT_PALETTE.linen, alpha: 0.98 })
+        .stroke({ color: 0xb91c1c, width: 3.4 });
+      drawDashedRect(badge, -62, -56, 124, 112, 0xd97706, 5, 4, 1.4);
+      this.thiefContainer.addChild(badge);
+    }
 
     // Top crimson Wanted banner
     const topTag = new Graphics();
     topTag
-      .roundRect(-64, -60, 128, 22, 6)
+      .roundRect(-58, -56, 116, 21, 6)
       .fill({ color: 0xb91c1c })
       .stroke({ color: 0xfef08a, width: 1.4 });
     this.thiefContainer.addChild(topTag);
@@ -278,7 +310,8 @@ export class UpperStreetView {
       },
     });
     topTxt.anchor.set(0.5);
-    topTxt.position.set(0, -49);
+    topTxt.position.set(0, -45.5);
+    fitTextWidth(topTxt, 108);
     this.thiefContainer.addChild(topTxt);
 
     const thiefTex =
@@ -287,8 +320,8 @@ export class UpperStreetView {
       const sp = new Sprite(thiefTex);
       sp.anchor.set(0.5);
       sp.position.set(0, -6);
-      sp.width = 60;
-      sp.height = 64;
+      sp.width = 56;
+      sp.height = 60;
       this.thiefContainer.addChild(sp);
     }
 
@@ -297,7 +330,7 @@ export class UpperStreetView {
     // Bottom bold crimson action pill
     const actPill = new Graphics();
     actPill
-      .roundRect(-64, 38, 128, 23, 7)
+      .roundRect(-58, 35, 116, 22, 7)
       .fill({ color: 0xb91c1c })
       .stroke({ color: 0xfef08a, width: 1.6 });
     this.thiefContainer.addChild(actPill);
@@ -306,13 +339,14 @@ export class UpperStreetView {
       text: '点我拍飞 (3/3)',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: '900',
         fill: 0xfef9c3,
       },
     });
     this.thiefHpText.anchor.set(0.5);
-    this.thiefHpText.position.set(0, 49);
+    this.thiefHpText.position.set(0, 46);
+    fitTextWidth(this.thiefHpText, 108);
     this.thiefContainer.addChild(this.thiefHpText);
   }
 
@@ -372,16 +406,17 @@ export class UpperStreetView {
 
       const recoilX = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 90) * 10 : 0;
       const recoilY = this.thiefShakeTimer > 0 ? Math.cos(this.animClock * 75) * 6 : 0;
-      this.thiefContainer.x = 86 + Math.sin(this.animClock * 9) * 5 + recoilX;
+      this.thiefContainer.x = 74 + Math.sin(this.animClock * 9) * 4 + recoilX;
       this.thiefContainer.y = 214 + Math.sin(this.animClock * 13) * 2.5 + recoilY;
       this.thiefContainer.rotation = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 70) * 0.14 : 0;
 
       this.thiefHpText.text = `点我拍飞 (${state.thief.hp}/${state.thief.maxHp})`;
+      fitTextWidth(this.thiefHpText, 108);
       this.thiefRing.clear();
       const ratio = Math.max(0, Math.min(1, state.thief.stealTimer / 5.2));
-      this.thiefRing.roundRect(-60, 26, 120, 9, 4).fill({ color: 0xd4c7af });
+      this.thiefRing.roundRect(-54, 24, 108, 8, 4).fill({ color: 0xd4c7af });
       this.thiefRing
-        .roundRect(-60, 26, Math.max(5, 120 * ratio), 9, 4)
+        .roundRect(-54, 24, Math.max(5, 108 * ratio), 8, 4)
         .fill({ color: ratio > 0.35 ? 0xd97706 : 0xb91c1c });
 
       // Animated dashed crimson-and-yellow steal-reach line pointing from Thief to targeted coin pile!
@@ -443,7 +478,7 @@ export class UpperStreetView {
         });
     }
 
-    // 3. Smooth patience bars drawn directly onto customer speech bubbles
+    // 3. Smooth patience bars drawn neatly along the bottom stitched seam of each clothespin kraft ticket
     this.patienceBarsLayer.clear();
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
@@ -452,7 +487,8 @@ export class UpperStreetView {
       const ratio = Math.max(0, Math.min(1, cust.patience / Math.max(1, cust.maxPatience)));
       const bubbleX = b.x + 56;
       const bubbleW = Math.max(88, b.w - 60);
-      const barW = bubbleW - 16;
+      const barW = bubbleW - 18;
+      const barY = b.y + 136;
       const barColor =
         cust.patienceFreezeTimer > 0
           ? 0xec4899
@@ -461,10 +497,37 @@ export class UpperStreetView {
             : ratio > 0.2
               ? 0xc98b2c
               : 0xb91c1c;
-      this.patienceBarsLayer.roundRect(bubbleX + 8, b.y + 8, barW, 8, 4).fill({ color: 0xd4c7af });
       this.patienceBarsLayer
-        .roundRect(bubbleX + 8, b.y + 8, Math.max(4, barW * ratio), 8, 4)
+        .roundRect(bubbleX + 9, barY, barW, 8, 4)
+        .fill({ color: 0x4b2f1c, alpha: 0.72 });
+      this.patienceBarsLayer
+        .roundRect(bubbleX + 9, barY, Math.max(4, barW * ratio), 8, 4)
         .fill({ color: barColor });
+    }
+
+    // 3b. Live 60FPS wool customer breathing, tremble & felted mood VFX bobbing!
+    for (const anim of this.slotAnims) {
+      if (anim.charSprite.destroyed) continue;
+      const t = this.animClock;
+      if (anim.expression === 'ANGRY') {
+        anim.charSprite.x = anim.baseX + Math.sin(t * 28 + anim.slotIdx) * 2.4;
+        anim.charSprite.y = anim.baseY - Math.abs(Math.sin(t * 14)) * 4;
+        anim.charSprite.scale.set(anim.baseScaleX, anim.baseScaleY);
+      } else if (anim.expression === 'HEART_EYES' || anim.expression === 'CHEW') {
+        const bounce = Math.abs(Math.sin(t * 9 + anim.slotIdx)) * 6;
+        anim.charSprite.x = anim.baseX;
+        anim.charSprite.y = anim.baseY - bounce;
+        anim.charSprite.scale.set(anim.baseScaleX * 1.03, anim.baseScaleY * 1.03);
+      } else {
+        const breath = Math.sin(t * 3.2 + anim.slotIdx * 1.7);
+        anim.charSprite.x = anim.baseX;
+        anim.charSprite.y = anim.baseY - breath * 1.5;
+        anim.charSprite.scale.set(anim.baseScaleX * (1 - breath * 0.015), anim.baseScaleY * (1 + breath * 0.02));
+      }
+      if (anim.fxSprite && !anim.fxSprite.destroyed) {
+        anim.fxSprite.y = anim.fxBaseY - Math.sin(t * 7 + anim.slotIdx) * 4;
+        anim.fxSprite.rotation = Math.sin(t * 6 + anim.slotIdx) * 0.1;
+      }
     }
 
     // 4. Roaming Lateral Dine-and-Dash Beggar rendered smoothly every frame!
@@ -502,6 +565,7 @@ export class UpperStreetView {
     this.customerBodyLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.bubbleLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.coinLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
+    this.slotAnims = [];
 
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
@@ -661,19 +725,60 @@ export class UpperStreetView {
     // 1. Standing Needle-Felted Wool Character (lower body sits naturally BEHIND the wooden sill!)
     const charKey = NPC_CHAR_KEY[cust.npcId] ?? 'char_cust_regular';
     const cTex = this.atlases.getCraftSprite(charKey);
+    let charSp: Sprite | null = null;
     if (cTex) {
       const sp = new Sprite(cTex);
       sp.anchor.set(0.5, 0.85);
       const ratio = cTex.width / Math.max(1, cTex.height);
-      sp.height = 128;
-      sp.width = Math.round(128 * ratio);
-      sp.position.set(b.x + 32, 294);
+      sp.height = 132;
+      sp.width = Math.round(132 * ratio);
+      sp.position.set(b.x + 31, 294);
       this.customerBodyLayer.addChild(sp);
+      charSp = sp;
     }
 
-    // Expressive small stitched nameplate tucked beside wool head
+    // Needle-felted Mood VFX floating above the wool customer's head!
+    let fxSprite: Sprite | null = null;
+    const fxKey =
+      cust.expression === 'ANGRY'
+        ? 'fx_wool_angry_puff'
+        : cust.expression === 'SWEAT'
+          ? 'fx_wool_sweat'
+          : cust.patienceFreezeTimer > 0 || cust.expression === 'HEART_EYES' || cust.expression === 'CHEW'
+            ? 'fx_felt_star_burst'
+            : null;
+    if (fxKey) {
+      const fTex = this.atlases.getCraftSprite(fxKey);
+      if (fTex) {
+        const fsp = new Sprite(fTex);
+        fsp.anchor.set(0.5);
+        const fDim = fxKey === 'fx_felt_star_burst' ? 38 : 34;
+        const fr = fTex.width / Math.max(1, fTex.height);
+        fsp.height = fDim;
+        fsp.width = Math.round(fDim * fr);
+        fsp.position.set(b.x + 28, 146);
+        this.bubbleLayer.addChild(fsp);
+        fxSprite = fsp;
+      }
+    }
+    if (charSp) {
+      this.slotAnims.push({
+        slotIdx: cust.slotIndex,
+        charSprite: charSp,
+        baseX: charSp.x,
+        baseY: charSp.y,
+        baseScaleX: charSp.scale.x,
+        baseScaleY: charSp.scale.y,
+        fxSprite,
+        fxBaseY: 146,
+        expression: cust.expression,
+        phase: cust.phase,
+      });
+    }
+
+    // Expressive small stitched nameplate tucked beside wool chest
     const shortName = NPC_SHORT_NAME[cust.npcId] ?? cust.nameCn.slice(0, 3);
-    const moodEmoji =
+    const moodTag =
       cust.patienceFreezeTimer > 0
         ? ' ♥'
         : cust.expression === 'ANGRY'
@@ -684,14 +789,14 @@ export class UpperStreetView {
               ? ' ✓'
               : '';
     const nameBadge = new Container();
-    nameBadge.position.set(b.x + 2, 246);
+    nameBadge.position.set(b.x + 1, 246);
     const nbBg = new Graphics();
     nbBg
       .roundRect(0, 0, 58, 22, 6)
-      .fill({ color: cust.expression === 'ANGRY' ? 0xfee2e2 : CRAFT_PALETTE.linen, alpha: 0.95 })
+      .fill({ color: cust.expression === 'ANGRY' ? 0xfee2e2 : CRAFT_PALETTE.linen, alpha: 0.96 })
       .stroke({ color: cust.expression === 'ANGRY' ? 0xb91c1c : CRAFT_PALETTE.espresso, width: 1.5 });
     const nbTxt = new Text({
-      text: `${shortName}${moodEmoji}`,
+      text: `${shortName}${moodTag}`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 11,
@@ -705,7 +810,7 @@ export class UpperStreetView {
     nameBadge.addChild(nbBg, nbTxt);
     this.bubbleLayer.addChild(nameBadge);
 
-    // 2. Stitched Cream-Linen Pictorial Order Speech Bubble (floating cleanly to the right of customer head)
+    // 2. V6 Real Clothespin Crinkled Kraft Order Ticket clipped onto the awning wooden rail!
     const bubbleX = b.x + 56;
     const bubbleY = b.y;
     const bubbleW = Math.max(88, b.w - 60);
@@ -714,35 +819,52 @@ export class UpperStreetView {
     const bubble = new Container();
     bubble.position.set(bubbleX, bubbleY);
 
-    const shadow = new Graphics();
-    shadow.roundRect(2, 4, bubbleW, bubbleH, 12).fill({ color: 0x160d08, alpha: 0.36 });
-    bubble.addChild(shadow);
+    const ticketTex = this.atlases.getCraftSprite('ui_order_ticket');
+    if (ticketTex) {
+      const sh = new Graphics();
+      sh.roundRect(4, 14, bubbleW - 2, bubbleH - 10, 8).fill({ color: 0x160d08, alpha: 0.32 });
+      bubble.addChild(sh);
 
-    const frame = new Graphics();
-    frame
-      .roundRect(0, 0, bubbleW, bubbleH, 12)
-      .fill({ color: isGoldenTarget ? 0xfcf2d6 : cust.isSultan ? 0xf4e6c4 : CRAFT_PALETTE.linen, alpha: 0.96 })
-      .stroke({
-        color: isGoldenTarget ? 0xd49622 : cust.isSultan ? 0x8b4513 : CRAFT_PALETTE.kraftEdge,
-        width: isGoldenTarget ? 3 : 2,
-      });
-    // Speech pointer tail pointing left toward the wool customer
-    frame
-      .poly([-8, 56, 2, 48, 2, 64])
-      .fill({ color: isGoldenTarget ? 0xfcf2d6 : CRAFT_PALETTE.linen })
-      .stroke({ color: isGoldenTarget ? 0xd49622 : CRAFT_PALETTE.kraftEdge, width: 1.8 });
-    drawDashedRect(frame, 4, 4, bubbleW - 8, bubbleH - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.1);
-    bubble.addChild(frame);
+      const tsp = new Sprite(ticketTex);
+      tsp.anchor.set(0, 0);
+      // Pin head reaches up to rail (y = -11), kraft sheet fills cleanly down to y = bubbleH
+      tsp.position.set(-2, -12);
+      tsp.width = bubbleW + 4;
+      tsp.height = bubbleH + 14;
+      if (isGoldenTarget) tsp.tint = 0xfff4cf;
+      else if (cust.expression === 'ANGRY') tsp.tint = 0xffdfd8;
+      else if (cust.isSultan) tsp.tint = 0xffeec2;
+      bubble.addChild(tsp);
+
+      if (isGoldenTarget || cust.expression === 'ANGRY') {
+        const ring = new Graphics();
+        ring
+          .roundRect(1, 10, bubbleW - 2, bubbleH - 10, 7)
+          .stroke({ color: isGoldenTarget ? 0xf5c542 : 0xb91c1c, width: 2.8 });
+        bubble.addChild(ring);
+      }
+    } else {
+      const frame = new Graphics();
+      frame
+        .roundRect(0, 0, bubbleW, bubbleH, 12)
+        .fill({ color: isGoldenTarget ? 0xfcf2d6 : cust.isSultan ? 0xf4e6c4 : CRAFT_PALETTE.linen, alpha: 0.96 })
+        .stroke({
+          color: isGoldenTarget ? 0xd49622 : cust.isSultan ? 0x8b4513 : CRAFT_PALETTE.kraftEdge,
+          width: isGoldenTarget ? 3 : 2,
+        });
+      drawDashedRect(frame, 4, 4, bubbleW - 8, bubbleH - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.1);
+      bubble.addChild(frame);
+    }
 
     const singleOrder = cust.items.length === 1;
     cust.items.forEach((it, idx) => {
-      const rowH = singleOrder ? 114 : 55;
-      const y = singleOrder ? 24 : 23 + idx * 60;
+      const rowH = singleOrder ? 106 : 51;
+      const y = singleOrder ? 24 : 24 + idx * 55;
       const rowBg = new Graphics();
       rowBg
-        .roundRect(7, y, bubbleW - 14, rowH, 8)
-        .fill({ color: it.fulfilled ? 0xdfe9d7 : CRAFT_PALETTE.linenLight })
-        .stroke({ color: it.fulfilled ? CRAFT_PALETTE.sage : CRAFT_PALETTE.kraft, width: 1.4 });
+        .roundRect(7, y, bubbleW - 14, rowH, 7)
+        .fill({ color: it.fulfilled ? 0xdfe9d7 : 0xfbf5e6, alpha: 0.72 })
+        .stroke({ color: it.fulfilled ? CRAFT_PALETTE.sage : 0x9c7e54, width: 1.2, alpha: 0.7 });
       bubble.addChild(rowBg);
 
       const mainTex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));

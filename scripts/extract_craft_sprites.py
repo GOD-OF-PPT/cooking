@@ -167,15 +167,28 @@ def pack_spritesheet(sprites: dict[str, Image.Image], sheet_w: int = 1024) -> tu
     canvas = Image.new("RGBA", (sheet_w, sheet_h), (0, 0, 0, 0))
     frames = {}
 
+    top_left_anchor_keys = {
+        "ui_parchment_mat",
+        "ui_order_ticket",
+        "ui_cork_clipboard",
+        "ui_btn_linen",
+        "ui_btn_terracotta",
+        "ui_btn_cork",
+        "ui_wood_tray_divided",
+        "ui_sauce_caddy",
+        "ui_walnut_plaque",
+    }
+
     for name, (px, py, pw, ph) in placements.items():
         canvas.paste(sprites[name], (px, py))
+        ax, ay = (0.0, 0.0) if name in top_left_anchor_keys else (0.5, 0.5)
         frames[name] = {
             "frame": {"x": px, "y": py, "w": pw, "h": ph},
             "rotated": False,
             "trimmed": False,
             "spriteSourceSize": {"x": 0, "y": 0, "w": pw, "h": ph},
             "sourceSize": {"w": pw, "h": ph},
-            "anchor": {"x": 0.5, "y": 0.5},
+            "anchor": {"x": ax, "y": ay},
         }
 
     meta = {
@@ -369,20 +382,159 @@ def main() -> None:
             )
         )
 
+    # V6 Sheet 1: 3x3 tactile UI surfaces & trays (strip neutral studio drop-shadow via tight sat_thresh=10!)
+    v6_ui_matches = list(BRAIN_DIR.glob("sheet_v6_ui_surfaces_v2*.jpg"))
+    if v6_ui_matches:
+        ui_raw = slice_grid(
+            find_latest("sheet_v6_ui_surfaces_v2"),
+            cols=3,
+            rows=3,
+            names=[
+                "ui_parchment_mat",
+                "ui_order_ticket",
+                "ui_cork_clipboard",
+                "ui_btn_linen",
+                "ui_btn_terracotta",
+                "ui_btn_cork",
+                "ui_wood_tray_divided",
+                "ui_sauce_caddy",
+                "ui_brass_dial",
+            ],
+            max_dim=212,
+            white_thresh=184,
+            sat_thresh=10,
+        )
+        ui_sizes = {
+            "ui_parchment_mat": 220,
+            "ui_order_ticket": 176,
+            "ui_cork_clipboard": 212,
+            "ui_btn_linen": 176,
+            "ui_btn_terracotta": 176,
+            "ui_btn_cork": 176,
+            "ui_wood_tray_divided": 180,
+            "ui_sauce_caddy": 180,
+            "ui_brass_dial": 144,
+        }
+        for k, im in ui_raw.items():
+            sprites[k] = fit_box(im, ui_sizes[k], ui_sizes[k])
+
+    # V6 Sheet 2: 4x3 terracotta bowls (warm clay has high sat -> strip neutral gray studio shadow cleanly!)
+    v6_bowls_matches = list(BRAIN_DIR.glob("sheet_v6_terracotta_bowls*.jpg"))
+    if v6_bowls_matches:
+        bowls_raw = slice_grid(
+            find_latest("sheet_v6_terracotta_bowls"),
+            cols=4,
+            rows=3,
+            names=[
+                "bowl_meat_full",
+                "bowl_pickle_full",
+                "bowl_fries_full",
+                "bowl_veg_full",
+                "bowl_cheese_full",
+                "bowl_meat_half",
+                "bowl_pickle_half",
+                "bowl_fries_half",
+                "bowl_veg_half",
+                "bowl_cheese_half",
+                "bowl_empty_clay",
+                "ui_tag_refill",
+            ],
+            max_dim=136,
+            white_thresh=175,
+            sat_thresh=11,
+        )
+        if "ui_tag_refill" in bowls_raw:
+            bowls_raw["ui_tag_refill"] = fit_box(bowls_raw["ui_tag_refill"], 112, 112)
+        sprites.update(bowls_raw)
+
+    # V6 Sheet 3: 3x3 stations, cabinets & Lv2 upgrades (strip neutral gray shadows!)
+    v6_stations_matches = list(BRAIN_DIR.glob("sheet_v6_stations_upgrades_fixed*.jpg"))
+    if v6_stations_matches:
+        st_raw = slice_grid(
+            find_latest("sheet_v6_stations_upgrades_fixed"),
+            cols=3,
+            rows=3,
+            names=[
+                "st_cabinet_balsa",
+                "st_pass_window",
+                "st_spit_lv2",
+                "st_fryer_lv2",
+                "st_grill_searing",
+                "st_soda_lv2",
+                "st_trash_barrel",
+                "prop_flatbread_board",
+                "ui_walnut_plaque",
+            ],
+            max_dim=156,
+            white_thresh=178,
+            sat_thresh=11,
+        )
+        if "ui_walnut_plaque" in st_raw:
+            st_raw["ui_walnut_plaque"] = fit_box(st_raw["ui_walnut_plaque"], 208, 208)
+        sprites.update(st_raw)
+
+    # V6 Sheet 4: 4x3 unified needle-felted wool characters & felt VFX
+    v6_wool_matches = list(BRAIN_DIR.glob("sheet_v6_wool_characters_final*.jpg"))
+    aliases: dict[str, str] = {}
+    if v6_wool_matches:
+        wool_raw = slice_grid(
+            find_latest("sheet_v6_wool_characters_final"),
+            cols=4,
+            rows=3,
+            names=[
+                "char_chef_idle",
+                "char_chef_work",
+                "char_chef_carry",
+                "char_oldman_idle",
+                "char_oldman_work",
+                "char_oldman_carry",
+                "char_beggar",
+                "char_cust_critic",
+                "char_cust_vip_lady",
+                "fx_wool_angry_puff",
+                "fx_wool_sweat",
+                "fx_felt_star_burst",
+            ],
+            max_dim=156,
+            white_thresh=232,
+            sat_thresh=16,
+        )
+        for fx_key in ("fx_wool_angry_puff", "fx_wool_sweat", "fx_felt_star_burst"):
+            if fx_key in wool_raw:
+                wool_raw[fx_key] = fit_box(wool_raw[fx_key], 96, 96)
+        sprites.update(wool_raw)
+        # Unify legacy chef/oldman keys with the new V6 wool poses without duplicating texture pixels!
+        sprites.pop("char_chef_main", None)
+        sprites.pop("char_oldman", None)
+        aliases["char_chef_main"] = "char_chef_idle"
+        aliases["char_oldman"] = "char_oldman_idle"
+        aliases["char_beggar_wool"] = "char_beggar"
+
     # Also save an upper-body portrait crop of each wool character for crisp customer cards!
-    portrait_keys = ["char_cust_regular", "char_cust_office", "char_cust_sultan", "char_oldman", "char_thief"]
-    if "char_beggar" in sprites:
-        portrait_keys.append("char_beggar")
+    portrait_keys = [
+        "char_cust_regular",
+        "char_cust_office",
+        "char_cust_sultan",
+        "char_thief",
+        "char_oldman_idle" if "char_oldman_idle" in sprites else "char_oldman",
+    ]
+    for extra_key in ("char_beggar", "char_cust_critic", "char_cust_vip_lady"):
+        if extra_key in sprites:
+            portrait_keys.append(extra_key)
     for key in portrait_keys:
         full = sprites[key]
         fw, fh = full.size
         bust = full.crop((0, 0, fw, int(fh * 0.66)))
-        sprites[f"portrait_{key.replace('char_', '')}"] = fit_box(bust, 112, 112)
+        short_name = key.replace("char_", "").replace("_idle", "")
+        sprites[f"portrait_{short_name}"] = fit_box(bust, 108, 108)
 
-    sheet_im, sheet_meta = pack_spritesheet(sprites, sheet_w=1024)
+    sheet_im, sheet_meta = pack_spritesheet(sprites, sheet_w=1280)
+    for alias_name, target_name in aliases.items():
+        if target_name in sheet_meta["frames"]:
+            sheet_meta["frames"][alias_name] = sheet_meta["frames"][target_name]
     sheet_path = OUT_DIR / "craft_sprites.webp"
     json_path = OUT_DIR / "craft_sprites.json"
-    sheet_im.save(sheet_path, format="WEBP", quality=86, method=5)
+    sheet_im.save(sheet_path, format="WEBP", quality=82, method=6)
     json_path.write_text(json.dumps(sheet_meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     # Emit visual contact-sheet preview on dark walnut so we can inspect EVERY cutout for halos!

@@ -8,12 +8,12 @@ import {
   CRAFT_FONT,
   CRAFT_PALETTE,
   createCraftButton,
+  createCraftNineSlice,
   drawBrassBrad,
   drawDashedRect,
   fitTextWidth,
   parseBossStageTitle,
 } from './CraftComponents';
-import { drawCraftIcon } from './CraftIcons';
 
 export interface SettlementConfig {
   mode: StageMode;
@@ -111,18 +111,27 @@ export class SettlementView {
     this.panel.position.set(cardX, cardY);
     this.view.addChild(this.panel, this.sparkleLayer);
 
-    // 2. Handcrafted Cardboard & Stitched Cream-Linen Ledger Backing
+    // 2. Handcrafted Textured Cork & Stitched Linen Ledger Backing
     const frame = new Graphics();
     frame.roundRect(6, 12, cardW, cardH, 22).fill({ color: 0x0b0604, alpha: 0.55 });
-    frame
-      .roundRect(0, 0, cardW, cardH, 22)
-      .fill({ color: CRAFT_PALETTE.kraft })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 3.5 });
-    frame.roundRect(10, 10, cardW - 20, cardH - 20, 16).fill({ color: CRAFT_PALETTE.linen });
-    drawDashedRect(frame, 18, 18, cardW - 36, cardH - 36, CRAFT_PALETTE.stitchRed, 9, 6, 2);
-    drawBrassBrad(frame, 28, cardH - 28, 6);
-    drawBrassBrad(frame, cardW - 28, cardH - 28, 6);
     this.panel.addChild(frame);
+
+    const outerSlice = createCraftNineSlice('ui_btn_cork', cardW, cardH, 0.14);
+    const innerSlice = createCraftNineSlice('ui_btn_linen', cardW - 24, cardH - 24, 0.14);
+    if (outerSlice && innerSlice) {
+      this.panel.addChild(outerSlice);
+      innerSlice.position.set(12, 12);
+      this.panel.addChild(innerSlice);
+    } else {
+      frame
+        .roundRect(0, 0, cardW, cardH, 22)
+        .fill({ color: CRAFT_PALETTE.kraft })
+        .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 3.5 });
+      frame.roundRect(10, 10, cardW - 20, cardH - 20, 16).fill({ color: CRAFT_PALETTE.linen });
+      drawDashedRect(frame, 18, 18, cardW - 36, cardH - 36, CRAFT_PALETTE.stitchRed, 9, 6, 2);
+      drawBrassBrad(frame, 28, cardH - 28, 6);
+      drawBrassBrad(frame, cardW - 28, cardH - 28, 6);
+    }
 
     // 3. Striped Coarse Linen Awning Canopy across top of ledger!
     const awningTex = this.atlases.getCraftSprite('ui_awning_trim');
@@ -140,20 +149,31 @@ export class SettlementView {
     }
 
     // 4. Hanging Wooden Signboard Header (`打烊大吉！` / `巴扎收官！` / `再接再厉！`)
-    const signW = 360;
+    const signW = 376;
     const signH = 74;
     const signX = Math.round((cardW - signW) / 2);
     const signY = 34;
-    const signBg = new Graphics();
-    signBg.roundRect(signX + 3, signY + 6, signW, signH, 14).fill({ color: 0x1a0f08, alpha: 0.42 });
-    signBg
-      .roundRect(signX, signY, signW, signH, 14)
-      .fill({ color: isWin ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.walnutMid })
-      .stroke({ color: CRAFT_PALETTE.linenLight, width: 3 });
-    drawDashedRect(signBg, signX + 7, signY + 7, signW - 14, signH - 14, 0xfbf7ee, 7, 4, 1.5);
-    drawBrassBrad(signBg, signX + 18, signY + 18, 4.5);
-    drawBrassBrad(signBg, signX + signW - 18, signY + 18, 4.5);
-    this.panel.addChild(signBg);
+    const signSlice = createCraftNineSlice(
+      isWin ? 'ui_btn_terracotta' : 'ui_walnut_plaque',
+      signW,
+      signH,
+      0.22,
+    );
+    if (signSlice) {
+      signSlice.position.set(signX, signY);
+      this.panel.addChild(signSlice);
+    } else {
+      const signBg = new Graphics();
+      signBg.roundRect(signX + 3, signY + 6, signW, signH, 14).fill({ color: 0x1a0f08, alpha: 0.42 });
+      signBg
+        .roundRect(signX, signY, signW, signH, 14)
+        .fill({ color: isWin ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.walnutMid })
+        .stroke({ color: CRAFT_PALETTE.linenLight, width: 3 });
+      drawDashedRect(signBg, signX + 7, signY + 7, signW - 14, signH - 14, 0xfbf7ee, 7, 4, 1.5);
+      drawBrassBrad(signBg, signX + 18, signY + 18, 4.5);
+      drawBrassBrad(signBg, signX + signW - 18, signY + 18, 4.5);
+      this.panel.addChild(signBg);
+    }
 
     const headline =
       mode === 'endless'
@@ -514,191 +534,200 @@ export class SettlementView {
     this.panel.addChild(hintTxt);
   }
 
+  /** V6 Stitched Kraft Profit & Loss Accounting Receipt + Workshop Appliance Upgrade Preview (`Y: 486..822`) */
   private buildReceiptGrid(
     cardW: number,
     startY: number,
     outcome: StageOutcome,
     bonusGold: number,
   ): void {
-    // Receipt header strip
     const hdr = new Text({
-      text: '── 今日打烊收银小票 ──',
+      text: '── 今日打烊损益手账 · 收支明细 ──',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 17,
+        fontSize: 16,
         fontWeight: '900',
         fill: CRAFT_PALETTE.espressoMuted,
-        letterSpacing: 2,
+        letterSpacing: 1.5,
       },
     });
     hdr.anchor.set(0.5);
     hdr.position.set(cardW / 2, startY);
     this.panel.addChild(hdr);
 
-    const gridX = 30;
-    const gridW = cardW - 60;
-    const gap = 14;
-    const boxW = Math.floor((gridW - gap) / 2);
-    const boxH = 148;
-    const row0Y = startY + 26;
-    const row1Y = row0Y + boxH + gap;
+    const slipX = 32;
+    const slipY = startY + 20;
+    const slipW = cardW - 64;
+    const slipH = 224;
 
-    const makeBox = (
-      x: number,
-      y: number,
-      tint: number = CRAFT_PALETTE.linenLight,
-      border: number = CRAFT_PALETTE.kraftEdge,
-    ) => {
-      const c = new Container();
-      c.position.set(x, y);
-      const bg = new Graphics();
-      bg.roundRect(0, 0, boxW, boxH, 14)
-        .fill({ color: tint })
-        .stroke({ color: border, width: 2.2 });
-      drawDashedRect(bg, 6, 6, boxW - 12, boxH - 12, CRAFT_PALETTE.kraft, 6, 4, 1.2);
-      c.addChild(bg);
-      this.panel.addChild(c);
-      return c;
-    };
+    const slipBg = new Graphics();
+    slipBg
+      .roundRect(slipX, slipY, slipW, slipH, 14)
+      .fill({ color: 0xfbf5e6 })
+      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+    drawDashedRect(slipBg, slipX + 7, slipY + 7, slipW - 14, slipH - 14, CRAFT_PALETTE.kraft, 6, 4, 1.2);
+    this.panel.addChild(slipBg);
 
-    // Box 1: Collected Gold + First-Clear Chest Bonus
-    const b1 = makeBox(gridX, row0Y, 0xfbf3df, 0xc98b2c);
+    const gross = outcome.grossRevenue ?? Math.max(0, outcome.collectedGold);
+    const tipAndBounty = (outcome.goldenTipBonus ?? 0) + (outcome.bountyGold ?? 0);
+    const wasteLoss = outcome.wastePenaltyGold ?? 0;
+    const wasteCount = outcome.wasteCount ?? 0;
+
+    const rows: Array<{ label: string; value: string; color: number; bold?: boolean }> = [
+      {
+        label: `营业基础营收（出餐 ${outcome.servedOrders} 单 · 完美 ${outcome.perfectOrders} · 最高连击 x${outcome.maxCombo}）`,
+        value: `+${gross} 币`,
+        color: CRAFT_PALETTE.espresso,
+      },
+      {
+        label: '鲜料黄金焦脆与打赏赏金（含抓贼/连击溢价）',
+        value: `+${tipAndBounty} 币`,
+        color: CRAFT_PALETTE.sage,
+      },
+      {
+        label:
+          wasteLoss > 0
+            ? `焦糊起火与废饼食材损耗（共 ${wasteCount} 次）`
+            : '食材损耗审计（零焦糊控火大师 ✓）',
+        value: wasteLoss > 0 ? `-${wasteLoss} 币` : '-0 币',
+        color: wasteLoss > 0 ? 0xb91c1c : CRAFT_PALETTE.sage,
+      },
+      {
+        label:
+          outcome.forfeitedGold > 0
+            ? `窗台漏收黄铜币（打烊前记得横划窗台收钱！）`
+            : bonusGold > 0
+              ? `首通 / 三星工坊宝箱额外嘉奖`
+              : `窗台黄铜币清点（一分未漏 ✓）`,
+        value:
+          outcome.forfeitedGold > 0
+            ? `漏 ${outcome.forfeitedGold} 币`
+            : bonusGold > 0
+              ? `+${bonusGold} 币`
+              : '全额入账',
+        color:
+          outcome.forfeitedGold > 0
+            ? 0xb91c1c
+            : bonusGold > 0
+              ? CRAFT_PALETTE.amberGold
+              : CRAFT_PALETTE.sage,
+      },
+    ];
+
+    rows.forEach((r, idx) => {
+      const ry = slipY + 22 + idx * 35;
+      const lTxt = new Text({
+        text: r.label,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 14,
+          fontWeight: '800',
+          fill: CRAFT_PALETTE.espressoMuted,
+        },
+      });
+      lTxt.position.set(slipX + 20, ry);
+      fitTextWidth(lTxt, slipW - 156);
+
+      const vTxt = new Text({
+        text: r.value,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 16,
+          fontWeight: '900',
+          fill: r.color,
+        },
+      });
+      vTxt.anchor.set(1, 0);
+      vTxt.position.set(slipX + slipW - 20, ry - 1);
+      this.panel.addChild(lTxt, vTxt);
+    });
+
+    // Divider line + Net Profit Hero Row
+    const divY = slipY + 162;
+    const divG = new Graphics();
+    divG.moveTo(slipX + 18, divY).lineTo(slipX + slipW - 18, divY).stroke({ color: CRAFT_PALETTE.kraftEdge, width: 1.8 });
+    this.panel.addChild(divG);
+
     const coinTex = this.atlases.getCraftSprite(bonusGold > 0 ? 'ui_chest' : 'prop_coins');
     if (coinTex) {
       const sp = new Sprite(coinTex);
       sp.anchor.set(0.5);
-      sp.width = 72;
-      sp.height = 72;
-      sp.position.set(52, boxH / 2);
-      b1.addChild(sp);
+      sp.width = 44;
+      sp.height = 44;
+      sp.position.set(slipX + 44, divY + 31);
+      this.panel.addChild(sp);
     }
-    const b1Lbl = new Text({
-      text: '实收营业金币',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.espressoMuted },
+
+    const netLbl = new Text({
+      text: '今日实收净赚入箱',
+      style: { fontFamily: CRAFT_FONT, fontSize: 20, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
     });
-    b1Lbl.position.set(96, 22);
+    netLbl.anchor.set(0, 0.5);
+    netLbl.position.set(slipX + 74, divY + 31);
+
     this.goldDisplayText = new Text({
       text: `+0 币`,
-      style: { fontFamily: CRAFT_FONT, fontSize: 28, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
+      style: { fontFamily: CRAFT_FONT, fontSize: 30, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
     });
-    this.goldDisplayText.position.set(96, 52);
-    const b1Sub = new Text({
-      text: bonusGold > 0 ? `含首通/三星宝箱 +${bonusGold} 币!` : '已存入工坊钱箱',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 14,
-        fontWeight: '800',
-        fill: bonusGold > 0 ? CRAFT_PALETTE.sage : CRAFT_PALETTE.espressoMuted,
-      },
-    });
-    b1Sub.position.set(96, 98);
-    b1.addChild(b1Lbl, this.goldDisplayText, b1Sub);
+    this.goldDisplayText.anchor.set(1, 0.5);
+    this.goldDisplayText.position.set(slipX + slipW - 20, divY + 31);
+    this.panel.addChild(netLbl, this.goldDisplayText);
 
-    // Box 2: Served Orders & Perfect Count
-    const b2 = makeBox(gridX + boxW + gap, row0Y);
-    const wrapTex = this.atlases.getCraftSprite('food_wrap_sleeved');
-    if (wrapTex) {
-      const sp = new Sprite(wrapTex);
-      sp.anchor.set(0.5);
-      sp.width = 72;
-      sp.height = 72;
-      sp.position.set(52, boxH / 2);
-      b2.addChild(sp);
+    // Compact Workshop Appliance Evolution Teaser Strip (`Y: 738..818`)
+    const prevY = slipY + slipH + 10;
+    const prevH = 74;
+    const prevSlice = createCraftNineSlice('ui_walnut_plaque', slipW, prevH, 0.22);
+    if (prevSlice) {
+      prevSlice.position.set(slipX, prevY);
+      this.panel.addChild(prevSlice);
+    } else {
+      const pg = new Graphics();
+      pg.roundRect(slipX, prevY, slipW, prevH, 12).fill({ color: CRAFT_PALETTE.walnutMid });
+      this.panel.addChild(pg);
     }
-    const b2Lbl = new Text({
-      text: '今日出餐战绩',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.espressoMuted },
-    });
-    b2Lbl.position.set(96, 22);
-    const b2Val = new Text({
-      text: `${outcome.servedOrders} 单`,
-      style: { fontFamily: CRAFT_FONT, fontSize: 28, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
-    });
-    b2Val.position.set(96, 52);
-    const b2Sub = new Text({
-      text: `零差错完美出品：${outcome.perfectOrders} 单`,
-      style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '800', fill: CRAFT_PALETTE.sage },
-    });
-    b2Sub.position.set(96, 98);
-    b2.addChild(b2Lbl, b2Val, b2Sub);
 
-    // Box 3: Max Combo
-    const b3 = makeBox(gridX, row1Y);
-    const flameG = new Graphics();
-    drawCraftIcon(flameG, 'flame', 52, boxH / 2, 48, CRAFT_PALETTE.espresso);
-    b3.addChild(flameG);
-    const b3Lbl = new Text({
-      text: '最高连击节奏',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.espressoMuted },
+    const lv1Tex = this.atlases.getCraftSprite('st_fryer');
+    const lv2Tex = this.atlases.getCraftSprite('st_fryer_lv2');
+    if (lv1Tex) {
+      const sp1 = new Sprite(lv1Tex);
+      sp1.anchor.set(0.5);
+      sp1.width = 52;
+      sp1.height = 52;
+      sp1.position.set(slipX + 46, prevY + prevH / 2);
+      this.panel.addChild(sp1);
+    }
+    const arrowTxt = new Text({
+      text: '➔',
+      style: { fontFamily: CRAFT_FONT, fontSize: 22, fontWeight: '900', fill: 0xfacc15 },
     });
-    b3Lbl.position.set(96, 22);
-    const b3Val = new Text({
-      text: `x${outcome.maxCombo}`,
-      style: { fontFamily: CRAFT_FONT, fontSize: 28, fontWeight: '900', fill: CRAFT_PALETTE.terracotta },
-    });
-    b3Val.position.set(96, 52);
-    const b3Sub = new Text({
-      text: outcome.maxCombo >= 5 ? '手感火热 · 节奏大师！' : '保持连续完美出餐翻倍赚币',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 14,
-        fontWeight: '700',
-        fill: CRAFT_PALETTE.espressoMuted,
-        wordWrap: true,
-        breakWords: true,
-        wordWrapWidth: boxW - 108,
-      },
-    });
-    b3Sub.position.set(96, 94);
-    b3.addChild(b3Lbl, b3Val, b3Sub);
+    arrowTxt.anchor.set(0.5);
+    arrowTxt.position.set(slipX + 94, prevY + prevH / 2);
+    this.panel.addChild(arrowTxt);
+    if (lv2Tex) {
+      const sp2 = new Sprite(lv2Tex);
+      sp2.anchor.set(0.5);
+      sp2.width = 58;
+      sp2.height = 58;
+      sp2.position.set(slipX + 144, prevY + prevH / 2);
+      this.panel.addChild(sp2);
+    }
 
-    // Box 4: Counter Coin Collection Audit
-    const cleanSweep = outcome.forfeitedGold <= 0;
-    const b4 = makeBox(
-      gridX + boxW + gap,
-      row1Y,
-      cleanSweep ? 0xe5efe0 : 0xf9e5de,
-      cleanSweep ? CRAFT_PALETTE.sage : CRAFT_PALETTE.terracotta,
-    );
-    const auditG = new Graphics();
-    drawCraftIcon(
-      auditG,
-      cleanSweep ? 'check' : 'coin',
-      52,
-      boxH / 2,
-      44,
-      cleanSweep ? CRAFT_PALETTE.sage : CRAFT_PALETTE.terracottaDark,
-    );
-    b4.addChild(auditG);
-    const b4Lbl = new Text({
-      text: '窗台收银清点',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.espressoMuted },
+    const teaserTitle = new Text({
+      text: this.cfg.hasAffordableUpgrade
+        ? '工坊新黄铜厨具已可锻造升级！'
+        : '攒够金币即可升级黄铜双篮炸锅 / 自动转刀架',
+      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: 0xfef08a },
     });
-    b4Lbl.position.set(96, 22);
-    const b4Val = new Text({
-      text: cleanSweep ? '全额入账' : `漏收 ${outcome.forfeitedGold} 币`,
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 24,
-        fontWeight: '900',
-        fill: cleanSweep ? CRAFT_PALETTE.sage : 0xb91c1c,
-      },
+    teaserTitle.position.set(slipX + 186, prevY + 14);
+    fitTextWidth(teaserTitle, slipW - 204);
+
+    const teaserSub = new Text({
+      text: '升级后摊位实体贴图同步焕新，容量与防糊窗口双翻倍',
+      style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '700', fill: 0xe6d2b5 },
     });
-    b4Val.position.set(96, 56);
-    const b4Sub = new Text({
-      text: cleanSweep ? '柜台黄铜币一分未漏！' : '打烊前记得横划窗台收钱哦',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 14,
-        fontWeight: '700',
-        fill: CRAFT_PALETTE.espressoMuted,
-        wordWrap: true,
-        breakWords: true,
-        wordWrapWidth: boxW - 108,
-      },
-    });
-    b4Sub.position.set(96, 94);
-    b4.addChild(b4Lbl, b4Val, b4Sub);
+    teaserSub.position.set(slipX + 186, prevY + 42);
+    fitTextWidth(teaserSub, slipW - 204);
+    this.panel.addChild(teaserTitle, teaserSub);
   }
 
   private spawnSparkles(localX: number, localY: number, color: number, count = 12): void {

@@ -133,6 +133,8 @@ export function bakeStaticDiorama(
 
     // Continuous built-in balsa-wood perimeter cabinetry for inert '#' wall counters + chasms ('~')
     const gridG = new Graphics();
+    const cabinetLayer = new Container();
+    const cabinetTex = atlases.getCraftSprite('st_cabinet_balsa');
     for (let gy = 0; gy < proj.rows; gy++) {
       for (let gx = xMin; gx <= xMax; gx++) {
         const ch = asciiMap[gy]?.[gx] ?? '.';
@@ -163,27 +165,29 @@ export function bakeStaticDiorama(
             });
           }
         } else if (ch === '#' && isPerim) {
-          // Seamless continuous built-in wooden kitchen cabinetry (flush between adjacent perimeter '#' tiles — zero blocky gaps!)
-          const hasL = gx > xMin && (asciiMap[gy]?.[gx - 1] ?? '.') === '#';
-          const hasR = gx < xMax && (asciiMap[gy]?.[gx + 1] ?? '.') === '#';
-          const hasU = gy > 0 && (asciiMap[gy - 1]?.[gx] ?? '.') === '#';
-          const hasD = gy < proj.rows - 1 && (asciiMap[gy + 1]?.[gx] ?? '.') === '#';
-          const x0 = tx + (hasL ? 0 : 4);
-          const y0 = ty + (hasU ? 0 : 4);
-          const w0 = proj.tileW - (hasL ? 0 : 4) - (hasR ? 0 : 4);
-          const h0 = proj.tileH - (hasU ? 0 : 4) - (hasD ? 0 : 4);
-
-          // Continuous warm oiled-balsa counter slab
-          gridG.rect(x0, y0, w0, h0).fill({ color: theme.cabinetry, alpha: 0.92 });
-          // Subtle inner butcher-block wood plank grain
-          gridG
-            .rect(x0 + (hasL ? 0 : 4), y0 + (hasU ? 0 : 4), w0 - (hasL ? 0 : 4) - (hasR ? 0 : 4), h0 - (hasU ? 0 : 4) - (hasD ? 0 : 4))
-            .fill({ color: 0xdec29b, alpha: 0.22 });
-          // Crisp dark walnut trim ONLY on exposed counter edges (never between joined cabinets!)
-          if (!hasU) gridG.moveTo(x0, y0).lineTo(x0 + w0, y0).stroke({ color: 0x4b2f1c, width: 2.2 });
-          if (!hasD) gridG.moveTo(x0, y0 + h0).lineTo(x0 + w0, y0 + h0).stroke({ color: 0x3b2416, width: 2.6 });
-          if (!hasL) gridG.moveTo(x0, y0).lineTo(x0, y0 + h0).stroke({ color: 0x4b2f1c, width: 2.2 });
-          if (!hasR) gridG.moveTo(x0 + w0, y0).lineTo(x0 + w0, y0 + h0).stroke({ color: 0x4b2f1c, width: 2.2 });
+          if (cabinetTex) {
+            // V6 Real 2.5D hand-carved miniature balsa-wood kitchen cabinet with soft contact shadow!
+            gridG
+              .ellipse(tx + proj.tileW / 2 + 1, ty + proj.tileH * 0.78, proj.tileW * 0.48, proj.tileH * 0.24)
+              .fill({ color: 0x160d08, alpha: 0.36 });
+            const cab = new Sprite(cabinetTex);
+            cab.anchor.set(0.5, 0.56);
+            cab.position.set(tx + proj.tileW / 2, ty + proj.tileH / 2 + 2);
+            cab.width = Math.round(proj.tileW * 1.06);
+            cab.height = Math.round(proj.tileH * 1.18);
+            cab.tint = theme.tint;
+            cabinetLayer.addChild(cab);
+          } else {
+            const hasL = gx > xMin && (asciiMap[gy]?.[gx - 1] ?? '.') === '#';
+            const hasR = gx < xMax && (asciiMap[gy]?.[gx + 1] ?? '.') === '#';
+            const hasU = gy > 0 && (asciiMap[gy - 1]?.[gx] ?? '.') === '#';
+            const hasD = gy < proj.rows - 1 && (asciiMap[gy + 1]?.[gx] ?? '.') === '#';
+            const x0 = tx + (hasL ? 0 : 4);
+            const y0 = ty + (hasU ? 0 : 4);
+            const w0 = proj.tileW - (hasL ? 0 : 4) - (hasR ? 0 : 4);
+            const h0 = proj.tileH - (hasU ? 0 : 4) - (hasD ? 0 : 4);
+            gridG.rect(x0, y0, w0, h0).fill({ color: theme.cabinetry, alpha: 0.92 });
+          }
         } else {
           // Subtle clay floor tile seam for spatial clarity
           gridG
@@ -192,7 +196,7 @@ export function bakeStaticDiorama(
         }
       }
     }
-    temp.addChild(gridG);
+    temp.addChild(gridG, cabinetLayer);
 
     const rt = RenderTexture.create({ width: 750, height: KITCHEN_HEIGHT, resolution: 1 });
     temp.position.set(0, -KITCHEN_TOP_Y);

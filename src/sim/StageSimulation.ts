@@ -44,8 +44,10 @@ import {
   type FlyingProjectile,
   type GimmickRuntimeState,
   type NearThumbBoostPrompt,
+  type OldManDuty,
   type OrderItemSpec,
   type QueuedTask,
+  type ShiftThemeId,
   type SimCommand,
   type SimEvent,
   type StageMode,
@@ -67,6 +69,7 @@ export interface StageConfig {
   levelId?: string;
   seed?: number;
   coopSession?: CoopNetworkSession;
+  skipPreShift?: boolean;
 }
 
 export interface CoopStationSnapshot {
@@ -120,6 +123,13 @@ export interface CoopFullSnapshot {
   priorityRestockTray: keyof WorkbenchTrays | null;
   priorityRestockTimer: number;
   brigadeHustleTimer: number;
+  oldManDuty: OldManDuty;
+  shiftTheme: ShiftThemeId;
+  grossRevenue: number;
+  goldenTipBonus: number;
+  bountyGold: number;
+  wastePenaltyGold: number;
+  wasteCount: number;
   actors: {
     P1: ActorState;
     AI_OR_P2: ActorState;
@@ -394,15 +404,15 @@ export class StageSimulation {
       wbScope.sideTrays.includes(s);
 
     const initialTrays: WorkbenchTrays = {
-      tortilla: 8,
+      tortilla: 12,
       meat: 6,
-      pickle: hasWrapTray('pickle') ? 8 : 0,
-      mayo: hasWrapTray('mayo') ? 15 : 0,
-      fries: hasWrapTray('fries') || hasSide('fries') ? 4 : 0,
-      tomatoOnion: hasWrapTray('tomatoOnion') ? 4 : 0,
-      cheese: hasWrapTray('cheese') ? 4 : 0,
-      pomegranate: hasWrapTray('pomegranate') ? 15 : 0,
-      harissa: hasWrapTray('harissa') ? 15 : 0,
+      pickle: hasWrapTray('pickle') ? 7 : 0,
+      mayo: hasWrapTray('mayo') ? 12 : 0,
+      fries: hasWrapTray('fries') || hasSide('fries') ? 5 : 0,
+      tomatoOnion: hasWrapTray('tomatoOnion') ? 5 : 0,
+      cheese: hasWrapTray('cheese') ? 5 : 0,
+      pomegranate: hasWrapTray('pomegranate') ? 12 : 0,
+      harissa: hasWrapTray('harissa') ? 12 : 0,
       orangeJuice: hasSide('orange_juice') ? 4 : 0,
       cola: hasSide('cola') ? 2 : 0,
       kibbeh: hasSide('kibbeh') ? 3 : 0,
@@ -411,21 +421,34 @@ export class StageSimulation {
     };
 
     const initialFreshTrays: WorkbenchTrays = {
-      tortilla: 8,
+      tortilla: 12,
       meat: 4,
       pickle: hasWrapTray('pickle') ? 4 : 0,
-      mayo: hasWrapTray('mayo') ? 8 : 0,
+      mayo: hasWrapTray('mayo') ? 6 : 0,
       fries: hasWrapTray('fries') || hasSide('fries') ? 3 : 0,
       tomatoOnion: hasWrapTray('tomatoOnion') ? 3 : 0,
       cheese: hasWrapTray('cheese') ? 3 : 0,
-      pomegranate: hasWrapTray('pomegranate') ? 8 : 0,
-      harissa: hasWrapTray('harissa') ? 8 : 0,
+      pomegranate: hasWrapTray('pomegranate') ? 6 : 0,
+      harissa: hasWrapTray('harissa') ? 6 : 0,
       orangeJuice: 0,
       cola: 0,
       kibbeh: 0,
       basbousa: 0,
       soup: 0,
     };
+
+    const hasFryerStation = Array.from(stations.values()).some((s) => s.type === 'FRYER');
+    const defaultDuty: OldManDuty = hasFryerStation ? 'FRY_PREP' : 'SPIT_SOUP';
+    const shiftTheme: ShiftThemeId =
+      levelId === '1-1' || levelId === '1-2'
+        ? 'NORMAL'
+        : activeNpcIds.includes('NPC_CUST_CRITIC') || levelId.endsWith('-5')
+          ? 'VIP_INSPECTION'
+          : unlockedRecipes.includes('R05_GRILLED_PANINI_WRAP')
+            ? 'GRILL_NIGHT'
+            : unlockedRecipes.includes('R10_FRENCH_FRIES')
+              ? 'FRIES_FEST'
+              : 'NORMAL';
 
     this.state = {
       mode,
@@ -501,6 +524,13 @@ export class StageSimulation {
       priorityRestockTray: null,
       priorityRestockTimer: 0,
       brigadeHustleTimer: 0,
+      oldManDuty: defaultDuty,
+      shiftTheme,
+      grossRevenue: 0,
+      goldenTipBonus: 0,
+      bountyGold: 0,
+      wastePenaltyGold: 0,
+      wasteCount: 0,
       endlessHearts: catalog.endlessMode.reputation_hearts,
       endlessMaxHearts: catalog.endlessMode.reputation_hearts,
       endlessWave: 1,
@@ -570,6 +600,15 @@ export class StageSimulation {
         break;
       case 'SPIT_SWIPE_STROKE':
         this.handleSpitSwipeStroke();
+        break;
+      case 'WB_QUICK_SHAVE_SPIT':
+        this.handleQuickShaveSpit();
+        break;
+      case 'WB_PULL_GRILL':
+        this.handlePullGrill();
+        break;
+      case 'SET_OLDMAN_DUTY':
+        this.handleSetOldManDuty(cmd.duty);
         break;
       case 'TRIGGER_NEAR_THUMB_BOOST':
         this.handleTriggerNearThumbBoost();
@@ -1502,7 +1541,7 @@ export class StageSimulation {
 
     const actor = this.state.actors[active.actorId];
     const st = this.state.stations.get(active.stationKey);
-    if (!st || st.type !== 'SPIT' || st.spitPortions <= 0 || actor.holding) {
+    if (!st || st.type !== 'SPIT' || st.spitPortions <= 0 || (!active.directToBowl && actor.holding)) {
       this.state.activeSpitShave = null;
       return;
     }
@@ -1516,17 +1555,229 @@ export class StageSimulation {
       st.spitShaveTaps = 0;
       const taken = Math.min(st.spitPortions, this.mods.spitPortionsPerShave);
       st.spitPortions = Math.max(0, st.spitPortions - taken);
-      actor.holding = { kind: 'COOKED_MEAT_PORTION' };
-      this.state.activeSpitShave = null;
+      if (active.directToBowl) {
+        this.state.workbench.trays.meat = Math.min(
+          TRAY_MAX.meat,
+          this.state.workbench.trays.meat + taken,
+        );
+        this.state.workbench.freshTrays.meat = Math.min(
+          TRAY_MAX.meat,
+          this.state.workbench.freshTrays.meat + taken,
+        );
+        this.state.activeSpitShave = null;
+        this.eventQueue.push({
+          type: 'FLY_RESTOCK',
+          spriteKey: 'food_meat',
+          fromGridX: st.x,
+          fromGridY: st.y,
+          tray: 'meat',
+          isGolden: true,
+        });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'lower',
+          x: 150,
+          y: 770,
+          text: `现削烤肉入碗！+${taken}`,
+          color: 0xfde047,
+        });
+      } else {
+        actor.holding = { kind: 'COOKED_MEAT_PORTION' };
+        this.state.activeSpitShave = null;
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: '削好烤肉！点传菜窗 P 入碗',
+          color: 0x86efac,
+        });
+      }
+    }
+  }
+
+  /** V6: Quick foreground Spit carving triggered by tapping an empty meat bowl (`WB_QUICK_SHAVE_SPIT`). */
+  private handleQuickShaveSpit(): void {
+    if (this.state.activeSpitShave) {
+      this.handleSpitSwipeStroke();
+      return;
+    }
+    let spit: StationRuntime | null = null;
+    for (const s of this.state.stations.values()) {
+      if (s.type === 'SPIT' && !s.onFire) {
+        spit = s;
+        break;
+      }
+    }
+    if (!spit) {
+      this.triggerBrigadeHustle('meat', false);
+      return;
+    }
+    if (spit.spitPortions <= 0) {
+      this.triggerBrigadeHustle('meat', false);
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
         zone: 'middle',
-        x: st.x,
-        y: st.y,
-        text: '削好烤肉！点传菜窗 P 入碗',
-        color: 0x86efac,
+        x: spit.x,
+        y: spit.y,
+        text: '肉柱已削光！正在取新肉柱上架…',
+        color: 0xfca5a5,
+      });
+      return;
+    }
+    if (this.mods.spitAutoLv2 || this.mods.spitAutoLv3) {
+      const taken = Math.min(spit.spitPortions, this.mods.spitPortionsPerShave);
+      spit.spitPortions = Math.max(0, spit.spitPortions - taken);
+      this.state.workbench.trays.meat = Math.min(TRAY_MAX.meat, this.state.workbench.trays.meat + taken);
+      this.state.workbench.freshTrays.meat = Math.min(
+        TRAY_MAX.meat,
+        this.state.workbench.freshTrays.meat + taken,
+      );
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
+      this.eventQueue.push({
+        type: 'FLY_RESTOCK',
+        spriteKey: 'food_meat',
+        fromGridX: spit.x,
+        fromGridY: spit.y,
+        tray: 'meat',
+        isGolden: true,
+      });
+      return;
+    }
+    this.state.activeSpitShave = {
+      actorId: 'P1',
+      stationKey: spit.key,
+      strokesDone: 0,
+      strokesNeeded: Math.max(2, this.mods.spitShaveTaps),
+      directToBowl: true,
+    };
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'lower',
+      x: 165,
+      y: 760,
+      text: '烤肉碗见底！向下连划削肉补碗!',
+      color: 0xfde047,
+    });
+  }
+
+  private handleSetOldManDuty(duty: OldManDuty): void {
+    this.state.oldManDuty = duty;
+    const om = this.state.actors.AI_OR_P2;
+    if (om.manualControlTimer <= 0 && !om.holding) {
+      om.taskQueue = [];
+      om.path = [];
+      om.pendingInteractTarget = null;
+    }
+    const label =
+      duty === 'FRY_PREP'
+        ? '切炸岗（专盯切配与炸锅）'
+        : duty === 'SPIT_SOUP'
+          ? '烤肉汤饮岗（专盯烤肉/汤/饮品）'
+          : '大堂防盗岗（自动拍贼/敲乞丐/收币）';
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_TOGGLE' });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'lower',
+      x: 150,
+      y: 880,
+      text: `红帽老头已切至：${label}`,
+      color: 0xfde047,
+    });
+  }
+
+  /** V6 Brass Sear Dial: pulls active searing wrap from Cast-Iron Panini Press (`黄金焦脆 +35%` sweet spot!). */
+  private handlePullGrill(): void {
+    let grill: StationRuntime | null = null;
+    for (const s of this.state.stations.values()) {
+      if (s.type === 'GRILL' && s.item?.wrap && !s.onFire) {
+        grill = s;
+        break;
+      }
+    }
+    if (!grill || !grill.item?.wrap) {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+      return;
+    }
+
+    const wrap = grill.item.wrap;
+    const isGoldenWindow =
+      (grill.state === 'PROCESSING' && grill.progress >= 0.72) ||
+      (grill.state === 'READY' && grill.overcookTimer < 2.6);
+    const isEarly = grill.state === 'PROCESSING' && grill.progress < 0.72;
+
+    if (isEarly && grill.progress < 0.35) {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 640,
+        y: 900,
+        text: '还在升温中，等指针进金区再起锅！',
+        color: 0xfde047,
+      });
+      return;
+    }
+
+    wrap.grilled = true;
+    wrap.goldenCrisp = isGoldenWindow;
+    if (isGoldenWindow) {
+      wrap.freshCount += 1;
+    }
+
+    if (!returnGrilledWrapToWorkbench(this.state, wrap, this.mods.wrapAutoPackage, this.eventQueue)) {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 100,
+        y: 1200,
+        text: '出炉架已满！先轻点飞送已烤好的卷',
+        color: 0xfca5a5,
+      });
+      return;
+    }
+
+    grill.item = null;
+    grill.state = 'IDLE';
+    grill.progress = 0;
+    grill.overcookTimer = 0;
+    grill.startedByBrigade = false;
+
+    if (isGoldenWindow) {
+      this.addHearthHeat(20);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 4 });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 630,
+        y: 895,
+        text: '黄金焦脆卡秒出炉！售价 +35%!',
+        color: 0xfde047,
+      });
+    } else if (isEarly) {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 630,
+        y: 895,
+        text: '提前起锅（欠火候无焦香溢价）',
+        color: 0xf4e6d2,
+      });
+    } else {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 630,
+        y: 895,
+        text: '惊险救出烤卷！下次趁金区起锅',
+        color: 0xfca5a5,
       });
     }
+    this.updateNearThumbPrompt();
   }
 
   private handleDash(actor: ActorState, dirX: number, dirY: number): void {
@@ -1819,17 +2070,33 @@ export class StageSimulation {
     const bit = bitMap[tray];
     if (!bit) return;
 
+    // V6 Real 3-Tier Terracotta Bowl Capacities (ending brainless 常备∞!):
+    // When stock === 0 (unless pomegranateInfinite is owned), block free scooping & trigger real restock/carve!
+    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
+    if (!isInfiniteSauce && trays[tray] <= 0) {
+      if (tray === 'meat') {
+        this.handleQuickShaveSpit();
+      } else {
+        this.triggerBrigadeHustle(tray, false);
+      }
+      return;
+    }
+
     const res = addIngredientToWrap(wrap, bit);
     if (!res.changed) return;
 
-    // V5.1 Two-Tier Bowl Logic: NEVER blocks on 0! Consumes golden fresh charge for +25%/+45%/+65% bonus when available!
-    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
+    if (!isInfiniteSauce) {
+      trays[tray] = Math.max(0, trays[tray] - 1);
+    }
     if (fresh[tray] > 0 || isInfiniteSauce) {
       if (!isInfiniteSauce) fresh[tray] -= 1;
-      trays[tray] = Math.max(0, trays[tray] - 1);
       wrap.freshCount += 1;
-    } else {
-      trays[tray] = Math.max(0, trays[tray] - 1);
+    }
+
+    // Proactively nudge helper when a bowl drops to last portion (<= 1)
+    if (!isInfiniteSauce && trays[tray] <= 1) {
+      this.state.priorityRestockTray = tray;
+      this.state.priorityRestockTimer = 10.0;
     }
 
     const isSauce = tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa';
@@ -1941,7 +2208,21 @@ export class StageSimulation {
     const wrap = this.getWrapFromSource(slotIndex);
     if (!wrap) return;
     this.clearWrapFromSource(slotIndex);
+    // V6 Waste Accounting: discarding a ruined/mistake wrap to Old Man costs -6 gold in ingredient waste,
+    // creating a real tactical trade-off for his 10s whirlwind buff!
+    this.state.wasteCount += 1;
+    this.state.wastePenaltyGold += 6;
+    this.state.collectedGold = Math.max(0, this.state.collectedGold - 6);
+    this.state.score = Math.max(0, this.state.score - 6);
     grantOldManSnackBuff(this.state.actors.AI_OR_P2, this.eventQueue);
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'lower',
+      x: 130,
+      y: 880,
+      text: '废饼喂老头（损耗 -6币 · 换10s旋风!）',
+      color: 0xfca5a5,
+    });
     if ((this.mods.autoTortilla || this.state.hearthFeverTimer > 0) && !this.state.workbench.activeWrap) {
       this.handleWorkbenchTapMat();
     }
@@ -2007,7 +2288,13 @@ export class StageSimulation {
       fromY: slotIdx === -1 ? 1140 : 1220,
       customerSlot,
     });
-    this.fulfillOrderItem(cust, wrapOrder, evalRes.verdict === 'perfect', wrap.freshCount);
+    this.fulfillOrderItem(
+      cust,
+      wrapOrder,
+      evalRes.verdict === 'perfect',
+      wrap.freshCount,
+      Boolean(wrap.goldenCrisp),
+    );
     this.collectSlotCoins(customerSlot);
 
     if (slotIdx === -1 && (this.mods.autoTortilla || this.state.hearthFeverTimer > 0)) {
@@ -2195,6 +2482,7 @@ export class StageSimulation {
     item: OrderItemSpec,
     isPerfect: boolean,
     freshCount = 0,
+    goldenCrisp = false,
   ): void {
     item.fulfilled = true;
 
@@ -2225,14 +2513,28 @@ export class StageSimulation {
             ? 1.45
             : 1.25
         : 1.0;
-    if (isPerfect && freshCount > 0) {
+    const crispMult = isPerfect && goldenCrisp ? 1.35 : 1.0;
+    const themeMult =
+      isPerfect &&
+      ((this.state.shiftTheme === 'FRIES_FEST' &&
+        (item.kind === 'fries' || (item.requiredBitmask & WrapBit.FRIES) !== 0)) ||
+        (this.state.shiftTheme === 'GRILL_NIGHT' && (item.requiresGrill || goldenCrisp)) ||
+        this.state.shiftTheme === 'VIP_INSPECTION')
+        ? this.state.shiftTheme === 'FRIES_FEST'
+          ? 1.3
+          : 1.35
+        : 1.0;
+
+    if (isPerfect && (freshCount > 0 || goldenCrisp)) {
       cust.patience = Math.min(cust.maxPatience, cust.patience + cust.maxPatience * 0.15);
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
         zone: 'upper',
         x: 110 + cust.slotIndex * 175,
         y: 162,
-        text: `黄金鲜料 +${Math.round((freshMult - 1) * 100)}%!`,
+        text: goldenCrisp
+          ? `黄金焦脆 +${Math.round((freshMult * crispMult - 1) * 100)}%!`
+          : `黄金鲜料 +${Math.round((freshMult - 1) * 100)}%!`,
         color: 0xfde047,
       });
     }
@@ -2245,9 +2547,17 @@ export class StageSimulation {
       this.state.mode === 'endless' ? 1.0 + 0.08 * (this.state.endlessWave - 1) : 1.0;
 
     const payout = Math.round(
-      (basePart + speedTip * cust.tipMultiplier) * comboMult * freshMult * feverMult * endlessMult,
+      (basePart + speedTip * cust.tipMultiplier) *
+        comboMult *
+        freshMult *
+        crispMult *
+        themeMult *
+        feverMult *
+        endlessMult,
     );
     cust.pendingGold += payout;
+    this.state.grossRevenue += basePart;
+    this.state.goldenTipBonus += Math.max(0, payout - basePart);
 
     // Multi-item partial serve heals +18% patience immediately!
     const allDone = cust.items.every((it) => it.fulfilled);
@@ -2360,6 +2670,7 @@ export class StageSimulation {
 
     if (cust.bonksDone >= cust.bonksNeeded) {
       const recovery = cust.pendingGold + 10;
+      this.state.bountyGold += 10;
       spawnCoinPile(this.state, customerSlot, recovery, this.mods, this.eventQueue);
       this.state.customers[customerSlot] = null;
       this.eventQueue.push({
@@ -2396,6 +2707,7 @@ export class StageSimulation {
     th.stunTimer = 12.0;
     this.state.collectedGold += 15;
     this.state.score += 15;
+    this.state.bountyGold += 15;
     this.eventQueue.push({
       type: 'FLOATING_TEXT',
       zone: 'upper',
@@ -2592,9 +2904,22 @@ export class StageSimulation {
       return;
     }
 
-    // Priority 2: Golden Sizzle Window (FRYER / CHOP / SODA / SOUP_POT READY or >= 68% processing!)
+    // Priority 2: Golden Sizzle Window (GRILL Brass Sear Dial, FRYER / CHOP / SODA / SOUP_POT READY or >= 68%!)
     for (const s of st.stations.values()) {
       if (s.onFire) continue;
+      if (
+        s.type === 'GRILL' &&
+        s.item?.wrap &&
+        ((s.state === 'PROCESSING' && s.progress >= 0.72) || (s.state === 'READY' && s.overcookTimer < 2.6))
+      ) {
+        st.nearThumbPrompt = {
+          kind: 'GOLDEN_SIZZLE',
+          label: '黄金压烤起锅! +35%',
+          sublabel: '黄铜表盘金区卡秒 · 焦香溢价',
+          stationKey: s.key,
+        };
+        return;
+      }
       const isGoldenHot =
         (s.type === 'FRYER' || s.type === 'SODA_MACHINE' || s.type === 'CHOP') &&
         (s.state === 'READY' || (s.state === 'PROCESSING' && s.progress >= 0.68));
@@ -2697,6 +3022,10 @@ export class StageSimulation {
     if (prompt.kind === 'GOLDEN_SIZZLE' && prompt.stationKey) {
       const s = this.state.stations.get(prompt.stationKey);
       if (!s || s.onFire) return;
+      if (s.type === 'GRILL') {
+        this.handlePullGrill();
+        return;
+      }
 
       const addGolden = (tray: keyof WorkbenchTrays, spriteKey: string, amount: number) => {
         this.state.workbench.trays[tray] = Math.min(TRAY_MAX[tray], this.state.workbench.trays[tray] + amount);
@@ -2904,6 +3233,11 @@ export class StageSimulation {
       perfectOrders: st.perfectOrders,
       maxCombo: st.maxCombo,
       endlessWaveReached: st.endlessWave,
+      grossRevenue: st.grossRevenue,
+      goldenTipBonus: st.goldenTipBonus,
+      bountyGold: st.bountyGold,
+      wastePenaltyGold: st.wastePenaltyGold,
+      wasteCount: st.wasteCount,
     };
     st.outcome = outcome;
     this.eventQueue.push({ type: 'STAGE_FINISHED', outcome });
@@ -2995,6 +3329,13 @@ export class StageSimulation {
       priorityRestockTray: st.priorityRestockTray,
       priorityRestockTimer: round2(st.priorityRestockTimer),
       brigadeHustleTimer: round2(st.brigadeHustleTimer),
+      oldManDuty: st.oldManDuty,
+      shiftTheme: st.shiftTheme,
+      grossRevenue: st.grossRevenue,
+      goldenTipBonus: st.goldenTipBonus,
+      bountyGold: st.bountyGold,
+      wastePenaltyGold: st.wastePenaltyGold,
+      wasteCount: st.wasteCount,
       actors: {
         P1: cloneActor(st.actors.P1),
         AI_OR_P2: cloneActor(st.actors.AI_OR_P2),
@@ -3060,6 +3401,13 @@ export class StageSimulation {
     st.priorityRestockTray = snap.priorityRestockTray;
     st.priorityRestockTimer = snap.priorityRestockTimer;
     st.brigadeHustleTimer = snap.brigadeHustleTimer;
+    st.oldManDuty = snap.oldManDuty ?? st.oldManDuty;
+    st.shiftTheme = snap.shiftTheme ?? st.shiftTheme;
+    st.grossRevenue = snap.grossRevenue ?? st.grossRevenue;
+    st.goldenTipBonus = snap.goldenTipBonus ?? st.goldenTipBonus;
+    st.bountyGold = snap.bountyGold ?? st.bountyGold;
+    st.wastePenaltyGold = snap.wastePenaltyGold ?? st.wastePenaltyGold;
+    st.wasteCount = snap.wasteCount ?? st.wasteCount;
     st.coopPartnerDisconnected = snap.coopPartnerDisconnected;
 
     Object.assign(st.actors.P1, snap.actors.P1);

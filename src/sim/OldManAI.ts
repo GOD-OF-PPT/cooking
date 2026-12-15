@@ -1,3 +1,4 @@
+import { spawnCoinPile } from './CustomerDirector';
 import { computeReachableIsland, findPathToAdjacent, tileKey } from './GridNav';
 import { depositCarryIntoPass, interactWithStation, TRAY_MAX } from './StationFSM';
 import type {
@@ -145,6 +146,90 @@ export function tickAutonomousBrigade(
       else if (it.kind === 'kibbeh') neededSides.add('kibbeh');
       else if (it.kind === 'basbousa') neededSides.add('basbousa');
       else if (it.kind === 'soup') neededSides.add('soup');
+    }
+  }
+
+  // V6 Hall Guard Post (`大堂防盗岗`): Old Man patrols the counter window, auto-whacks Thief,
+  // auto-bonks fleeing Beggar, and sweeps aged counter coins!
+  if (state.oldManDuty === 'HALL_GUARD' && oldMan.x >= 0 && oldMan.respawnTimer <= 0) {
+    const guardInterval = oldMan.speedBuffTimer > 0 ? 0.55 : mods.oldManTrained ? 0.85 : 1.1;
+    const prevTick = Math.floor(state.elapsedSec / guardInterval);
+    const nextTick = Math.floor((state.elapsedSec + dt) / guardInterval);
+    if (nextTick > prevTick) {
+      if (state.thief.active) {
+        state.thief.hp -= 1;
+        events.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
+        if (state.thief.hp <= 0) {
+          state.thief.active = false;
+          state.thief.targetCoinId = null;
+          state.thief.stunTimer = 12.0;
+          state.collectedGold += 15;
+          state.score += 15;
+          state.bountyGold += 15;
+          events.push({
+            type: 'FLOATING_TEXT',
+            zone: 'upper',
+            x: 170,
+            y: 215,
+            text: '老头巡逻击飞小偷！赏金 +15',
+            color: 0x86efac,
+          });
+        } else {
+          events.push({
+            type: 'FLOATING_TEXT',
+            zone: 'upper',
+            x: 155,
+            y: 205,
+            text: `老头巡逻拍贼! (剩${state.thief.hp}下)`,
+            color: 0xfde047,
+          });
+        }
+      } else {
+        const fleeing = state.customers.find((c) => c && c.phase === 'BEGGAR_FLEEING');
+        if (fleeing) {
+          fleeing.bonksDone += 1;
+          fleeing.expression = 'DIZZY';
+          events.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
+          if (fleeing.bonksDone >= fleeing.bonksNeeded) {
+            const recovery = fleeing.pendingGold + 10;
+            state.bountyGold += 10;
+            spawnCoinPile(state, fleeing.slotIndex, recovery, mods, events);
+            state.customers[fleeing.slotIndex] = null;
+            events.push({
+              type: 'FLOATING_TEXT',
+              zone: 'upper',
+              x: Math.round(48 + fleeing.lateralX * 654),
+              y: 205,
+              text: `老头敲停逃单！追回 ${recovery} 币`,
+              color: 0xfde047,
+            });
+          }
+        }
+      }
+    }
+
+    // Whenever no active thief is blocking the sill, sweep any aged counter coins (`>= 1.8s`)!
+    if (!state.thief.active && state.coinPiles.length > 0) {
+      let swept = 0;
+      for (let i = state.coinPiles.length - 1; i >= 0; i--) {
+        if (state.coinPiles[i]!.age >= 1.8) {
+          swept += state.coinPiles[i]!.amount;
+          state.coinPiles.splice(i, 1);
+        }
+      }
+      if (swept > 0) {
+        state.collectedGold += swept;
+        state.score += swept;
+        events.push({ type: 'SFX', cue: 'SFX_COIN_SWEEP' });
+        events.push({
+          type: 'FLOATING_TEXT',
+          zone: 'upper',
+          x: 375,
+          y: 280,
+          text: `老头巡逻收银 +${swept}`,
+          color: 0xfde047,
+        });
+      }
     }
   }
 
@@ -373,16 +458,35 @@ export function tickAutonomousBrigade(
       }
     };
 
-    // P3: Order-aware side dishes & fresh golden bowl refills!
-
-    // 3a. Empty SPIT reload
-    const emptySpit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions <= 0);
-    if (emptySpit) {
-      const meatCrate = findIslandStation((s) => s.type === 'CRATE_MEAT');
-      if (meatCrate && sendToStation(meatCrate)) continue;
+    // V6 Intentional Player Control for P1:
+    // White-Hat Main Chef (P1) does NOT run mindless full-screen autopilot when idle!
+    // P1 assists only when: finishing a held item, rescuing overcook/fire, executing explicit player priorityRestockTray, or completing an unattended chop!
+    const isPlayerChef = actor.id === 'P1';
+    if (isPlayerChef) {
+      if (
+        state.priorityRestockTray &&
+        state.priorityRestockTimer > 0 &&
+        trays[state.priorityRestockTray] < TRAY_MAX[state.priorityRestockTray]
+      ) {
+        if (tryDispatchTrayPrep(state.priorityRestockTray)) continue;
+      }
+      continue;
     }
 
-    // 3a-priority. Player-requested priority restock (tapping Old Man or an empty side-dish card!)
+    // P3: Old Man (`AI_OR_P2`) Duty-Specialized Prep (`FRY_PREP` / `SPIT_SOUP` / `HALL_GUARD`)
+    const duty = state.oldManDuty;
+    const crossCover = mods.oldManTrained || actor.speedBuffTimer > 0 || state.hearthFeverTimer > 0;
+
+    // 3a. Empty SPIT reload (always top priority on SPIT_SOUP or when cross-covering)
+    if (duty === 'SPIT_SOUP' || crossCover || state.priorityRestockTray === 'meat') {
+      const emptySpit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions <= 0);
+      if (emptySpit) {
+        const meatCrate = findIslandStation((s) => s.type === 'CRATE_MEAT');
+        if (meatCrate && sendToStation(meatCrate)) continue;
+      }
+    }
+
+    // 3a-priority. Player-requested priority restock (tapping Old Man or an empty bowl/side card!)
     if (
       state.priorityRestockTray &&
       state.priorityRestockTimer > 0 &&
@@ -391,47 +495,62 @@ export function tickAutonomousBrigade(
       if (tryDispatchTrayPrep(state.priorityRestockTray)) continue;
     }
 
-    // 3b. Urgent side dishes ordered by waiting customers OR running critically low (ABOVE meat shave!)
-    if ((neededSides.has('fries') && trays.fries < 3) || trays.fries <= 1) {
-      if (tryDispatchTrayPrep('fries')) continue;
-    }
-    if ((neededSides.has('orangeJuice') && trays.orangeJuice < 3) || trays.orangeJuice <= 1) {
-      if (tryDispatchTrayPrep('orangeJuice')) continue;
-    }
-    if ((neededSides.has('cola') && trays.cola < 2) || trays.cola < 1) {
-      if (tryDispatchTrayPrep('cola')) continue;
-    }
-    if ((neededSides.has('basbousa') && trays.basbousa < 2) || trays.basbousa < 1) {
-      if (tryDispatchTrayPrep('basbousa')) continue;
-    }
-    if ((neededSides.has('kibbeh') && trays.kibbeh < 2) || trays.kibbeh < 1) {
-      if (tryDispatchTrayPrep('kibbeh')) continue;
-    }
-    if ((neededSides.has('soup') && trays.soup < 1) || trays.soup < 1) {
-      if (tryDispatchTrayPrep('soup')) continue;
-    }
+    const runFryPrepPost = (): boolean => {
+      if ((neededSides.has('fries') && trays.fries < 3) || trays.fries <= 2) {
+        if (tryDispatchTrayPrep('fries')) return true;
+      }
+      if ((neededSides.has('kibbeh') && trays.kibbeh < 2) || trays.kibbeh <= 1) {
+        if (tryDispatchTrayPrep('kibbeh')) return true;
+      }
+      if ((fresh.fries < 4 || trays.fries < 4) && tryDispatchTrayPrep('fries')) return true;
+      if ((trays.tomatoOnion < 4 || fresh.tomatoOnion < 3) && tryDispatchTrayPrep('tomatoOnion')) return true;
+      if ((trays.cheese < 4 || fresh.cheese < 3) && tryDispatchTrayPrep('cheese')) return true;
+      return false;
+    };
 
-    // 3c. Fresh golden meat shave (most frequent wrap centerpiece!)
-    if (fresh.meat < 5) {
-      if (tryDispatchTrayPrep('meat')) continue;
+    const runSpitSoupPost = (): boolean => {
+      if ((neededSides.has('orangeJuice') && trays.orangeJuice < 3) || trays.orangeJuice <= 1) {
+        if (tryDispatchTrayPrep('orangeJuice')) return true;
+      }
+      if ((neededSides.has('cola') && trays.cola < 2) || trays.cola < 1) {
+        if (tryDispatchTrayPrep('cola')) return true;
+      }
+      if ((neededSides.has('basbousa') && trays.basbousa < 2) || trays.basbousa < 1) {
+        if (tryDispatchTrayPrep('basbousa')) return true;
+      }
+      if (trays.soup < 1 && tryDispatchTrayPrep('soup')) return true;
+      if ((trays.meat < 5 || fresh.meat < 4) && tryDispatchTrayPrep('meat')) return true;
+      if ((trays.pickle < 4 || trays.mayo < 4) && tryDispatchTrayPrep('pickle')) return true;
+      const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
+      if (dirtySink && sendToStation(dirtySink)) return true;
+      if (trays.orangeJuice < 3 && tryDispatchTrayPrep('orangeJuice')) return true;
+      if (trays.basbousa < 3 && tryDispatchTrayPrep('basbousa')) return true;
+      if (trays.cola < 2 && tryDispatchTrayPrep('cola')) return true;
+      return false;
+    };
+
+    const runCriticalEmptyFallback = (): boolean => {
+      if (trays.orangeJuice <= 0 && tryDispatchTrayPrep('orangeJuice')) return true;
+      if (trays.cola <= 0 && tryDispatchTrayPrep('cola')) return true;
+      if (trays.basbousa <= 0 && tryDispatchTrayPrep('basbousa')) return true;
+      if (trays.fries <= 0 && tryDispatchTrayPrep('fries')) return true;
+      return false;
+    };
+
+    if (duty === 'FRY_PREP') {
+      if (runFryPrepPost()) continue;
+      if (crossCover && runSpitSoupPost()) continue;
+      if (runCriticalEmptyFallback()) continue;
+    } else if (duty === 'SPIT_SOUP') {
+      if (runSpitSoupPost()) continue;
+      if (crossCover && runFryPrepPost()) continue;
+      if (runCriticalEmptyFallback()) continue;
+    } else {
+      // HALL_GUARD: assist kitchen lightly only when hall is calm and trained/buffed
+      const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
+      if (dirtySink && sendToStation(dirtySink)) continue;
+      if (crossCover && (runSpitSoupPost() || runFryPrepPost())) continue;
     }
-
-    // 3d. Fresh crispy fries (O -> C -> F -> P) when fries bowl or side stock is low
-    if (fresh.fries < 4 || trays.fries < 3) {
-      if (tryDispatchTrayPrep('fries')) continue;
-    }
-
-    // 3e. Fresh chopped veggies / cheese / condiments
-    if (fresh.tomatoOnion < 4 && tryDispatchTrayPrep('tomatoOnion')) continue;
-    if (fresh.cheese < 4 && tryDispatchTrayPrep('cheese')) continue;
-    if (fresh.pickle < 4 && tryDispatchTrayPrep('pickle')) continue;
-
-    // 3f. General proactive side dish & sink maintenance
-    const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
-    if (dirtySink && sendToStation(dirtySink)) continue;
-    if (trays.orangeJuice < 3 && tryDispatchTrayPrep('orangeJuice')) continue;
-    if (trays.basbousa < 3 && tryDispatchTrayPrep('basbousa')) continue;
-    if (trays.cola < 2 && tryDispatchTrayPrep('cola')) continue;
   }
 }
 

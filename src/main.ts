@@ -7,7 +7,12 @@ import { WebPlatformAdapter } from '@platform/WebPlatformAdapter';
 import { WeChatPlatformAdapter } from '@platform/WeChatPlatformAdapter';
 import { AtlasRegistry } from '@render/AtlasRegistry';
 import { DESIGN_HEIGHT, DESIGN_WIDTH, ViewportScaler } from '@render/ViewportScaler';
-import { CRAFT_FONT, createSafeAreaOverlay, setCraftUiTapAudioHook } from '@ui/CraftComponents';
+import {
+  CRAFT_FONT,
+  createSafeAreaOverlay,
+  setCraftUiAtlasRegistry,
+  setCraftUiTapAudioHook,
+} from '@ui/CraftComponents';
 import { HomeScreen } from '@ui/HomeScreen';
 import { StageScene } from '@ui/StageScene';
 import { ModalRouter } from '@ui/SubModals';
@@ -103,6 +108,7 @@ async function bootstrap(): Promise<void> {
   await atlases.loadBootBundle((progress) => {
     updateBootDom(0.15 + progress.ratio * 0.85, progress.currentLabel);
   });
+  setCraftUiAtlasRegistry(atlases);
 
   // 4. Mount Home Screen, Active Stage Layer, Modal Router & optional WeChat Safe-Area Guide
   const safeAreaOverlay = createSafeAreaOverlay(platform.getSafeAreaInsets());
@@ -291,8 +297,10 @@ async function bootstrap(): Promise<void> {
   }
 
   // Optional QA scenario presets for deterministic mobile visual verification (`?qaPreset=...`)
-  if (qaPreset === '1-2-fire') {
-    const stage = await launchStage({ mode: 'campaign', levelId: '1-2', seed: 100 });
+  if (qaPreset === 'pre-shift') {
+    await launchStage({ mode: 'campaign', levelId: '1-3', seed: 13, skipPreShift: false });
+  } else if (qaPreset === '1-2-fire') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-2', seed: 100, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
     for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
     for (const st of stage.sim.state.stations.values()) {
@@ -315,11 +323,12 @@ async function bootstrap(): Promise<void> {
       rolled: true,
       rollAnimTimer: 0,
       grilled: true,
+      goldenCrisp: true,
       burned: false,
       packaged: true,
     };
   } else if (qaPreset === '1-5-beggar-thief') {
-    const stage = await launchStage({ mode: 'campaign', levelId: '1-5', seed: 15 });
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-5', seed: 15, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
     for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
     stage.sim.state.remainingSec = 8;
@@ -359,7 +368,7 @@ async function bootstrap(): Promise<void> {
       { id: 911, slotIndex: 2, amount: 58, xRatio: 0.68, age: 0.5 },
     ];
   } else if (qaPreset === '2-1-split-trucks') {
-    const stage = await launchStage({ mode: 'campaign', levelId: '2-1', seed: 21 });
+    const stage = await launchStage({ mode: 'campaign', levelId: '2-1', seed: 21, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
     for (let i = 0; i < 20; i++) stage.sim.tick(0.1);
     stage.sim.state.gimmicks.truckTimer = 16.0;
@@ -368,21 +377,53 @@ async function bootstrap(): Promise<void> {
     stage.sim.state.actors.P1.holding = { kind: 'CHOPPED_POTATO' };
     stage.sim.tick(0.05);
   } else if (qaPreset === '4-5-full-bench') {
-    const stage = await launchStage({ mode: 'campaign', levelId: '4-5', seed: 45 });
+    const stage = await launchStage({ mode: 'campaign', levelId: '4-5', seed: 45, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
     for (let i = 0; i < 25; i++) stage.sim.tick(0.1);
     stage.sim.state.hearthHeat = 82;
+    stage.sim.state.workbench.trays.meat = 6;
+    stage.sim.state.workbench.trays.pickle = 5;
+    stage.sim.state.workbench.trays.fries = 2;
+    stage.sim.state.workbench.trays.tomatoOnion = 3;
+    stage.sim.state.workbench.trays.cheese = 0;
     stage.sim.state.workbench.freshTrays.meat = 4;
-    stage.sim.state.workbench.freshTrays.fries = 3;
+    stage.sim.state.workbench.freshTrays.fries = 2;
     stage.sim.state.workbench.freshTrays.pickle = 0;
     stage.sim.state.workbench.freshTrays.tomatoOnion = 0;
     stage.sim.state.workbench.freshTrays.cheese = 0;
+    if (stage.sim.state.customers[0]) {
+      stage.sim.state.customers[0].npcId = 'NPC_CUST_CRITIC';
+      stage.sim.state.customers[0].nameCn = '美食评委';
+    }
+    if (stage.sim.state.customers[1]) {
+      stage.sim.state.customers[1].npcId = 'NPC_CUST_VIP';
+      stage.sim.state.customers[1].nameCn = '贵宾女士';
+      stage.sim.state.customers[1].expression = 'SWEAT';
+    }
     for (const st of stage.sim.state.stations.values()) {
       if (st.type === 'FRYER') {
         st.state = 'READY';
         st.item = { kind: 'COOKED_FRIES' };
-        st.overcookTimer = 0.5;
-        break;
+        st.overcookTimer = 0.2;
+      } else if (st.type === 'GRILL') {
+        st.state = 'READY';
+        st.progress = 1;
+        st.overcookTimer = 0.2;
+        st.item = {
+          kind: 'WRAP_ITEM',
+          wrap: {
+            id: 777,
+            tortillaLaid: true,
+            bitmask: 0x000d,
+            freshCount: 2,
+            rolled: true,
+            rollAnimTimer: 0,
+            grilled: true,
+            goldenCrisp: true,
+            burned: false,
+            packaged: true,
+          },
+        };
       }
     }
     stage.sim.dispatch({ type: 'WB_TAP_MAT' });
@@ -395,7 +436,7 @@ async function bootstrap(): Promise<void> {
 
   // Optional direct settlement preview URL param for automated visual QA (`?previewSettlement=3star|0star`)
   if (previewMode === '3star' || previewMode === '0star') {
-    const stage = await launchStage({ mode: 'campaign', levelId: '1-1' });
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-1', skipPreShift: true });
     stage.previewSettlement(
       previewMode === '3star'
         ? {
@@ -404,6 +445,11 @@ async function bootstrap(): Promise<void> {
             score: 580,
             collectedGold: 420,
             forfeitedGold: 0,
+            grossRevenue: 310,
+            goldenTipBonus: 88,
+            bountyGold: 22,
+            wastePenaltyGold: 0,
+            wasteCount: 0,
             stars: 3,
             servedOrders: 16,
             perfectOrders: 15,
@@ -416,6 +462,11 @@ async function bootstrap(): Promise<void> {
             score: 210,
             collectedGold: 165,
             forfeitedGold: 45,
+            grossRevenue: 196,
+            goldenTipBonus: 32,
+            bountyGold: 0,
+            wastePenaltyGold: 18,
+            wasteCount: 2,
             stars: 0,
             servedOrders: 6,
             perfectOrders: 5,

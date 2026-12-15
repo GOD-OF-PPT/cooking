@@ -18,11 +18,16 @@ export type WrapModifierId =
   | 'MOD_DOUBLE_MEAT'
   | 'MOD_EXTRA_CRISPY';
 
+export type OldManDuty = 'FRY_PREP' | 'SPIT_SOUP' | 'HALL_GUARD';
+
+export type ShiftThemeId = 'NORMAL' | 'FRIES_FEST' | 'GRILL_NIGHT' | 'VIP_INSPECTION';
+
 export interface WrapState {
   id: number;
   tortillaLaid: boolean;
   bitmask: number;
   freshCount: number; // V5.1: count of golden fresh ingredients used in this wrap (+25%/+45%/+65% payout!)
+  goldenCrisp?: boolean; // V6: pulled from cast-iron panini press during Brass Sear Dial golden sweet spot (+35% payout!)
   rolled: boolean;
   rollAnimTimer: number;
   grilled: boolean;
@@ -384,6 +389,11 @@ export interface StageOutcome {
   perfectOrders: number;
   maxCombo: number;
   endlessWaveReached: number;
+  grossRevenue?: number;
+  goldenTipBonus?: number;
+  bountyGold?: number;
+  wastePenaltyGold?: number;
+  wasteCount?: number;
 }
 
 export interface StageState {
@@ -427,6 +437,14 @@ export interface StageState {
   priorityRestockTray: keyof WorkbenchTrays | null;
   priorityRestockTimer: number;
   brigadeHustleTimer: number;
+  // V6 Mature Management: Old Man 3-post duty, shift theme event & nightly Profit/Loss accounting
+  oldManDuty: OldManDuty;
+  shiftTheme: ShiftThemeId;
+  grossRevenue: number;
+  goldenTipBonus: number;
+  bountyGold: number;
+  wastePenaltyGold: number;
+  wasteCount: number;
   // Endless mode
   endlessHearts: number;
   endlessMaxHearts: number;
@@ -434,12 +452,13 @@ export interface StageState {
   endlessWaveTimer: number;
   // Soup bowl pool (constant 3 bowls)
   pendingBowlRespawns: number[];
-  // Active in-place Shawarma Spit knife-shaving interaction (Step 03)
+  // Active in-place Shawarma Spit knife-shaving interaction (Step 03 & V6 direct meat bowl refill)
   activeSpitShave: {
     actorId: 'P1' | 'AI_OR_P2';
     stationKey: string;
     strokesDone: number;
     strokesNeeded: number;
+    directToBowl?: boolean;
   } | null;
   // Active tutorial hint
   activeTutorial: TutorialPrompt | null;
@@ -459,6 +478,9 @@ export type SimCommand =
   | { type: 'THROW_RAW'; targetX: number; targetY: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'SWAP_CONTROLLED_ACTOR' }
   | { type: 'SPIT_SWIPE_STROKE' }
+  | { type: 'WB_QUICK_SHAVE_SPIT' }
+  | { type: 'WB_PULL_GRILL' }
+  | { type: 'SET_OLDMAN_DUTY'; duty: OldManDuty }
   | { type: 'TRIGGER_NEAR_THUMB_BOOST' }
   | { type: 'WB_TAP_MAT' }
   | { type: 'WB_TAP_TRAY'; tray: keyof WorkbenchTrays }

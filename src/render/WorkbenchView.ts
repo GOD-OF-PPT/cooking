@@ -1,15 +1,23 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
+import { TRAY_MAX } from '@sim/StationFSM';
 import { computeActiveWorkbenchScope, type SideServeKind } from '@sim/WorkbenchVisibility';
 import { findMatchingCustomerSlots } from '@sim/WrapAssembly';
 import {
   WrapBit,
+  type OldManDuty,
   type StageState,
   type UpgradeModifiers,
   type WorkbenchTrays,
   type WrapState,
 } from '@sim/types';
-import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect, fitTextWidth } from '@ui/CraftComponents';
+import {
+  CRAFT_FONT,
+  CRAFT_PALETTE,
+  createCraftNineSlice,
+  drawDashedRect,
+  fitTextWidth,
+} from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
 
 export const WORKBENCH_TOP_Y = 620;
@@ -31,17 +39,27 @@ export interface WorkbenchCallbacks {
   onAutoServeWrap: (source: 'active' | 'staging0' | 'staging1') => void;
   onAutoServeSide: (side: SideServeKind) => void;
   onSendToGrill: (slotIndex: -1 | 0 | 1) => void;
+  onPullGrill: () => void;
   onFeedOldMan: (slotIndex: -1 | 0 | 1) => void;
+  onCycleOldManDuty: () => void;
   onTriggerNearThumbBoost: () => void;
   onDragStartItem: (payload: DragPayload, globalX: number, globalY: number) => void;
 }
 
-const SOLID_BOWL_META: Partial<Record<keyof WorkbenchTrays, { label: string; sprite: string; tabooMod?: string }>> = {
-  meat: { label: '烤肉', sprite: 'food_meat' },
-  pickle: { label: '黄瓜', sprite: 'food_pickle', tabooMod: 'MOD_NO_PICKLE' },
-  fries: { label: '薯条', sprite: 'food_fries' },
-  tomatoOnion: { label: '蔬丁', sprite: 'food_tomato_onion' },
-  cheese: { label: '芝士', sprite: 'food_cheese' },
+const SOLID_BOWL_META: Partial<
+  Record<keyof WorkbenchTrays, { label: string; sprite: string; bowlPrefix: string; tabooMod?: string }>
+> = {
+  meat: { label: '烤肉', sprite: 'food_meat', bowlPrefix: 'meat' },
+  pickle: { label: '黄瓜', sprite: 'food_pickle', bowlPrefix: 'pickle', tabooMod: 'MOD_NO_PICKLE' },
+  fries: { label: '薯条', sprite: 'food_fries', bowlPrefix: 'fries' },
+  tomatoOnion: { label: '蔬丁', sprite: 'food_tomato_onion', bowlPrefix: 'veg' },
+  cheese: { label: '芝士', sprite: 'food_cheese', bowlPrefix: 'cheese' },
+};
+
+const DUTY_SHORT_LABEL: Record<OldManDuty, string> = {
+  FRY_PREP: '切炸岗',
+  SPIT_SOUP: '烤肉汤饮岗',
+  HALL_GUARD: '大堂防盗岗',
 };
 
 const SAUCE_BOTTLE_META: Record<SauceTrayKey, { label: string; sprite: string; ribbonColor: number; tabooMod?: string }> = {
@@ -191,14 +209,31 @@ export class WorkbenchView {
     const hasMatchTarget = activeMatch.bestServeSlot !== null ? 1 : 0;
     const oldManBuffed = state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0;
 
-    // Inspect Grill G status for the dedicated [压烤铁板槽] button
+    // Inspect Grill G status & Brass Sear Dial needle angle for the dedicated [压烤铁板槽]
     let grillProgress = -1;
+    let grillState: 'IDLE' | 'PROCESSING' | 'READY' | 'OVERCOOK_WARN' | 'BURNED' = 'IDLE';
+    let grillNeedleDeg = -72;
     let hasGrillStation = false;
     for (const s of state.stations.values()) {
       if (s.type === 'GRILL') {
         hasGrillStation = true;
         if (s.state === 'PROCESSING') {
+          grillState = 'PROCESSING';
           grillProgress = Math.round(s.progress * 10);
+          grillNeedleDeg = -72 + s.progress * 48;
+        } else if (s.state === 'READY') {
+          grillState = 'READY';
+          grillProgress = 10;
+          const win = this.mods.grillSlots >= 2 ? 5.5 : 2.6;
+          grillNeedleDeg = -20 + Math.min(1, s.overcookTimer / Math.max(0.5, win)) * 44;
+        } else if (s.state === 'OVERCOOK_WARN') {
+          grillState = 'OVERCOOK_WARN';
+          grillProgress = 10;
+          const win = this.mods.grillSlots >= 2 ? 5.5 : 2.6;
+          grillNeedleDeg = 28 + Math.min(1, (s.overcookTimer - win) / 3.2) * 44;
+        } else if (s.state === 'BURNED_ON_FIRE' || s.onFire) {
+          grillState = 'BURNED';
+          grillNeedleDeg = 76;
         }
       }
     }
@@ -256,15 +291,18 @@ export class WorkbenchView {
         ? `${wb.activeWrap.id}:${wb.activeWrap.bitmask}:${wb.activeWrap.freshCount}:${wb.activeWrap.rolled ? 1 : 0}:${wb.activeWrap.packaged ? 1 : 0}:${wb.activeWrap.grilled ? 1 : 0}:${wb.activeWrap.burned ? 1 : 0}`
         : 'none',
       wb.stagingSlots[0]
-        ? `${wb.stagingSlots[0].id}:${wb.stagingSlots[0].grilled ? 1 : 0}:${wb.stagingSlots[0].freshCount}`
+        ? `${wb.stagingSlots[0].id}:${wb.stagingSlots[0].grilled ? 1 : 0}:${wb.stagingSlots[0].goldenCrisp ? 1 : 0}:${wb.stagingSlots[0].freshCount}`
         : '-',
       wb.stagingSlots[1] ? `${wb.stagingSlots[1].id}` : '-',
       hasMatchTarget,
       oldManBuffed,
+      state.oldManDuty,
       Math.round(state.hearthHeat / 4),
       state.hearthFeverTimer > 0 ? Math.ceil(state.hearthFeverTimer) : 0,
       promptSig,
+      grillState,
       grillProgress,
+      Math.round(grillNeedleDeg / 6),
       anyCustomerWantsGrill ? 1 : 0,
       Array.from(tabooSet).join(','),
       this.flashTray ?? '',
@@ -290,7 +328,8 @@ export class WorkbenchView {
       sauceKeys,
       tabooSet,
       hasGrillStation,
-      grillProgress,
+      grillState,
+      grillNeedleDeg,
       anyCustomerWantsGrill,
     );
     this.renderRow3LeftFlatbreadAndCrispyCradle(state);
@@ -302,22 +341,36 @@ export class WorkbenchView {
   private renderNearThumbHearthBeam(state: StageState): void {
     this.hearthBeamLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    // 1. Left Brass & Ember Hearth Heat Gauge (`X: 16..316, Y: 628..708`)
+    // 1. Left Carved Walnut & Ember Hearth Heat Gauge (`X: 16..316, Y: 628..708`)
     const gz = WORKBENCH_ZONES.hearthGauge;
     const isFever = state.hearthFeverTimer > 0;
     const heatRatio = Math.max(0, Math.min(1, state.hearthHeat / 100));
 
+    const plaque = createCraftNineSlice('ui_walnut_plaque', gz.w, gz.h, 0.22);
+    if (plaque) {
+      plaque.position.set(gz.x, gz.y);
+      if (isFever) plaque.tint = 0xffd7a8;
+      this.hearthBeamLayer.addChild(plaque);
+    }
+
     const gauge = new Graphics();
-    gauge
-      .roundRect(gz.x, gz.y, gz.w, gz.h, 12)
-      .fill({ color: isFever ? 0x7c2d12 : 0x2d1a0f })
-      .stroke({ color: isFever ? 0xfde047 : 0xb5894d, width: isFever ? 3 : 2.2 });
+    if (!plaque) {
+      gauge
+        .roundRect(gz.x, gz.y, gz.w, gz.h, 12)
+        .fill({ color: isFever ? 0x7c2d12 : 0x2d1a0f })
+        .stroke({ color: isFever ? 0xfde047 : 0xb5894d, width: isFever ? 3 : 2.2 });
+    } else if (isFever) {
+      gauge.roundRect(gz.x + 2, gz.y + 2, gz.w - 4, gz.h - 4, 10).stroke({ color: 0xfde047, width: 3 });
+    }
     // Inner ember track
-    const barX = gz.x + 12;
-    const barY = gz.y + 42;
-    const barW = gz.w - 24;
-    const barH = 24;
-    gauge.roundRect(barX, barY, barW, barH, 8).fill({ color: 0x1a0e07 });
+    const barX = gz.x + 16;
+    const barY = gz.y + 44;
+    const barW = gz.w - 32;
+    const barH = 21;
+    gauge
+      .roundRect(barX, barY, barW, barH, 8)
+      .fill({ color: 0x1a0e07 })
+      .stroke({ color: 0x8f6b47, width: 1.4 });
     if (heatRatio > 0.02) {
       const fillColor = isFever ? 0xfacc15 : state.hearthHeat >= 50 ? 0xea580c : 0xd97706;
       gauge
@@ -339,7 +392,8 @@ export class WorkbenchView {
         fill: isFever ? 0xfef08a : 0xf6e3c2,
       },
     });
-    gTitle.position.set(gz.x + 14, gz.y + 12);
+    gTitle.position.set(gz.x + 18, gz.y + 14);
+    fitTextWidth(gTitle, gz.w - 36);
     this.hearthBeamLayer.addChild(gTitle);
 
     // 2. Right Oversized 204×44pt Unified Near-Thumb Kitchen Boost Button (`X: 326..734, Y: 624..712`)
@@ -348,56 +402,54 @@ export class WorkbenchView {
     const btn = new Container();
     btn.position.set(az.x, az.y);
 
-    const bg = new Graphics();
     if (prompt) {
       const pulse = Math.floor(this.pulseClock * 4) % 2 === 0;
-      const fillCol =
-        prompt.kind === 'EXTINGUISH'
-          ? pulse
-            ? 0xb91c1c
-            : 0x991b1b
-          : prompt.kind === 'WHACK_THIEF'
-            ? pulse
-              ? 0xb91c1c
-              : 0xd97706
-            : prompt.kind === 'GOLDEN_SIZZLE'
-              ? pulse
-                ? 0xeab308
-                : 0xd97706
-              : pulse
-                ? 0x2f7d4f
-                : 0x23623d;
-      const strokeCol =
-        prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF' ? 0xfef08a : 0xfbf7ee;
-      const textCol =
-        prompt.kind === 'GOLDEN_SIZZLE'
-          ? 0x2b1708
-          : prompt.kind === 'WHACK_THIEF'
-            ? 0xfef9c3
-            : 0xfbf7ee;
+      const sliceKey =
+        prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF'
+          ? 'ui_btn_terracotta'
+          : prompt.kind === 'GOLDEN_SIZZLE'
+            ? 'ui_btn_cork'
+            : 'ui_btn_terracotta';
+      const slice = createCraftNineSlice(sliceKey, az.w, az.h, 0.2);
+      const textCol = prompt.kind === 'GOLDEN_SIZZLE' ? 0x2b1708 : 0xfef9c3;
 
-      bg.roundRect(2, 4, az.w, az.h, 14).fill({ color: 0x160d08, alpha: 0.42 });
-      bg.roundRect(0, 0, az.w, az.h, 14)
-        .fill({ color: fillCol })
-        .stroke({ color: strokeCol, width: 3.2 });
-      drawDashedRect(bg, 6, 6, az.w - 12, az.h - 12, strokeCol, 7, 5, 1.4);
-      btn.addChild(bg);
+      if (slice) {
+        if (prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF') {
+          slice.tint = pulse ? 0xffcfc2 : 0xe8a696;
+        } else if (prompt.kind === 'GOLDEN_SIZZLE') {
+          slice.tint = pulse ? 0xffe48c : 0xf5cc68;
+        } else {
+          slice.tint = pulse ? 0xa3d49c : 0x87bd80;
+        }
+        btn.addChild(slice);
+        const halo = new Graphics();
+        halo
+          .roundRect(2, 2, az.w - 4, az.h - 4, 14)
+          .stroke({ color: 0xfef08a, width: pulse ? 3.2 : 2.0 });
+        btn.addChild(halo);
+      } else {
+        const bg = new Graphics();
+        bg.roundRect(0, 0, az.w, az.h, 14)
+          .fill({ color: prompt.kind === 'GOLDEN_SIZZLE' ? 0xeab308 : 0xb91c1c })
+          .stroke({ color: 0xfef08a, width: 3 });
+        btn.addChild(bg);
+      }
 
       const mainTxt = new Text({
         text: prompt.label,
-        style: { fontFamily: CRAFT_FONT, fontSize: 22, fontWeight: '900', fill: textCol },
+        style: { fontFamily: CRAFT_FONT, fontSize: 21, fontWeight: '900', fill: textCol },
       });
       mainTxt.anchor.set(0.5);
-      mainTxt.position.set(az.w / 2, 32);
-      fitTextWidth(mainTxt, az.w - 28);
+      mainTxt.position.set(az.w / 2, 31);
+      fitTextWidth(mainTxt, az.w - 34);
 
       const subTxt = new Text({
         text: prompt.sublabel,
         style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: textCol, wordWrap: false },
       });
       subTxt.anchor.set(0.5);
-      subTxt.position.set(az.w / 2, 62);
-      fitTextWidth(subTxt, az.w - 28);
+      subTxt.position.set(az.w / 2, 60);
+      fitTextWidth(subTxt, az.w - 34);
       btn.addChild(mainTxt, subTxt);
 
       btn.eventMode = 'static';
@@ -407,25 +459,33 @@ export class WorkbenchView {
         this.callbacks.onTriggerNearThumbBoost();
       });
     } else {
-      bg.roundRect(0, 4, az.w, az.h - 8, 12)
-        .fill({ color: 0x352013, alpha: 0.92 })
-        .stroke({ color: 0x7a5535, width: 1.8 });
-      drawDashedRect(bg, 6, 10, az.w - 12, az.h - 20, 0x8f6b47, 6, 5, 1.0);
-      btn.addChild(bg);
+      const idlePlaque = createCraftNineSlice('ui_walnut_plaque', az.w, az.h - 8, 0.22);
+      if (idlePlaque) {
+        idlePlaque.y = 4;
+        btn.addChild(idlePlaque);
+      } else {
+        const bg = new Graphics();
+        bg.roundRect(0, 4, az.w, az.h - 8, 12)
+          .fill({ color: 0x352013, alpha: 0.92 })
+          .stroke({ color: 0x7a5535, width: 1.8 });
+        btn.addChild(bg);
+      }
 
+      const dutyHint = DUTY_SHORT_LABEL[state.oldManDuty];
       const idleTxt = new Text({
-        text: '双厨自动备料中 · 专心搓卷叠炉温',
-        style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '800', fill: 0xd9c2a3 },
+        text: `红帽老头[${dutyHint}]待命 · 盯紧料碗与黄铜火候盘`,
+        style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '800', fill: 0xe6d2b5 },
       });
       idleTxt.anchor.set(0.5);
       idleTxt.position.set(az.w / 2, az.h / 2);
+      fitTextWidth(idleTxt, az.w - 34);
       btn.addChild(idleTxt);
     }
 
     this.hearthBeamLayer.addChild(btn);
   }
 
-  /** Row 1 (`Y: 720..850`): 2..5 Oversized Open Circular Two-Tier Terracotta Bowls (>= 71×63 CSS pt!) */
+  /** Row 1 (`Y: 720..850`): 2..5 Real Top-Down 3-State Terracotta Bowls (Full / Half / Empty Clay + Refill Hangtag!) */
   private renderRow1SolidTerracottaBowls(
     state: StageState,
     solidKeys: Array<keyof WorkbenchTrays>,
@@ -437,7 +497,7 @@ export class WorkbenchView {
     const count = Math.max(1, solidKeys.length);
     const slotW = Math.min(168, Math.floor(bz.w / count));
     const startX = bz.x + Math.round((bz.w - slotW * count) / 2);
-    const centerY = bz.y + 62;
+    const centerY = bz.y + 56;
 
     solidKeys.forEach((key, idx) => {
       const meta = SOLID_BOWL_META[key];
@@ -445,9 +505,15 @@ export class WorkbenchView {
       const cx = startX + idx * slotW + Math.round(slotW / 2);
       this.bowlCenters.set(key, { x: cx, y: centerY });
 
+      const stock = state.workbench.trays[key];
+      const maxStock = Math.max(1, TRAY_MAX[key]);
       const freshStock = state.workbench.freshTrays[key];
-      const isGoldenFresh = freshStock > 0;
+      const isEmpty = stock <= 0;
+      const isGoldenFresh = !isEmpty && freshStock > 0;
       const isTaboo = Boolean(meta.tabooMod && tabooSet.has(meta.tabooMod));
+      const isFlashing = this.flashTray === key;
+      const isPriority =
+        isEmpty && state.priorityRestockTimer > 0 && state.priorityRestockTray === key;
 
       const bowl = new Container();
       bowl.position.set(cx, centerY);
@@ -455,48 +521,94 @@ export class WorkbenchView {
       bowl.cursor = 'pointer';
       bowl.on('pointerdown', () => this.callbacks.onTapTray(key));
 
-      const r = Math.min(48, Math.floor(slotW * 0.36));
+      const dim = Math.min(110, Math.round(slotW * 0.78));
+      const r = Math.round(dim * 0.48);
+
+      // Soft warm shadow & status aura (Golden fresh rim / Crimson taboo / Alert flash)
       const g = new Graphics();
-      // Ground shadow on wooden shelf
       g.ellipse(2, 12, r + 4, r * 0.72).fill({ color: 0x160d08, alpha: 0.34 });
-      // Subtle warm golden aura + cotton steam wisps when Fresh Golden Stock > 0!
       if (isGoldenFresh) {
-        g.circle(0, -2, r + 5).fill({ color: 0xf5c542, alpha: 0.24 });
-        g.circle(-16, -r - 4, 6).fill({ color: 0xfef3c7, alpha: 0.55 });
-        g.circle(14, -r - 7, 5).fill({ color: 0xfef3c7, alpha: 0.45 });
+        g.circle(0, -2, r + 6).fill({ color: 0xf5c542, alpha: 0.28 }).stroke({ color: 0xfacc15, width: 3 });
+      } else if (isTaboo) {
+        g.circle(0, -2, r + 6).stroke({ color: 0xef4444, width: 4 });
+      } else if (isFlashing || isEmpty) {
+        g.circle(0, -2, r + 5).stroke({ color: isPriority ? 0xf5c542 : 0xb91c1c, width: 3, alpha: 0.9 });
       }
-      // Unglazed terracotta bowl exterior rim (brass-trimmed when fresh!)
-      g.circle(0, -2, r)
-        .fill({ color: 0xc06843 })
-        .stroke({
-          color: isTaboo ? 0xef4444 : isGoldenFresh ? 0xf5c542 : CRAFT_PALETTE.espresso,
-          width: isTaboo ? 4 : isGoldenFresh ? 3.8 : 2.2,
-        });
-      // Matte clay interior recess
-      g.circle(0, -3, r - 6).fill({ color: 0x8f4c30 });
-      g.circle(0, -4, r - 10).fill({ color: 0x5c301e, alpha: 0.52 });
       bowl.addChild(g);
 
-      const spTex = this.atlases.getCraftSprite(meta.sprite);
-      if (spTex) {
-        const sp = new Sprite(spTex);
+      // V6 Genuine 3-State Top-Down Terracotta Bowl Sprite (`full` / `half` / `empty_clay`)!
+      const spriteKey = isEmpty
+        ? 'bowl_empty_clay'
+        : stock / maxStock >= 0.55
+          ? `bowl_${meta.bowlPrefix}_full`
+          : `bowl_${meta.bowlPrefix}_half`;
+      const bowlTex =
+        this.atlases.getCraftSprite(spriteKey) ?? this.atlases.getCraftSprite(meta.sprite);
+      if (bowlTex) {
+        const sp = new Sprite(bowlTex);
         sp.anchor.set(0.5);
-        const dim = Math.round(r * 1.54);
         sp.width = dim;
         sp.height = dim;
-        sp.position.set(0, -5);
-        sp.alpha = isGoldenFresh ? 1.0 : 0.92; // Base stock is ALWAYS full & ready!
+        sp.position.set(0, -3);
         bowl.addChild(sp);
       }
 
-      // Crisp stitched Two-Tier label: `鲜肉 ×4` (gold) vs `黄瓜 常备∞` (calm linen)
-      const pillText = isGoldenFresh ? `${meta.label} ×${freshStock}` : `${meta.label} 常备∞`;
-      const pillW = Math.max(88, Math.min(slotW - 10, pillText.length * 14 + 18));
+      if (isEmpty) {
+        // Swinging Kraft Refill Hangtag (`ui_tag_refill`) anchored across empty clay bowl!
+        const tagHolder = new Container();
+        tagHolder.position.set(0, 6);
+        tagHolder.rotation = -0.09;
+        const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
+        if (tagTex) {
+          const tsp = new Sprite(tagTex);
+          tsp.anchor.set(0.5);
+          tsp.width = Math.min(slotW - 14, 108);
+          tsp.height = 44;
+          tagHolder.addChild(tsp);
+        } else {
+          const fallbackTag = new Graphics();
+          fallbackTag
+            .roundRect(-48, -18, 96, 36, 6)
+            .fill({ color: CRAFT_PALETTE.kraft })
+            .stroke({ color: 0xb91c1c, width: 2 });
+          tagHolder.addChild(fallbackTag);
+        }
+        const emptyLabel =
+          key === 'meat' ? '削肉补料!' : isPriority ? '老头赶补中' : '点此补料!';
+        const tTxt = new Text({
+          text: emptyLabel,
+          style: {
+            fontFamily: CRAFT_FONT,
+            fontSize: 13,
+            fontWeight: '900',
+            fill: isPriority ? 0x7c2d12 : 0x991b1b,
+          },
+        });
+        tTxt.anchor.set(0.5);
+        tTxt.position.set(5, 0);
+        fitTextWidth(tTxt, Math.min(slotW - 30, 82));
+        tagHolder.addChild(tTxt);
+        bowl.addChild(tagHolder);
+      }
+
+      // Crisp stitched count tag underneath bowl (`烤肉 ×6` / `鲜烤肉 ×6` / `芝士 0`)
+      const pillText = isEmpty
+        ? `${meta.label} 见底`
+        : isGoldenFresh
+          ? `鲜${meta.label} ×${stock}`
+          : `${meta.label} ×${stock}`;
+      const pillW = Math.max(82, Math.min(slotW - 8, pillText.length * 14 + 18));
+      const pillY = r - 6;
       const pill = new Graphics();
       pill
-        .roundRect(-pillW / 2, r - 10, pillW, 26, 7)
-        .fill({ color: isGoldenFresh ? 0xf6c945 : CRAFT_PALETTE.linen })
-        .stroke({ color: isGoldenFresh ? 0x7c2d12 : CRAFT_PALETTE.espresso, width: 1.8 });
+        .roundRect(-pillW / 2, pillY, pillW, 25, 7)
+        .fill({
+          color: isEmpty ? 0x991b1b : isGoldenFresh ? 0xf6c945 : CRAFT_PALETTE.linen,
+        })
+        .stroke({
+          color: isEmpty ? 0xfef08a : isGoldenFresh ? 0x7c2d12 : CRAFT_PALETTE.espresso,
+          width: 1.8,
+        });
       bowl.addChild(pill);
 
       const lbl = new Text({
@@ -505,98 +617,123 @@ export class WorkbenchView {
           fontFamily: CRAFT_FONT,
           fontSize: 13,
           fontWeight: '900',
-          fill: isGoldenFresh ? 0x3b1708 : CRAFT_PALETTE.espresso,
+          fill: isEmpty ? 0xfef9c3 : isGoldenFresh ? 0x3b1708 : CRAFT_PALETTE.espresso,
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(0, r + 3);
-      if (lbl.width > pillW - 10) lbl.scale.set((pillW - 10) / lbl.width);
+      lbl.position.set(0, pillY + 12.5);
+      fitTextWidth(lbl, pillW - 10);
       bowl.addChild(lbl);
 
       this.shelfLayer.addChild(bowl);
     });
   }
 
-  /** Row 2 (`Y: 856..968`): Left Peeking Old Man + Center Above-Mat Squeeze Sauces + Right Dedicated [压烤铁板槽] */
+  /** Row 2 (`Y: 856..968`): Left Peeking Old Man (Duty Switcher + Mistake Feeder) + Center Wooden Sauce Caddy + Right Cast-Iron Panini Press & Brass Sear Dial */
   private renderRow2OldManSaucesAndGrill(
     state: StageState,
     sauceKeys: SauceTrayKey[],
     tabooSet: ReadonlySet<string>,
     hasGrillStation: boolean,
-    grillProgress: number,
+    grillState: 'IDLE' | 'PROCESSING' | 'READY' | 'OVERCOOK_WARN' | 'BURNED',
+    grillNeedleDeg: number,
     anyCustomerWantsGrill: boolean,
   ): void {
     this.row2Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    // 1. Left Peeking Red-Fez Old Man (`X: 18..182, Y: 856..968`, 82×56 CSS pt!)
+    // 1. Left Peeking Red-Fez Old Man (`X: 18..182, Y: 856..968`): tap to switch Duty Post (or feed burned wrap)!
     const oz = WORKBENCH_ZONES.oldManPocket;
     const isBuffed = state.actors.AI_OR_P2.speedBuffTimer > 0;
-    const hasWrap = Boolean(state.workbench.activeWrap);
+    const hasBurnedWrap = Boolean(
+      state.workbench.activeWrap?.burned ||
+        state.workbench.stagingSlots[0]?.burned ||
+        state.workbench.stagingSlots[1]?.burned,
+    );
     const oldManBox = new Container();
     oldManBox.position.set(oz.x, oz.y);
     oldManBox.eventMode = 'static';
     oldManBox.cursor = 'pointer';
     oldManBox.on('pointerdown', () => {
-      if (state.workbench.activeWrap) {
+      if (state.workbench.activeWrap?.burned) {
         this.callbacks.onFeedOldMan(-1);
       } else if (state.workbench.stagingSlots[0]?.burned) {
         this.callbacks.onFeedOldMan(0);
       } else if (state.workbench.stagingSlots[1]?.burned) {
         this.callbacks.onFeedOldMan(1);
+      } else {
+        this.callbacks.onCycleOldManDuty();
       }
     });
 
-    const omBg = new Graphics();
-    omBg
-      .roundRect(0, 0, oz.w, oz.h, 12)
-      .fill({ color: isBuffed ? 0xb45309 : 0x5c3c24, alpha: 0.92 })
-      .stroke({
-        color: isBuffed ? 0xfde047 : hasWrap ? 0xd4a373 : CRAFT_PALETTE.espresso,
-        width: isBuffed ? 3.2 : 2.2,
-      });
-    drawDashedRect(omBg, 5, 5, oz.w - 10, oz.h - 10, isBuffed ? 0xfef08a : 0xe6cca0, 5, 4, 1.2);
-    oldManBox.addChild(omBg);
+    const omSlice = createCraftNineSlice('ui_btn_cork', oz.w, oz.h, 0.22);
+    if (omSlice) {
+      if (isBuffed) omSlice.tint = 0xffdf8a;
+      else if (hasBurnedWrap) omSlice.tint = 0xf0b5a4;
+      oldManBox.addChild(omSlice);
+    } else {
+      const omBg = new Graphics();
+      omBg
+        .roundRect(0, 0, oz.w, oz.h, 12)
+        .fill({ color: isBuffed ? 0xb45309 : 0x5c3c24, alpha: 0.92 })
+        .stroke({ color: isBuffed ? 0xfde047 : CRAFT_PALETTE.espresso, width: 2.2 });
+      oldManBox.addChild(omBg);
+    }
 
-    const omTex = this.atlases.getCraftSprite('portrait_oldman');
+    const omTex =
+      this.atlases.getCraftSprite('portrait_oldman') ?? this.atlases.getCraftSprite('char_oldman_idle');
     if (omTex) {
       const sp = new Sprite(omTex);
       sp.anchor.set(0.5);
-      sp.width = 68;
-      sp.height = 68;
-      sp.position.set(oz.w / 2, 42);
+      sp.width = 66;
+      sp.height = 66;
+      sp.position.set(oz.w / 2, 41);
       oldManBox.addChild(sp);
     }
 
     const omTag = new Graphics();
     omTag
-      .roundRect(8, oz.h - 30, oz.w - 16, 24, 6)
-      .fill({ color: isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
+      .roundRect(8, oz.h - 32, oz.w - 16, 25, 6)
+      .fill({ color: isBuffed ? 0xfacc15 : hasBurnedWrap ? 0xb91c1c : CRAFT_PALETTE.linen })
       .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
     oldManBox.addChild(omTag);
 
     const omLbl = new Text({
-      text: isBuffed ? `旋风暴击 ${Math.ceil(state.actors.AI_OR_P2.speedBuffTimer)}s` : '喂错饼·10s旋风',
+      text: isBuffed
+        ? `旋风暴击 ${Math.ceil(state.actors.AI_OR_P2.speedBuffTimer)}s`
+        : hasBurnedWrap
+          ? '点此喂焦糊饼'
+          : `${DUTY_SHORT_LABEL[state.oldManDuty]} ↻`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 12,
         fontWeight: '900',
-        fill: CRAFT_PALETTE.espresso,
+        fill: hasBurnedWrap ? 0xfef9c3 : CRAFT_PALETTE.espresso,
       },
     });
     omLbl.anchor.set(0.5);
-    omLbl.position.set(oz.w / 2, oz.h - 18);
-    if (omLbl.width > oz.w - 22) omLbl.scale.set((oz.w - 22) / omLbl.width);
+    omLbl.position.set(oz.w / 2, oz.h - 19.5);
+    fitTextWidth(omLbl, oz.w - 22);
     oldManBox.addChild(omLbl);
     this.row2Layer.addChild(oldManBox);
 
-    // 2. Center Above-Mat Squeeze Sauce Bottles (`X: 192..558, Y: 856..968` — >= 59×56 pt, ZERO right-edge palm mis-tap!)
+    // 2. Center Dovetail Walnut 3-Slot Wooden Sauce Caddy (`X: 192..558, Y: 856..968`)
     const scz = WORKBENCH_ZONES.sauceCaddy;
-    const caddyBg = new Graphics();
-    caddyBg
-      .roundRect(scz.x, scz.y, scz.w, scz.h, 12)
-      .fill({ color: 0x734b2b, alpha: 0.65 })
-      .stroke({ color: 0x4b2f1c, width: 2 });
-    this.row2Layer.addChild(caddyBg);
+    const caddyTex = this.atlases.getCraftSprite('ui_sauce_caddy');
+    if (caddyTex) {
+      const csp = new Sprite(caddyTex);
+      csp.anchor.set(0, 0);
+      csp.position.set(scz.x, scz.y + 8);
+      csp.width = scz.w;
+      csp.height = scz.h - 8;
+      this.row2Layer.addChild(csp);
+    } else {
+      const caddyBg = new Graphics();
+      caddyBg
+        .roundRect(scz.x, scz.y, scz.w, scz.h, 12)
+        .fill({ color: 0x734b2b, alpha: 0.72 })
+        .stroke({ color: 0x4b2f1c, width: 2 });
+      this.row2Layer.addChild(caddyBg);
+    }
 
     if (sauceKeys.length > 0) {
       const bStep = Math.floor(scz.w / sauceKeys.length);
@@ -606,8 +743,11 @@ export class WorkbenchView {
         const cy = scz.y + scz.h / 2;
         this.bowlCenters.set(sKey, { x: cx, y: cy });
 
+        const stock = state.workbench.trays[sKey];
+        const isInfinite = sKey === 'pomegranate' && this.mods.pomegranateInfinite;
+        const isEmpty = !isInfinite && stock <= 0;
         const freshStock = state.workbench.freshTrays[sKey];
-        const isGolden = freshStock > 0 || (sKey === 'pomegranate' && this.mods.pomegranateInfinite);
+        const isGolden = !isEmpty && (freshStock > 0 || isInfinite);
         const isTaboo = Boolean(meta.tabooMod && tabooSet.has(meta.tabooMod));
 
         const bottle = new Container();
@@ -615,40 +755,52 @@ export class WorkbenchView {
         bottle.eventMode = 'static';
         bottle.cursor = 'pointer';
 
-        const cardW = Math.min(114, bStep - 8);
-        const card = new Graphics();
-        card
-          .roundRect(-cardW / 2, -50, cardW, 100, 10)
-          .fill({ color: isTaboo ? 0x7f1d1d : isGolden ? 0xf6e6c2 : CRAFT_PALETTE.linen, alpha: 0.94 })
-          .stroke({
-            color: isTaboo ? 0xef4444 : isGolden ? 0xd97706 : CRAFT_PALETTE.kraftEdge,
-            width: isTaboo ? 3.2 : 2.2,
-          });
-        bottle.addChild(card);
+        if (isTaboo || isEmpty) {
+          const alertRing = new Graphics();
+          alertRing
+            .roundRect(-48, -48, 96, 96, 10)
+            .fill({ color: isTaboo ? 0x7f1d1d : 0x5c1d1d, alpha: 0.48 })
+            .stroke({ color: 0xef4444, width: 2.8 });
+          bottle.addChild(alertRing);
+        }
 
         const bTex = this.atlases.getCraftSprite(meta.sprite);
         if (bTex) {
           const sp = new Sprite(bTex);
           sp.anchor.set(0.5);
           const ratio = bTex.width / Math.max(1, bTex.height);
-          sp.height = 68;
-          sp.width = Math.round(68 * ratio);
+          sp.height = 74;
+          sp.width = Math.round(74 * ratio);
           sp.position.set(0, -14);
+          sp.alpha = isEmpty ? 0.45 : 1;
           bottle.addChild(sp);
         }
 
-        const pillText = isGolden ? `${meta.label} 鲜` : `${meta.label} ∞`;
+        const tagW = Math.min(102, bStep - 10);
+        const tagBg = new Graphics();
+        tagBg
+          .roundRect(-tagW / 2, 24, tagW, 23, 6)
+          .fill({ color: isEmpty ? 0x991b1b : isGolden ? 0xf6c945 : CRAFT_PALETTE.linen })
+          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
+        bottle.addChild(tagBg);
+
+        const pillText = isEmpty
+          ? `${meta.label} 补酱!`
+          : isInfinite
+            ? `${meta.label} ∞`
+            : `${meta.label} ×${stock}`;
         const lbl = new Text({
           text: pillText,
           style: {
             fontFamily: CRAFT_FONT,
-            fontSize: 13,
+            fontSize: 12,
             fontWeight: '900',
-            fill: isTaboo ? 0xfef2f2 : CRAFT_PALETTE.espresso,
+            fill: isEmpty ? 0xfef9c3 : CRAFT_PALETTE.espresso,
           },
         });
         lbl.anchor.set(0.5);
-        lbl.position.set(0, 34);
+        lbl.position.set(0, 35.5);
+        fitTextWidth(lbl, tagW - 10);
         bottle.addChild(lbl);
 
         let downAt: { x: number; y: number } | null = null;
@@ -676,89 +828,137 @@ export class WorkbenchView {
       });
     }
 
-    // 3. Right Dedicated [压烤铁板槽] Button (`X: 568..732, Y: 856..968`, 82×56 CSS pt — ZERO swipe collision!)
+    // 3. Right Cast-Iron Panini Press & V6 Live Brass Sear Dial (`X: 568..732, Y: 856..968`)
     const grz = WORKBENCH_ZONES.grillButton;
     const grillBox = new Container();
     grillBox.position.set(grz.x, grz.y);
 
     const activeWrap = state.workbench.activeWrap;
+    const isActiveSear =
+      grillState === 'PROCESSING' || grillState === 'READY' || grillState === 'OVERCOOK_WARN';
     const canSendGrill = Boolean(
-      hasGrillStation && activeWrap && activeWrap.bitmask !== 0 && !activeWrap.grilled && !activeWrap.burned,
+      hasGrillStation &&
+        !isActiveSear &&
+        activeWrap &&
+        activeWrap.bitmask !== 0 &&
+        !activeWrap.grilled &&
+        !activeWrap.burned,
     );
-    const isSearing = grillProgress >= 0;
-    const shouldGlow = canSendGrill && anyCustomerWantsGrill;
+    const shouldGlow =
+      (canSendGrill && anyCustomerWantsGrill) ||
+      grillState === 'READY' ||
+      grillState === 'OVERCOOK_WARN';
 
-    const gBg = new Graphics();
-    gBg
-      .roundRect(0, 0, grz.w, grz.h, 12)
-      .fill({
-        color: !hasGrillStation
-          ? 0x4a3425
-          : isSearing
-            ? 0x7c2d12
-            : shouldGlow
-              ? 0xb45309
-              : 0x3b2d26,
-        alpha: hasGrillStation ? 0.95 : 0.6,
-      })
-      .stroke({
-        color: shouldGlow || isSearing ? 0xfde047 : CRAFT_PALETTE.kraftEdge,
-        width: shouldGlow || isSearing ? 3.2 : 2,
-      });
-    drawDashedRect(gBg, 5, 5, grz.w - 10, grz.h - 10, shouldGlow ? 0xfef08a : 0xa38b75, 5, 4, 1.1);
-    grillBox.addChild(gBg);
+    const gPlaque = createCraftNineSlice('ui_walnut_plaque', grz.w, grz.h, 0.2);
+    if (gPlaque) {
+      if (!hasGrillStation) gPlaque.alpha = 0.55;
+      else if (grillState === 'READY') gPlaque.tint = 0xffe4a0;
+      else if (grillState === 'OVERCOOK_WARN') gPlaque.tint = 0xffa899;
+      grillBox.addChild(gPlaque);
+    } else {
+      const gBg = new Graphics();
+      gBg
+        .roundRect(0, 0, grz.w, grz.h, 12)
+        .fill({ color: 0x3b2d26, alpha: hasGrillStation ? 0.95 : 0.6 })
+        .stroke({ color: shouldGlow ? 0xfde047 : CRAFT_PALETTE.kraftEdge, width: 2.5 });
+      grillBox.addChild(gBg);
+    }
 
-    const grillTex = this.atlases.getCraftSprite('st_grill');
+    if (shouldGlow) {
+      const ring = new Graphics();
+      ring
+        .roundRect(1, 1, grz.w - 2, grz.h - 2, 12)
+        .stroke({ color: grillState === 'OVERCOOK_WARN' ? 0xef4444 : 0xfacc15, width: 3.4 });
+      grillBox.addChild(ring);
+    }
+
+    const grillTex = this.atlases.getCraftSprite(isActiveSear ? 'st_grill_searing' : 'st_grill');
     if (grillTex) {
       const sp = new Sprite(grillTex);
       sp.anchor.set(0.5);
-      sp.width = 66;
-      sp.height = 56;
-      sp.position.set(grz.w / 2, 38);
+      const gDim = isActiveSear ? 66 : 70;
+      const ratio = grillTex.width / Math.max(1, grillTex.height);
+      sp.width = gDim;
+      sp.height = Math.round(gDim / ratio);
+      sp.position.set(hasGrillStation ? 46 : grz.w / 2, 42);
       sp.alpha = hasGrillStation ? 1 : 0.35;
       grillBox.addChild(sp);
     }
 
-    if (isSearing) {
-      const bar = new Graphics();
-      bar.roundRect(14, 64, grz.w - 28, 10, 4).fill({ color: 0x1c0f08 });
-      bar
-        .roundRect(16, 66, Math.max(6, (grz.w - 32) * (grillProgress / 10)), 6, 3)
-        .fill({ color: 0xfacc15 });
-      grillBox.addChild(bar);
+    // Live Brass Sear Dial (`ui_brass_dial`) mounted right beside the cast-iron press!
+    const dialTex = hasGrillStation ? this.atlases.getCraftSprite('ui_brass_dial') : null;
+    if (dialTex) {
+      const dial = new Container();
+      dial.position.set(120, 42);
+      const dsp = new Sprite(dialTex);
+      dsp.anchor.set(0.5);
+      dsp.width = 62;
+      dsp.height = 62;
+      dsp.alpha = isActiveSear ? 1 : 0.62;
+      dial.addChild(dsp);
+
+      // Rotating matte espresso & terracotta brass needle!
+      const rad = ((grillNeedleDeg - 90) * Math.PI) / 180;
+      const needle = new Graphics();
+      needle
+        .moveTo(0, 0)
+        .lineTo(Math.cos(rad) * 21, Math.sin(rad) * 21)
+        .stroke({ color: 0x2b1708, width: 3.2, cap: 'round' });
+      needle.circle(0, 0, 4).fill({ color: 0xba5a3c }).stroke({ color: 0x2b1708, width: 1.2 });
+      dial.addChild(needle);
+      grillBox.addChild(dial);
     }
 
     const gTag = new Graphics();
     gTag
-      .roundRect(8, grz.h - 30, grz.w - 16, 24, 6)
-      .fill({ color: shouldGlow ? 0xfacc15 : CRAFT_PALETTE.linen })
+      .roundRect(8, grz.h - 32, grz.w - 16, 25, 6)
+      .fill({
+        color:
+          grillState === 'OVERCOOK_WARN'
+            ? 0xb91c1c
+            : grillState === 'READY'
+              ? 0xfacc15
+              : shouldGlow
+                ? 0xf6c945
+                : CRAFT_PALETTE.linen,
+      })
       .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
     grillBox.addChild(gTag);
 
     const gLbl = new Text({
       text: !hasGrillStation
         ? '本关无压烤'
-        : isSearing
-          ? '铁板滋滋压烤…'
-          : shouldGlow
-            ? '点此压烤焦香!'
-            : '压烤铁板槽',
+        : grillState === 'READY'
+          ? '黄金焦脆 · 速取!'
+          : grillState === 'OVERCOOK_WARN'
+            ? '冒烟快糊 · 速取!'
+            : grillState === 'PROCESSING'
+              ? '压烤升温中…'
+              : shouldGlow
+                ? '点此压烤焦香!'
+                : '压烤铁板槽',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 12,
         fontWeight: '900',
-        fill: CRAFT_PALETTE.espresso,
+        fill: grillState === 'OVERCOOK_WARN' ? 0xfef9c3 : CRAFT_PALETTE.espresso,
       },
     });
     gLbl.anchor.set(0.5);
-    gLbl.position.set(grz.w / 2, grz.h - 18);
-    if (gLbl.width > grz.w - 22) gLbl.scale.set((grz.w - 22) / gLbl.width);
+    gLbl.position.set(grz.w / 2, grz.h - 19.5);
+    fitTextWidth(gLbl, grz.w - 22);
     grillBox.addChild(gLbl);
 
     if (hasGrillStation) {
       grillBox.eventMode = 'static';
       grillBox.cursor = 'pointer';
-      grillBox.on('pointerdown', () => this.callbacks.onSendToGrill(-1));
+      grillBox.on('pointerdown', () => {
+        if (isActiveSear) {
+          this.callbacks.onPullGrill();
+        } else {
+          this.callbacks.onSendToGrill(-1);
+        }
+      });
     }
     this.row2Layer.addChild(grillBox);
   }
@@ -767,7 +967,7 @@ export class WorkbenchView {
   private renderRow3LeftFlatbreadAndCrispyCradle(state: StageState): void {
     this.leftRow3Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    // 1. Blistered Flatbread Stack (`X: 18..182, Y: 976..1138`, 82×81 CSS pt!)
+    // 1. Blistered Flatbread Paddle (`X: 18..182, Y: 976..1138`, 82×81 CSS pt!)
     const fz = WORKBENCH_ZONES.flatbreadBoard;
     const needsFlatbread = !state.workbench.activeWrap;
     this.bowlCenters.set('tortilla', { x: fz.x + fz.w / 2, y: fz.y + fz.h / 2 });
@@ -778,39 +978,49 @@ export class WorkbenchView {
     pitaBoard.cursor = 'pointer';
     pitaBoard.on('pointerdown', () => this.callbacks.onTapMat());
 
-    const boardG = new Graphics();
-    boardG.roundRect(2, 5, fz.w, fz.h, 12).fill({ color: 0x160d08, alpha: 0.36 });
-    boardG
-      .roundRect(0, 0, fz.w, fz.h, 12)
-      .fill({ color: 0xb68857 })
-      .stroke({
-        color: needsFlatbread ? 0xf5c542 : CRAFT_PALETTE.espresso,
-        width: needsFlatbread ? 3.2 : 2.2,
-      });
-    drawDashedRect(boardG, 6, 6, fz.w - 12, fz.h - 12, needsFlatbread ? 0xfde047 : 0x6b4528, 6, 4, 1.2);
-    pitaBoard.addChild(boardG);
-
-    const pitaTex = this.atlases.getCraftSprite('food_tortilla');
-    if (pitaTex) {
-      for (let i = 0; i < 3; i++) {
+    const paddleTex = this.atlases.getCraftSprite('prop_flatbread_board');
+    if (paddleTex) {
+      const sh = new Graphics();
+      sh.ellipse(fz.w / 2 + 2, 74, 70, 48).fill({ color: 0x160d08, alpha: 0.32 });
+      if (needsFlatbread) {
+        sh.roundRect(2, 2, fz.w - 4, fz.h - 4, 14).stroke({ color: 0xf5c542, width: 3.2, alpha: 0.9 });
+      }
+      pitaBoard.addChild(sh);
+      const psp = new Sprite(paddleTex);
+      psp.anchor.set(0.5);
+      const pr = paddleTex.width / Math.max(1, paddleTex.height);
+      psp.width = 148;
+      psp.height = Math.round(148 / pr);
+      psp.position.set(fz.w / 2, 66);
+      pitaBoard.addChild(psp);
+    } else {
+      const boardG = new Graphics();
+      boardG
+        .roundRect(0, 0, fz.w, fz.h, 12)
+        .fill({ color: 0xb68857 })
+        .stroke({ color: needsFlatbread ? 0xf5c542 : CRAFT_PALETTE.espresso, width: 2.5 });
+      pitaBoard.addChild(boardG);
+      const pitaTex = this.atlases.getCraftSprite('food_tortilla');
+      if (pitaTex) {
         const sp = new Sprite(pitaTex);
         sp.anchor.set(0.5);
         sp.width = 96;
         sp.height = 96;
-        sp.position.set(fz.w / 2 + (i % 2 === 0 ? -2 : 2), 70 - i * 7);
+        sp.position.set(fz.w / 2, 64);
         pitaBoard.addChild(sp);
       }
     }
 
     const pTag = new Graphics();
     pTag
-      .roundRect(10, fz.h - 38, fz.w - 20, 28, 7)
+      .roundRect(10, fz.h - 36, fz.w - 20, 28, 7)
       .fill({ color: needsFlatbread ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.linen })
       .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
     pitaBoard.addChild(pTag);
 
+    const tortillaCount = state.workbench.trays.tortilla;
     const pLbl = new Text({
-      text: '拍面饼 ∞',
+      text: tortillaCount >= 99 ? '拍面饼 ∞' : `拍面饼 ×${tortillaCount}`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 14,
@@ -819,11 +1029,12 @@ export class WorkbenchView {
       },
     });
     pLbl.anchor.set(0.5);
-    pLbl.position.set(fz.w / 2, fz.h - 24);
+    pLbl.position.set(fz.w / 2, fz.h - 22);
+    fitTextWidth(pLbl, fz.w - 28);
     pitaBoard.addChild(pLbl);
     this.leftRow3Layer.addChild(pitaBoard);
 
-    // 2. Crispy Grilled Return Cradle (`X: 18..182, Y: 1146..1306`, 82×80 CSS pt — 1-Tap Instant Serve!)
+    // 2. Carved Wooden Crispy Grilled Return Tray (`X: 18..182, Y: 1146..1306`, 82×80 CSS pt — 1-Tap Instant Serve!)
     const sz = WORKBENCH_ZONES.stagingCradles;
     const wb = state.workbench;
     const activeSlotIdx: 0 | 1 | null = wb.stagingSlots[0] ? 0 : wb.stagingSlots[1] ? 1 : null;
@@ -833,17 +1044,33 @@ export class WorkbenchView {
     const cradle = new Container();
     cradle.position.set(sz.x, sz.y);
 
-    const cBg = new Graphics();
-    cBg.roundRect(2, 5, sz.w, sz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
-    cBg
-      .roundRect(0, 0, sz.w, sz.h, 12)
-      .fill({ color: readyWrap ? (readyWrap.burned ? 0x7f1d1d : 0x4d7343) : 0x744f2e, alpha: 0.94 })
-      .stroke({
-        color: readyWrap ? 0xfde047 : CRAFT_PALETTE.espresso,
-        width: readyWrap ? 3.2 : 2,
-      });
-    drawDashedRect(cBg, 6, 6, sz.w - 12, sz.h - 12, readyWrap ? 0xfef08a : 0xa38b75, 5, 4, 1.1);
-    cradle.addChild(cBg);
+    const trayTex = this.atlases.getCraftSprite('ui_wood_tray_divided');
+    if (trayTex) {
+      const sh = new Graphics();
+      sh.roundRect(3, 6, sz.w - 2, sz.h - 2, 12).fill({ color: 0x160d08, alpha: 0.36 });
+      cradle.addChild(sh);
+      const tsp = new Sprite(trayTex);
+      tsp.anchor.set(0, 0);
+      tsp.position.set(0, 0);
+      tsp.width = sz.w;
+      tsp.height = sz.h;
+      if (readyWrap) tsp.tint = readyWrap.burned ? 0xd99b93 : 0xfff0c4;
+      cradle.addChild(tsp);
+      if (readyWrap) {
+        const ring = new Graphics();
+        ring
+          .roundRect(1, 1, sz.w - 2, sz.h - 2, 12)
+          .stroke({ color: readyWrap.burned ? 0xef4444 : 0xfacc15, width: 3.2 });
+        cradle.addChild(ring);
+      }
+    } else {
+      const cBg = new Graphics();
+      cBg
+        .roundRect(0, 0, sz.w, sz.h, 12)
+        .fill({ color: readyWrap ? 0x4d7343 : 0x744f2e, alpha: 0.94 })
+        .stroke({ color: readyWrap ? 0xfde047 : CRAFT_PALETTE.espresso, width: 2.2 });
+      cradle.addChild(cBg);
+    }
 
     if (readyWrap && activeSlotIdx !== null) {
       const wTex = this.atlases.getCraftSprite('food_wrap_sleeved');
@@ -854,23 +1081,25 @@ export class WorkbenchView {
         sp.height = 92;
         sp.position.set(sz.w / 2, 62);
         if (readyWrap.burned) sp.tint = 0x453b36;
-        else sp.tint = 0xf2cfa0;
+        else sp.tint = readyWrap.goldenCrisp ? 0xffe49c : 0xf2cfa0;
         cradle.addChild(sp);
       }
 
       const tag = new Graphics();
       tag
         .roundRect(10, sz.h - 38, sz.w - 20, 28, 7)
-        .fill({ color: readyWrap.burned ? 0xb91c1c : 0xfacc15 })
+        .fill({ color: readyWrap.burned ? 0xb91c1c : readyWrap.goldenCrisp ? 0xfacc15 : CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
       cradle.addChild(tag);
 
       const lbl = new Text({
         text: readyWrap.burned
           ? '烤糊·喂老头'
-          : countReady > 1
-            ? `焦香出炉×${countReady} 飞送!`
-            : '焦香卷·轻点飞送!',
+          : readyWrap.goldenCrisp
+            ? '金脆+35% 飞送!'
+            : countReady > 1
+              ? `焦香出炉×${countReady} 飞送!`
+              : '焦香卷·轻点飞送!',
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 12,
@@ -880,7 +1109,7 @@ export class WorkbenchView {
       });
       lbl.anchor.set(0.5);
       lbl.position.set(sz.w / 2, sz.h - 24);
-      if (lbl.width > sz.w - 26) lbl.scale.set((sz.w - 26) / lbl.width);
+      fitTextWidth(lbl, sz.w - 26);
       cradle.addChild(lbl);
 
       cradle.eventMode = 'static';
@@ -891,29 +1120,26 @@ export class WorkbenchView {
         else this.callbacks.onAutoServeWrap(src);
       });
     } else {
-      const emptyBox = new Graphics();
-      emptyBox.roundRect(22, 26, sz.w - 44, 72, 10).fill({ color: 0x5c3c20, alpha: 0.7 });
-      cradle.addChild(emptyBox);
       const lbl = new Text({
-        text: '焦香出炉架\n(压烤后自动落此)',
+        text: '焦香出炉盘\n(压烤出锅落此)',
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 12,
-          fontWeight: '800',
-          fill: 0xe6d2b5,
+          fontWeight: '900',
+          fill: 0xf4e6d2,
           align: 'center',
           lineHeight: 19,
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(sz.w / 2, sz.h - 32);
+      lbl.position.set(sz.w / 2, sz.h / 2);
       cradle.addChild(lbl);
     }
 
     this.leftRow3Layer.addChild(cradle);
   }
 
-  /** Row 3 Center (`X: 192..558, Y: 976..1306`, 183×165 CSS pt!): Hero Dark Charcoal Woven Linen Wrap Mat */
+  /** Row 3 Center (`X: 192..558, Y: 976..1306`, 183×165 CSS pt!): V6 Crinkled Parchment & Folded Linen Hero Wrap Mat */
   private renderRow3CenterHeroWrapMat(state: StageState, hasMatchingCustomer: boolean): void {
     this.wrapMatLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
@@ -921,42 +1147,56 @@ export class WorkbenchView {
     const mat = new Container();
     mat.position.set(mz.x, mz.y);
 
-    const matShadow = new Graphics();
-    matShadow.roundRect(3, 6, mz.w, mz.h, 16).fill({ color: 0x160d08, alpha: 0.44 });
-    mat.addChild(matShadow);
-
     const wrap = state.workbench.activeWrap;
     const isFever = state.hearthFeverTimer > 0;
 
-    const matBg = new Graphics();
-    matBg
-      .roundRect(0, 0, mz.w, mz.h, 16)
-      .fill({ color: 0x36312e, alpha: 0.96 })
-      .stroke({ color: isFever ? 0xf5c542 : 0x7c685c, width: isFever ? 3.5 : 2.5 });
-    drawDashedRect(matBg, 8, 8, mz.w - 16, mz.h - 16, isFever ? 0xfef08a : 0xd4c3ae, 8, 5, 1.4);
-    mat.addChild(matBg);
+    const parchmentTex = this.atlases.getCraftSprite('ui_parchment_mat');
+    if (parchmentTex) {
+      const sh = new Graphics();
+      sh.roundRect(6, 10, mz.w - 8, mz.h - 8, 16).fill({ color: 0x160d08, alpha: 0.36 });
+      mat.addChild(sh);
+      const psp = new Sprite(parchmentTex);
+      psp.anchor.set(0, 0);
+      psp.position.set(0, 0);
+      psp.width = mz.w;
+      psp.height = mz.h;
+      if (isFever) psp.tint = 0xfff0c8;
+      mat.addChild(psp);
+      if (isFever) {
+        const ring = new Graphics();
+        ring.roundRect(4, 4, mz.w - 8, mz.h - 8, 14).stroke({ color: 0xfacc15, width: 3.5 });
+        mat.addChild(ring);
+      }
+    } else {
+      const matBg = new Graphics();
+      matBg
+        .roundRect(0, 0, mz.w, mz.h, 16)
+        .fill({ color: CRAFT_PALETTE.linen, alpha: 0.96 })
+        .stroke({ color: isFever ? 0xf5c542 : CRAFT_PALETTE.kraftEdge, width: 2.5 });
+      mat.addChild(matBg);
+    }
 
     if (!wrap) {
       const hintCircle = new Graphics();
       hintCircle
-        .circle(mz.w / 2, mz.h / 2 - 12, 86)
-        .fill({ color: 0x48403b, alpha: 0.45 })
-        .stroke({ color: 0xe5d3bc, width: 2.6, alpha: 0.7 });
+        .circle(mz.w / 2, mz.h / 2 - 10, 82)
+        .fill({ color: 0xfbf5e6, alpha: 0.72 })
+        .stroke({ color: CRAFT_PALETTE.terracotta, width: 2.6, alpha: 0.85 });
       mat.addChild(hintCircle);
 
       const emptyTxt = new Text({
-        text: '轻点此处\n直接铺面饼',
+        text: '轻点铺面饼\n开始搓卷!',
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 24,
+          fontSize: 23,
           fontWeight: '900',
-          fill: 0xf4e6d2,
+          fill: CRAFT_PALETTE.espresso,
           align: 'center',
-          lineHeight: 34,
+          lineHeight: 33,
         },
       });
       emptyTxt.anchor.set(0.5);
-      emptyTxt.position.set(mz.w / 2, mz.h / 2 - 12);
+      emptyTxt.position.set(mz.w / 2, mz.h / 2 - 10);
       mat.addChild(emptyTxt);
 
       mat.eventMode = 'static';
@@ -977,8 +1217,10 @@ export class WorkbenchView {
       arrow
         .moveTo(mz.w - 34, 210)
         .lineTo(mz.w - 34, 108)
-        .stroke({ color: 0xfbf7ee, width: 4, alpha: 0.88, cap: 'round' });
-      arrow.poly([mz.w - 43, 120, mz.w - 25, 120, mz.w - 34, 98]).fill({ color: 0xfbf7ee, alpha: 0.92 });
+        .stroke({ color: CRAFT_PALETTE.terracottaDark, width: 4.5, alpha: 0.92, cap: 'round' });
+      arrow
+        .poly([mz.w - 43, 120, mz.w - 25, 120, mz.w - 34, 98])
+        .fill({ color: CRAFT_PALETTE.terracottaDark, alpha: 0.95 });
       mat.addChild(arrow);
     }
 
@@ -999,17 +1241,8 @@ export class WorkbenchView {
       mat.addChild(seal, sTxt);
     }
 
-    // Bottom tactile action CTA inside hero mat
+    // Bottom tactile stitched fabric CTA inside hero mat
     const isReadyWrap = wrap.rolled && !wrap.burned;
-    const ctaFill = wrap.burned
-      ? 0xb91c1c
-      : isReadyWrap
-        ? hasMatchingCustomer
-          ? CRAFT_PALETTE.sage
-          : 0xb45309
-        : wrap.bitmask === 0
-          ? 0x6b5849
-          : CRAFT_PALETTE.terracotta;
     const ctaLabel = wrap.burned
       ? '烤糊啦 · 点此喂老头'
       : isReadyWrap
@@ -1022,20 +1255,40 @@ export class WorkbenchView {
 
     const ctaBtn = new Container();
     ctaBtn.position.set(18, mz.h - 62);
-    const cBg = new Graphics();
-    cBg
-      .roundRect(0, 0, mz.w - 36, 48, 12)
-      .fill({ color: ctaFill })
-      .stroke({ color: CRAFT_PALETTE.linenLight, width: 2 });
-    drawDashedRect(cBg, 5, 5, mz.w - 46, 38, 0xfbf7ee, 6, 4, 1.1);
-    ctaBtn.addChild(cBg);
+    const ctaW = mz.w - 36;
+    const ctaH = 48;
+    const ctaSlice = createCraftNineSlice(
+      wrap.bitmask === 0 && !isReadyWrap ? 'ui_btn_linen' : 'ui_btn_terracotta',
+      ctaW,
+      ctaH,
+      0.22,
+    );
+    if (ctaSlice) {
+      if (isReadyWrap && hasMatchingCustomer) ctaSlice.tint = 0x8cc285;
+      else if (isReadyWrap) ctaSlice.tint = 0xe8b566;
+      else if (wrap.burned) ctaSlice.tint = 0xd97062;
+      ctaBtn.addChild(ctaSlice);
+    } else {
+      const cBg = new Graphics();
+      cBg
+        .roundRect(0, 0, ctaW, ctaH, 12)
+        .fill({ color: CRAFT_PALETTE.terracotta })
+        .stroke({ color: CRAFT_PALETTE.linenLight, width: 2 });
+      ctaBtn.addChild(cBg);
+    }
 
     const cTxt = new Text({
       text: ctaLabel,
-      style: { fontFamily: CRAFT_FONT, fontSize: 18, fontWeight: '900', fill: 0xfbf7ee },
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 17,
+        fontWeight: '900',
+        fill: wrap.bitmask === 0 && !isReadyWrap ? CRAFT_PALETTE.espresso : 0xfbf7ee,
+      },
     });
     cTxt.anchor.set(0.5);
-    cTxt.position.set((mz.w - 36) / 2, 24);
+    cTxt.position.set(ctaW / 2, ctaH / 2);
+    fitTextWidth(cTxt, ctaW - 24);
     ctaBtn.addChild(cTxt);
     ctaBtn.eventMode = 'static';
     ctaBtn.cursor = 'pointer';
@@ -1203,14 +1456,23 @@ export class WorkbenchView {
 
     const tz = WORKBENCH_ZONES.sideTray;
 
-    const frame = new Graphics();
-    frame.roundRect(tz.x + 2, tz.y + 5, tz.w, tz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
-    frame
-      .roundRect(tz.x, tz.y, tz.w, tz.h, 12)
-      .fill({ color: 0x744f2e })
-      .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
-    frame.roundRect(tz.x + 6, tz.y + 6, tz.w - 12, tz.h - 12, 8).fill({ color: 0x9b7049 });
-    this.sidesLayer.addChild(frame);
+    const traySlice = createCraftNineSlice('ui_wood_tray_divided', tz.w, tz.h, 0.16);
+    if (traySlice) {
+      const sh = new Graphics();
+      sh.roundRect(tz.x + 3, tz.y + 6, tz.w - 2, tz.h - 2, 12).fill({ color: 0x160d08, alpha: 0.34 });
+      this.sidesLayer.addChild(sh);
+      traySlice.position.set(tz.x, tz.y);
+      this.sidesLayer.addChild(traySlice);
+    } else {
+      const frame = new Graphics();
+      frame.roundRect(tz.x + 2, tz.y + 5, tz.w, tz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
+      frame
+        .roundRect(tz.x, tz.y, tz.w, tz.h, 12)
+        .fill({ color: 0x744f2e })
+        .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
+      frame.roundRect(tz.x + 6, tz.y + 6, tz.w - 12, tz.h - 12, 8).fill({ color: 0x9b7049 });
+      this.sidesLayer.addChild(frame);
+    }
 
     if (unlockedSides.length === 0) {
       const card = new Graphics();

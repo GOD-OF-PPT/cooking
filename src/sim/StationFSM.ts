@@ -12,7 +12,7 @@ import type {
 export const TRAY_MAX: Readonly<WorkbenchTrays> = {
   tortilla: 12,
   meat: 10,
-  pickle: 12,
+  pickle: 10,
   mayo: 15,
   fries: 8,
   tomatoOnion: 8,
@@ -849,14 +849,17 @@ export function tickStations(
           }
         } else if (st.type === 'GRILL' && st.item?.wrap) {
           st.item.wrap.grilled = true;
-          // Auto-eject into workbench dual staging slot if free!
-          if (
-            (mods.grillAntiBurn || state.workbench.stagingSlots[0] === null || state.workbench.stagingSlots[1] === null) &&
-            returnGrilledWrapToWorkbench(state, st.item.wrap, mods.wrapAutoPackage, events)
-          ) {
-            st.item = null;
-            st.state = 'IDLE';
-            st.progress = 0;
+          // V6 Brass Sear Dial: Lv3 grillAntiBurn auto-ejects with goldenCrisp perfection;
+          // Lv1/Lv2 holds in the glowing 2.6s Golden Sear Window so player can pull for +35% crisp bonus!
+          if (mods.grillAntiBurn) {
+            st.item.wrap.goldenCrisp = true;
+            if (returnGrilledWrapToWorkbench(state, st.item.wrap, mods.wrapAutoPackage, events)) {
+              st.item = null;
+              st.state = 'IDLE';
+              st.progress = 0;
+            }
+          } else {
+            events.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 2 });
           }
         } else if (st.type === 'SODA_MACHINE' && mods.colaAutoCup && st.item) {
           if (depositCarryIntoPass(state, st.item, mods, events, st)) {
@@ -876,14 +879,16 @@ export function tickStations(
 
     if (canBurn && st.state === 'READY') {
       st.overcookTimer += dt;
-      // Grace window before OvercookWarn: 4.0s for Fryer/Grill (8.5s for Lv2 Grill), 6.0s for Soup (12.0s with UPG_SOUP_01)
+      // Grace window before OvercookWarn: 2.6s Golden Sear Window for Grill (5.5s Lv2), 4.0s Fryer, 6.0s/12.0s Soup
       const graceSec =
         st.type === 'SOUP_POT'
           ? mods.soupCookDuration <= 5.0
             ? 12.0
             : 6.0
-          : st.type === 'GRILL' && mods.grillSlots >= 2
-            ? 8.5
+          : st.type === 'GRILL'
+            ? mods.grillSlots >= 2
+              ? 5.5
+              : 2.6
             : 4.0;
       if (st.overcookTimer >= graceSec) {
         st.state = 'OVERCOOK_WARN';
@@ -893,13 +898,19 @@ export function tickStations(
     } else if (canBurn && st.state === 'OVERCOOK_WARN') {
       anyAlert = true;
       st.overcookTimer += dt;
-      if (st.overcookTimer >= 4.0) {
+      const warnLimit = st.type === 'GRILL' ? 2.8 : 4.0;
+      if (st.overcookTimer >= warnLimit) {
         st.state = 'BURNED_ON_FIRE';
         st.onFire = true;
         st.overcookTimer = 0;
         st.fireSpreadTimer = 0;
         if (st.item?.wrap) st.item.wrap.burned = true;
         else if (st.item) st.item = { kind: 'BURNED_WASTE' };
+        // V6 Nightly Profit/Loss Waste Penalty (-12 gold per burned appliance!)
+        state.wasteCount += 1;
+        state.wastePenaltyGold += 12;
+        state.collectedGold = Math.max(0, state.collectedGold - 12);
+        state.score = Math.max(0, state.score - 12);
         events.push({ type: 'SFX', cue: 'SFX_FIRE_ROAR' });
         events.push({ type: 'HAPTIC', kind: 'heavy' });
         events.push({
@@ -907,7 +918,7 @@ export function tickStations(
           zone: 'middle',
           x: st.x,
           y: st.y,
-          text: '起火了！快拿灭火器',
+          text: '烧焦起火（损耗 -12 币）！快灭火',
           color: 0xef4444,
         });
       }

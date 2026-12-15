@@ -51,6 +51,11 @@ if (!fs.existsSync(DIST_DIR)) {
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 copyRecursive(DIST_DIR, OUT_DIR);
 
+// Strip Web-PWA-only files that WeChat Mini-Game never loads (dist/ keeps them intact for web PWA!)
+for (const webOnly of ['icons', 'favicon.ico', 'favicon.svg', 'manifest.webmanifest', 'sw.js', 'index.html']) {
+  fs.rmSync(path.join(OUT_DIR, webOnly), { recursive: true, force: true });
+}
+
 // Move Ch2/Ch3/Ch4 atlases out of main package into dedicated lazy subpackages
 const mainAtlasesDir = path.join(OUT_DIR, 'assets', 'atlases');
 const subpackagesManifest = [];

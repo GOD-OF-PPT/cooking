@@ -1,5 +1,6 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, NineSliceSprite, Text } from 'pixi.js';
 import type { SafeAreaInsets } from '@platform/PlatformAdapter';
+import type { AtlasRegistry } from '@render/AtlasRegistry';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '@render/ViewportScaler';
 
 /** Locked-in zero-plastic matte craft palette matching main-ui-final-boss-one-wrap.jpg */
@@ -76,10 +77,40 @@ export function drawBrassBrad(g: Graphics, cx: number, cy: number, radius = 6): 
 }
 
 let craftUiTapAudioHook: (() => void) | null = null;
+let craftUiAtlases: AtlasRegistry | null = null;
 
 /** Registers a global tactile click SFX hook fired on every Craft button press & modal dismiss. */
 export function setCraftUiTapAudioHook(hook: (() => void) | null): void {
   craftUiTapAudioHook = hook;
+}
+
+/** Binds loaded macro stop-motion craft textures so all buttons & modals render genuine fabric/wood/cork materiality. */
+export function setCraftUiAtlasRegistry(atlases: AtlasRegistry | null): void {
+  craftUiAtlases = atlases;
+}
+
+/** Builds a clean 9-slice macro craft sprite anchored strictly at top-left (0, 0). */
+export function createCraftNineSlice(
+  spriteKey: string,
+  width: number,
+  height: number,
+  insetRatio = 0.2,
+): NineSliceSprite | null {
+  const tex = craftUiAtlases?.getCraftSprite(spriteKey);
+  if (!tex) return null;
+  const insetX = Math.max(8, Math.min(Math.floor(tex.width * insetRatio), Math.floor(width * 0.4)));
+  const insetY = Math.max(8, Math.min(Math.floor(tex.height * insetRatio), Math.floor(height * 0.4)));
+  const slice = new NineSliceSprite({
+    texture: tex,
+    leftWidth: insetX,
+    topHeight: insetY,
+    rightWidth: insetX,
+    bottomHeight: insetY,
+    width,
+    height,
+  });
+  slice.anchor.set(0, 0);
+  return slice;
 }
 
 /** Scales a Pixi Text down proportionally whenever it exceeds maxWidth (zero clipped/overflowing labels!). */
@@ -162,18 +193,41 @@ export function createCraftButton(opts: CraftButtonOptions): Container {
   }
 
   const shadow = new Graphics();
-  shadow.roundRect(0, 5, width, height, 12).fill({ color: CRAFT_PALETTE.shadow, alpha: 0.42 });
+  shadow.roundRect(2, 6, width - 4, height - 2, 12).fill({ color: CRAFT_PALETTE.shadow, alpha: 0.42 });
   root.addChildAt(shadow, 0);
 
-  const bg = new Graphics();
-  bg.roundRect(0, 0, width, height, 12)
-    .fill({ color: fillColor })
-    .stroke({ color: edgeColor, width: 3.5 });
-  drawDashedRect(bg, 8, 8, width - 16, height - 16, stitchColor, 7, 5, 1.8);
-  if (showBrad) {
-    drawBrassBrad(bg, width / 2, 13, 5);
+  const spriteKey =
+    variant === 'terracotta'
+      ? 'ui_btn_terracotta'
+      : variant === 'cork'
+        ? 'ui_btn_cork'
+        : 'ui_btn_linen';
+  const texturedPatch = createCraftNineSlice(spriteKey, width, height, 0.22);
+  if (texturedPatch) {
+    if (variant === 'sage') {
+      texturedPatch.tint = 0x769a68;
+      textColor = 0xfbf7ee;
+    } else if (variant === 'muted') {
+      texturedPatch.tint = 0xcac0ae;
+      textColor = 0x5c5244;
+    }
+    body.addChild(texturedPatch);
+    if (showBrad && variant !== 'cork') {
+      const bradG = new Graphics();
+      drawBrassBrad(bradG, width / 2, 13, 5);
+      body.addChild(bradG);
+    }
+  } else {
+    const bg = new Graphics();
+    bg.roundRect(0, 0, width, height, 12)
+      .fill({ color: fillColor })
+      .stroke({ color: edgeColor, width: 3.5 });
+    drawDashedRect(bg, 8, 8, width - 16, height - 16, stitchColor, 7, 5, 1.8);
+    if (showBrad) {
+      drawBrassBrad(bg, width / 2, 13, 5);
+    }
+    body.addChild(bg);
   }
-  body.addChild(bg);
 
   const txt = new Text({
     text: label,
@@ -258,22 +312,34 @@ export function createCraftModal(opts: {
   panel.eventMode = 'static'; // prevent clicks bubbling to scrim
   overlay.addChild(panel);
 
-  // Outer cardboard shadow + backing
-  const frame = new Graphics();
-  frame.roundRect(4, 10, width, height, 18).fill({ color: CRAFT_PALETTE.shadow, alpha: 0.55 });
-  frame
-    .roundRect(0, 0, width, height, 18)
-    .fill({ color: CRAFT_PALETTE.kraft })
-    .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 3 });
-  frame.roundRect(10, 10, width - 20, height - 20, 13).fill({ color: CRAFT_PALETTE.linen });
-  drawDashedRect(frame, 18, 18, width - 36, height - 36, CRAFT_PALETTE.stitchRed, 9, 6, 2);
+  // Outer cardboard shadow + genuine woven stitched linen texture panel (zero flat HTML box!)
+  const frameShadow = new Graphics();
+  frameShadow.roundRect(6, 12, width - 4, height - 4, 20).fill({ color: CRAFT_PALETTE.shadow, alpha: 0.56 });
+  panel.addChild(frameShadow);
 
-  // Corner antique brass brads
-  drawBrassBrad(frame, 28, 28, 6);
-  drawBrassBrad(frame, width - 28, 28, 6);
-  drawBrassBrad(frame, 28, height - 28, 6);
-  drawBrassBrad(frame, width - 28, height - 28, 6);
-  panel.addChild(frame);
+  const linenSlice = createCraftNineSlice('ui_btn_linen', width, height, 0.16);
+  if (linenSlice) {
+    panel.addChild(linenSlice);
+    const brads = new Graphics();
+    drawBrassBrad(brads, 30, 30, 6);
+    drawBrassBrad(brads, width - 30, 30, 6);
+    drawBrassBrad(brads, 30, height - 30, 6);
+    drawBrassBrad(brads, width - 30, height - 30, 6);
+    panel.addChild(brads);
+  } else {
+    const frame = new Graphics();
+    frame
+      .roundRect(0, 0, width, height, 18)
+      .fill({ color: CRAFT_PALETTE.kraft })
+      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 3 });
+    frame.roundRect(10, 10, width - 20, height - 20, 13).fill({ color: CRAFT_PALETTE.linen });
+    drawDashedRect(frame, 18, 18, width - 36, height - 36, CRAFT_PALETTE.stitchRed, 9, 6, 2);
+    drawBrassBrad(frame, 28, 28, 6);
+    drawBrassBrad(frame, width - 28, 28, 6);
+    drawBrassBrad(frame, 28, height - 28, 6);
+    drawBrassBrad(frame, width - 28, height - 28, 6);
+    panel.addChild(frame);
+  }
 
   // Header band
   const titleText = new Text({

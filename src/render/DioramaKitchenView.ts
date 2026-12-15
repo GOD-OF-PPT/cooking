@@ -6,6 +6,7 @@ import {
   type CarryItem,
   type StageState,
   type StationRuntime,
+  type UpgradeModifiers,
 } from '@sim/types';
 import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
 import { drawCraftIcon } from '@ui/CraftIcons';
@@ -49,7 +50,7 @@ const CARRY_CRAFT_KEY: Record<CarryItem['kind'], string> = {
 
 const STATION_CRAFT_MAP: Record<string, { sprite: string; crateItem?: string; shortTag?: string }> = {
   COUNTER: { sprite: 'st_counter_wood' },
-  PASS: { sprite: 'st_counter_wood', shortTag: '传菜' },
+  PASS: { sprite: 'st_pass_window', shortTag: '传菜' },
   SPIT: { sprite: 'st_spit', shortTag: '烤肉' },
   FRYER: { sprite: 'st_fryer', shortTag: '炸锅' },
   GRILL: { sprite: 'st_grill', shortTag: '压烤' },
@@ -59,7 +60,7 @@ const STATION_CRAFT_MAP: Record<string, { sprite: string; crateItem?: string; sh
   EXTINGUISHER: { sprite: 'st_extinguisher', shortTag: '灭火' },
   SODA_MACHINE: { sprite: 'st_soda', shortTag: '可乐' },
   WARMER_BASBOUSA: { sprite: 'st_counter_wood', crateItem: 'food_basbousa', shortTag: '甜点' },
-  TRASH: { sprite: 'st_counter_wood', shortTag: '清理' },
+  TRASH: { sprite: 'st_trash_barrel', shortTag: '清理' },
   CRATE_MEAT: { sprite: 'st_crate', crateItem: 'food_meat' },
   CRATE_TORTILLA: { sprite: 'st_crate', crateItem: 'food_tortilla' },
   CRATE_CONDIMENT: { sprite: 'st_crate', crateItem: 'food_pickle' },
@@ -94,6 +95,7 @@ export class DioramaKitchenView {
   private readonly atlases: AtlasRegistry;
   private readonly asciiMap: readonly string[];
   private readonly hasTruckSplit: boolean;
+  private readonly mods: UpgradeModifiers;
   private readonly callbacks: DioramaCallbacks;
 
   private readonly baked: BakedStageLayers;
@@ -113,6 +115,7 @@ export class DioramaKitchenView {
   private readonly actorNodes: Record<'P1' | 'AI_OR_P2', Container>;
   private readonly actorCarrySprites: Record<'P1' | 'AI_OR_P2', Sprite>;
   private readonly actorMainSprites: Record<'P1' | 'AI_OR_P2', Sprite | null>;
+  private readonly actorPoseKey: Record<'P1' | 'AI_OR_P2', string> = { P1: '', AI_OR_P2: '' };
 
   private lastDynamicDigest = '';
   private lastDecalDigest = '';
@@ -134,11 +137,13 @@ export class DioramaKitchenView {
     asciiMap: readonly string[],
     themeTextures: LevelThemeTextures | null,
     hasTruckSplit: boolean,
+    mods: UpgradeModifiers,
     callbacks: DioramaCallbacks,
   ) {
     this.atlases = atlases;
     this.asciiMap = asciiMap;
     this.hasTruckSplit = hasTruckSplit;
+    this.mods = mods;
     this.callbacks = callbacks;
     this.proj = computeBoardProjection(state.cols, state.rows);
 
@@ -462,6 +467,7 @@ export class DioramaKitchenView {
         st.y,
         st.state,
         Math.round(st.progress * 10),
+        Math.round(st.overcookTimer * 4),
         Math.round(st.extinguishProgress * 10),
         Math.round(st.washProgress * 10),
         st.spitPortions,
@@ -705,24 +711,30 @@ export class DioramaKitchenView {
       arr.anchor.set(0.5);
       node.addChild(arr);
     } else if (st.type === 'PASS') {
-      // Warm wide wooden Pass-Through Counter Window bridging directly to Foreground Workbench!
-      const hatch = new Graphics();
-      hatch
-        .roundRect(-w * 0.48, -h * 0.42, w * 0.96, h * 0.84, 8)
-        .fill({ color: 0xb98a56 })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
-      hatch
-        .roundRect(-w * 0.4, -h * 0.3, w * 0.8, h * 0.52, 6)
-        .fill({ color: 0xe8cc8c })
-        .stroke({ color: CRAFT_PALETTE.stitchRed, width: 1.8 });
-      drawDashedRect(hatch, -w * 0.34, -h * 0.24, w * 0.68, h * 0.4, CRAFT_PALETTE.stitchRed, 5, 3, 1.1);
-      node.addChild(hatch);
+      // V6 Real 2.5D wooden Pass-Through Counter Window with folded linen towel & brass service bell!
+      const passTex = this.atlases.getCraftSprite('st_pass_window');
+      if (passTex) {
+        const sp = new Sprite(passTex);
+        sp.anchor.set(0.5, 0.64);
+        const ratio = passTex.width / Math.max(1, passTex.height);
+        const maxDim = Math.round(Math.min(w, h * 1.15) * 1.06);
+        sp.width = maxDim;
+        sp.height = Math.round(maxDim / ratio);
+        sp.y = 8;
+        node.addChild(sp);
+      } else {
+        const hatch = new Graphics();
+        hatch
+          .roundRect(-w * 0.48, -h * 0.42, w * 0.96, h * 0.84, 8)
+          .fill({ color: 0xb98a56 })
+          .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
+        node.addChild(hatch);
+      }
     } else {
       const counterTex = this.atlases.getCraftSprite('st_counter_wood');
       const needsWoodenPedestal =
         (st.type === 'COUNTER' && !isPerimeter) ||
         st.type === 'WARMER_BASBOUSA' ||
-        st.type === 'TRASH' ||
         st.type === 'RAT_HOLE';
       if (counterTex && needsWoodenPedestal) {
         const baseSp = new Sprite(counterTex);
@@ -733,12 +745,29 @@ export class DioramaKitchenView {
         node.addChild(baseSp);
       }
 
-      if (cfg && cfg.sprite !== 'st_counter_wood') {
-        const spTex = this.atlases.getCraftSprite(cfg.sprite);
+      // V6 Visible Workshop Appliance Upgrade & Live Searing Texture Selection!
+      let resolvedSpriteKey = cfg?.sprite ?? '';
+      if (st.type === 'SPIT' && (this.mods.spitAutoLv2 || this.mods.spitAutoLv3)) {
+        resolvedSpriteKey = 'st_spit_lv2';
+      } else if (st.type === 'FRYER' && this.mods.frySlots >= 2) {
+        resolvedSpriteKey = 'st_fryer_lv2';
+      } else if (
+        st.type === 'GRILL' &&
+        (st.state === 'PROCESSING' || st.state === 'READY' || st.state === 'OVERCOOK_WARN')
+      ) {
+        resolvedSpriteKey = 'st_grill_searing';
+      } else if (st.type === 'SODA_MACHINE' && this.mods.colaAutoCup) {
+        resolvedSpriteKey = 'st_soda_lv2';
+      }
+
+      if (resolvedSpriteKey && resolvedSpriteKey !== 'st_counter_wood') {
+        const spTex =
+          this.atlases.getCraftSprite(resolvedSpriteKey) ??
+          (cfg ? this.atlases.getCraftSprite(cfg.sprite) : null);
         if (spTex) {
           const sp = new Sprite(spTex);
           sp.anchor.set(0.5, 0.72);
-          const fit = st.type === 'SPIT' ? 1.14 : st.type === 'SINK' ? 1.02 : 0.94;
+          const fit = st.type === 'SPIT' ? 1.14 : st.type === 'SINK' ? 1.02 : st.type === 'TRASH' ? 0.88 : 0.96;
           const maxDim = Math.round(Math.min(w, h * 1.12) * fit);
           const ratio = spTex.width / Math.max(1, spTex.height);
           if (ratio >= 1) {
@@ -829,7 +858,41 @@ export class DioramaKitchenView {
       }
     }
 
-    // 5. Matte progress bar (PROCESSING / SINK wash / EXTINGUISHER spray) & bold "出锅!" callout (READY)
+    // 5. Matte progress bar / V6 Mini Brass Sear Dial on FRYER & GRILL
+    const isHeatAppliance = st.type === 'FRYER' || st.type === 'GRILL';
+    const dialTex = isHeatAppliance ? this.atlases.getCraftSprite('ui_brass_dial') : null;
+    if (
+      isHeatAppliance &&
+      dialTex &&
+      (st.state === 'PROCESSING' || st.state === 'READY' || st.state === 'OVERCOOK_WARN')
+    ) {
+      const dial = new Container();
+      dial.position.set(w * 0.28, -32);
+      const dsp = new Sprite(dialTex);
+      dsp.anchor.set(0.5);
+      dsp.width = 34;
+      dsp.height = 34;
+      dial.addChild(dsp);
+
+      // Compute needle angle: -72 deg (cream) -> 0 deg (golden sweet spot) -> +68 deg (burn red)
+      let deg = -72 + st.progress * 48;
+      if (st.state === 'READY') {
+        const win = st.type === 'GRILL' ? (this.mods.grillSlots >= 2 ? 5.5 : 2.6) : 3.5;
+        deg = -20 + Math.min(1, st.overcookTimer / Math.max(0.5, win)) * 44;
+      } else if (st.state === 'OVERCOOK_WARN') {
+        deg = 28 + Math.min(1, (st.overcookTimer - 2.6) / 3.2) * 44;
+      }
+      const rad = ((deg - 90) * Math.PI) / 180;
+      const needle = new Graphics();
+      needle
+        .moveTo(0, 0)
+        .lineTo(Math.cos(rad) * 12, Math.sin(rad) * 12)
+        .stroke({ color: 0x2b1708, width: 2.5, cap: 'round' });
+      needle.circle(0, 0, 2.5).fill({ color: 0xba5a3c });
+      dial.addChild(needle);
+      node.addChild(dial);
+    }
+
     if (st.state === 'PROCESSING') {
       const bar = new Graphics();
       bar
@@ -854,12 +917,12 @@ export class DioramaKitchenView {
       const bobY = -54 - Math.abs(Math.sin(this.animClock * 6)) * 4;
       const readyG = new Graphics();
       readyG
-        .roundRect(-28, bobY, 56, 22, 6)
-        .fill({ color: CRAFT_PALETTE.sage })
-        .stroke({ color: CRAFT_PALETTE.linenLight, width: 1.8 });
+        .roundRect(-30, bobY, 60, 22, 6)
+        .fill({ color: st.type === 'GRILL' ? 0xd97706 : CRAFT_PALETTE.sage })
+        .stroke({ color: st.type === 'GRILL' ? 0xfef08a : CRAFT_PALETTE.linenLight, width: 1.8 });
       node.addChild(readyG);
       const readyTxt = new Text({
-        text: '出锅!',
+        text: st.type === 'GRILL' ? '金脆!' : '出锅!',
         style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0xfbf7ee },
       });
       readyTxt.anchor.set(0.5);
@@ -962,9 +1025,33 @@ export class DioramaKitchenView {
 
     const mainSp = this.actorMainSprites[id];
     if (mainSp) {
+      // V6 Multi-Pose Stop-Motion Wool Chef Swap (`work` / `carry` / `idle`)!
+      const prefix = id === 'P1' ? 'char_chef' : 'char_oldman';
+      const isWorking = Boolean(actor.workingStationKey) || actor.interactProgress > 0.05;
+      const desiredPose = isWorking
+        ? `${prefix}_work`
+        : actor.holding
+          ? `${prefix}_carry`
+          : `${prefix}_idle`;
+      if (this.actorPoseKey[id] !== desiredPose) {
+        const nextTex = this.atlases.getCraftSprite(desiredPose);
+        if (nextTex) {
+          this.actorPoseKey[id] = desiredPose;
+          mainSp.texture = nextTex;
+          const targetH = Math.max(54, Math.round(96 * Math.min(1.05, this.proj.scale * 1.42)));
+          const ratio = nextTex.width / Math.max(1, nextTex.height);
+          mainSp.height = targetH;
+          mainSp.width = Math.round(targetH * ratio);
+        }
+      }
       const absSx = Math.abs(mainSp.scale.x);
-      mainSp.scale.x = actor.facing === 'W' ? -absSx : absSx;
-      mainSp.rotation = Math.sin(actor.walkCycle) * 0.04;
+      const absSy = Math.abs(mainSp.scale.y);
+      const squash = isWorking ? Math.sin(this.animClock * 24) * 0.04 : Math.sin(actor.walkCycle * 2) * 0.025;
+      mainSp.scale.x = (actor.facing === 'W' ? -1 : 1) * absSx;
+      mainSp.scale.y = absSy;
+      mainSp.rotation = isWorking
+        ? Math.sin(this.animClock * 26) * 0.08
+        : Math.sin(actor.walkCycle) * 0.045 + squash * 0.5;
     }
 
     const carry = this.actorCarrySprites[id];

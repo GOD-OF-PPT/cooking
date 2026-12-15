@@ -19,17 +19,19 @@ import {
 import type { CoopNetworkSession } from '@net/CoopClient';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
-import type { SimCommand, SimEvent, StageOutcome } from '@sim/types';
+import type { OldManDuty, SimCommand, SimEvent, StageOutcome } from '@sim/types';
 import {
   CRAFT_FONT,
   CRAFT_PALETTE,
   createCraftButton,
   createCraftModal,
+  createCraftNineSlice,
   drawDashedRect,
   fitTextWidth,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
 import { buildLevelLeaderboardOverlay } from './LeaderboardModal';
+import { PreShiftBoardModal } from './PreShiftBoardModal';
 import { SettlementView } from './SettlementView';
 
 export interface StageSceneCallbacks {
@@ -157,6 +159,7 @@ export class StageScene {
       this.sim.asciiMap,
       this.sim.levelSpec?.theme_textures ?? null,
       hasTruckSplit,
+      this.sim.mods,
       {
         onSmartDispatch: (gx, gy) =>
           this.dispatchCommand({ type: 'KITCHEN_SMART_DISPATCH', x: gx, y: gy }),
@@ -186,8 +189,14 @@ export class StageScene {
           this.dispatchCommand({ type: 'WB_AUTO_SERVE_SIDE', side }),
         onSendToGrill: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
+        onPullGrill: () => this.dispatchCommand({ type: 'WB_PULL_GRILL' }),
         onFeedOldMan: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
+        onCycleOldManDuty: () => {
+          const order: OldManDuty[] = ['FRY_PREP', 'SPIT_SOUP', 'HALL_GUARD'];
+          const next = order[(order.indexOf(this.sim.state.oldManDuty) + 1) % order.length]!;
+          this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
+        },
         onTriggerNearThumbBoost: () =>
           this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
         onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
@@ -214,6 +223,11 @@ export class StageScene {
     this.buildTutorialBanner();
     this.bindGlobalDrag();
     this.bindCoopSession();
+
+    // V6 Pre-Shift Corkboard Ritual (solo campaign & endless; skipped in online 2P & QA battle presets)
+    if (!this.isOnlineCoop && !config.skipPreShift) {
+      this.openPreShiftBoard();
+    }
 
     // Desktop keyboard accessibility (WASD/Arrows + Space + Shift dash)
     this.handleKeyDown = (e: KeyboardEvent) => {
@@ -250,6 +264,28 @@ export class StageScene {
     window.addEventListener('keyup', this.handleKeyUp);
   }
 
+  private openPreShiftBoard(): void {
+    this.sim.dispatch({ type: 'SET_PAUSED', paused: true });
+    this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    const board = new PreShiftBoardModal({
+      catalog: this.catalog,
+      atlases: this.atlases,
+      audio: this.audio,
+      levelId: this.sim.state.levelId,
+      title: this.sim.state.title,
+      levelSpec: this.sim.levelSpec,
+      shiftTheme: this.sim.state.shiftTheme,
+      initialDuty: this.sim.state.oldManDuty,
+      unlockedRecipes: this.sim.unlockedRecipes,
+      onStartShift: (chosenDuty) => {
+        this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+        this.sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: chosenDuty });
+        this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
+      },
+    });
+    this.modalLayer.addChild(board.view);
+  }
+
   private buildIconPatchButton(
     x: number,
     y: number,
@@ -261,14 +297,22 @@ export class StageScene {
   ): Container {
     const root = new Container();
     root.position.set(x, y);
-    const fill = variant === 'cork' ? CRAFT_PALETTE.cork : CRAFT_PALETTE.linen;
-    const bg = new Graphics();
-    bg.roundRect(0, 0, w, h, 10)
-      .fill({ color: fill })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-    drawDashedRect(bg, 4, 4, w - 8, h - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.2);
-    drawCraftIcon(bg, iconKind, w / 2, h / 2, 24, CRAFT_PALETTE.espresso);
-    root.addChild(bg);
+    const slice = createCraftNineSlice(variant === 'cork' ? 'ui_btn_cork' : 'ui_btn_linen', w, h, 0.24);
+    if (slice) {
+      root.addChild(slice);
+      const ic = new Graphics();
+      drawCraftIcon(ic, iconKind, w / 2, h / 2, 23, CRAFT_PALETTE.espresso);
+      root.addChild(ic);
+    } else {
+      const fill = variant === 'cork' ? CRAFT_PALETTE.cork : CRAFT_PALETTE.linen;
+      const bg = new Graphics();
+      bg.roundRect(0, 0, w, h, 10)
+        .fill({ color: fill })
+        .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+      drawDashedRect(bg, 4, 4, w - 8, h - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.2);
+      drawCraftIcon(bg, iconKind, w / 2, h / 2, 24, CRAFT_PALETTE.espresso);
+      root.addChild(bg);
+    }
     root.eventMode = 'static';
     root.cursor = 'pointer';
     root.on('pointertap', () => {
@@ -413,22 +457,24 @@ export class StageScene {
     const w = 76;
     const h = 54;
     const mult = this.speedMultiplier;
-    const fill =
-      mult === 2
-        ? CRAFT_PALETTE.terracotta
-        : mult === 1.5
-          ? CRAFT_PALETTE.amberGold
-          : CRAFT_PALETTE.linen;
-    const stroke = mult > 1 ? 0xfef08a : CRAFT_PALETTE.kraftEdge;
-    const stitch = mult > 1 ? 0xfbf7ee : CRAFT_PALETTE.stitchRed;
     const txtColor = mult === 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso;
 
-    const bg = new Graphics();
-    bg.roundRect(0, 0, w, h, 10)
-      .fill({ color: fill })
-      .stroke({ color: stroke, width: 2.2 });
-    drawDashedRect(bg, 4, 4, w - 8, h - 8, stitch, 5, 4, 1.2);
-    this.speedBtnContainer.addChild(bg);
+    const slice = createCraftNineSlice(
+      mult === 2 ? 'ui_btn_terracotta' : mult === 1.5 ? 'ui_btn_cork' : 'ui_btn_linen',
+      w,
+      h,
+      0.24,
+    );
+    if (slice) {
+      if (mult === 1.5) slice.tint = 0xffe49c;
+      this.speedBtnContainer.addChild(slice);
+    } else {
+      const bg = new Graphics();
+      bg.roundRect(0, 0, w, h, 10)
+        .fill({ color: mult === 2 ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.linen })
+        .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+      this.speedBtnContainer.addChild(bg);
+    }
 
     const lbl = new Text({
       text: this.isOnlineCoop
@@ -440,13 +486,14 @@ export class StageScene {
             : '1x 常速',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: '900',
         fill: txtColor,
       },
     });
     lbl.anchor.set(0.5);
     lbl.position.set(w / 2, h / 2);
+    fitTextWidth(lbl, w - 22);
     this.speedBtnContainer.addChild(lbl);
   }
 
@@ -474,12 +521,19 @@ export class StageScene {
     this.hudLayer.addChild(this.speedBtnContainer);
 
     // Stitched linen score + timer plaque (`X: 208..542`, 100% clear of WeChat capsule `550..750`!)
+    const infoSlice = createCraftNineSlice('ui_btn_linen', 334, 58, 0.22);
+    if (infoSlice) {
+      infoSlice.position.set(208, 10);
+      this.hudLayer.addChild(infoSlice);
+    }
     const infoCard = new Graphics();
-    infoCard
-      .roundRect(208, 10, 334, 58, 10)
-      .fill({ color: CRAFT_PALETTE.linen })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-    drawDashedRect(infoCard, 213, 15, 324, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+    if (!infoSlice) {
+      infoCard
+        .roundRect(208, 10, 334, 58, 10)
+        .fill({ color: CRAFT_PALETTE.linen })
+        .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+      drawDashedRect(infoCard, 213, 15, 324, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+    }
     drawCraftIcon(infoCard, 'coin', 232, 39, 20, CRAFT_PALETTE.espresso);
     drawCraftIcon(infoCard, 'clock', 392, 39, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
