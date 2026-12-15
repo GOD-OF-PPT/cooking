@@ -1,0 +1,2111 @@
+{
+  "frames": {
+    "TEX_CH2_BACKDROP_ROAD_0": {
+      "frame": {
+        "x": 2,
+        "y": 420,
+        "w": 375,
+        "h": 667
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 375,
+        "h": 667
+      },
+      "sourceSize": {
+        "w": 375,
+        "h": 667
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_BACKDROP_ROAD": {
+      "frame": {
+        "x": 2,
+        "y": 420,
+        "w": 375,
+        "h": 667
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 375,
+        "h": 667
+      },
+      "sourceSize": {
+        "w": 375,
+        "h": 667
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_ROAD_LANE_MARK_0": {
+      "frame": {
+        "x": 788,
+        "y": 2,
+        "w": 28,
+        "h": 180
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 28,
+        "h": 180
+      },
+      "sourceSize": {
+        "w": 28,
+        "h": 180
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_ROAD_LANE_MARK_1": {
+      "frame": {
+        "x": 820,
+        "y": 2,
+        "w": 28,
+        "h": 180
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 28,
+        "h": 180
+      },
+      "sourceSize": {
+        "w": 28,
+        "h": 180
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_STREET_CITY_EXT_0": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 750,
+        "h": 260
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 260
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 260
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_STREET_CITY_EXT": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 750,
+        "h": 260
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 260
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 260
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_TRUCK_L_CHASSIS_0": {
+      "frame": {
+        "x": 381,
+        "y": 420,
+        "w": 344,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 68
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_TRUCK_L_CHASSIS": {
+      "frame": {
+        "x": 381,
+        "y": 420,
+        "w": 344,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 68
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_TRUCK_R_CHASSIS_0": {
+      "frame": {
+        "x": 381,
+        "y": 492,
+        "w": 344,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 68
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_TRUCK_R_CHASSIS": {
+      "frame": {
+        "x": 381,
+        "y": 492,
+        "w": 344,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 68
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_TRUCK_WHEEL_SPIN_0": {
+      "frame": {
+        "x": 453,
+        "y": 992,
+        "w": 64,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_TRUCK_WHEEL_SPIN_1": {
+      "frame": {
+        "x": 521,
+        "y": 992,
+        "w": 64,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_TRUCK_WHEEL_SPIN_2": {
+      "frame": {
+        "x": 733,
+        "y": 986,
+        "w": 64,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_TRUCK_WHEEL_SPIN_3": {
+      "frame": {
+        "x": 589,
+        "y": 1030,
+        "w": 64,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_STEEL_A_0": {
+      "frame": {
+        "x": 889,
+        "y": 442,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_STEEL_A": {
+      "frame": {
+        "x": 889,
+        "y": 442,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_STEEL_B_0": {
+      "frame": {
+        "x": 889,
+        "y": 510,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_STEEL_B": {
+      "frame": {
+        "x": 889,
+        "y": 510,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_EDGE_HAZARD_0": {
+      "frame": {
+        "x": 729,
+        "y": 554,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_EDGE_HAZARD": {
+      "frame": {
+        "x": 729,
+        "y": 554,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_CROSSWALK_0": {
+      "frame": {
+        "x": 817,
+        "y": 578,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_FLOOR_CROSSWALK": {
+      "frame": {
+        "x": 817,
+        "y": 578,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_WALL_TRUCK_ORANGE_0": {
+      "frame": {
+        "x": 381,
+        "y": 564,
+        "w": 344,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_WALL_TRUCK_ORANGE": {
+      "frame": {
+        "x": 381,
+        "y": 564,
+        "w": 344,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_WALL_TRUCK_BLUE_0": {
+      "frame": {
+        "x": 381,
+        "y": 676,
+        "w": 344,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_WALL_TRUCK_BLUE": {
+      "frame": {
+        "x": 381,
+        "y": 676,
+        "w": 344,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 344,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 344,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "TEX_CH2_WALL_SIDE_STEEL_0": {
+      "frame": {
+        "x": 756,
+        "y": 2,
+        "w": 28,
+        "h": 396
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 28,
+        "h": 396
+      },
+      "sourceSize": {
+        "w": 28,
+        "h": 396
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_WALL_SIDE_STEEL": {
+      "frame": {
+        "x": 756,
+        "y": 2,
+        "w": 28,
+        "h": 396
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 28,
+        "h": 396
+      },
+      "sourceSize": {
+        "w": 28,
+        "h": 396
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_AWNING_STRIPED_0": {
+      "frame": {
+        "x": 2,
+        "y": 266,
+        "w": 750,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 72
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_AWNING_STRIPED": {
+      "frame": {
+        "x": 2,
+        "y": 266,
+        "w": 750,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 72
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_COUNTER_STEEL_0": {
+      "frame": {
+        "x": 2,
+        "y": 342,
+        "w": 750,
+        "h": 74
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 74
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 74
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_COUNTER_STEEL": {
+      "frame": {
+        "x": 2,
+        "y": 342,
+        "w": 750,
+        "h": 74
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 750,
+        "h": 74
+      },
+      "sourceSize": {
+        "w": 750,
+        "h": 74
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_GAP_ABYSS_ROAD_0": {
+      "frame": {
+        "x": 729,
+        "y": 622,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_GAP_ABYSS_ROAD_1": {
+      "frame": {
+        "x": 905,
+        "y": 578,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_GAP_ABYSS_ROAD_2": {
+      "frame": {
+        "x": 817,
+        "y": 646,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_GAP_ABYSS_ROAD_3": {
+      "frame": {
+        "x": 729,
+        "y": 690,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_EXHAUST_PIPE_0": {
+      "frame": {
+        "x": 977,
+        "y": 424,
+        "w": 44,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 44,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_EXHAUST_PIPE": {
+      "frame": {
+        "x": 977,
+        "y": 424,
+        "w": 44,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 44,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_CH2_HEADLIGHT_BEAM_0": {
+      "frame": {
+        "x": 852,
+        "y": 2,
+        "w": 120,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 96
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_CH2_HEADLIGHT_BEAM": {
+      "frame": {
+        "x": 852,
+        "y": 2,
+        "w": 120,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 96
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_H_0": {
+      "frame": {
+        "x": 905,
+        "y": 646,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_H_1": {
+      "frame": {
+        "x": 817,
+        "y": 714,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_H_2": {
+      "frame": {
+        "x": 729,
+        "y": 758,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_H_3": {
+      "frame": {
+        "x": 905,
+        "y": 714,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_V_0": {
+      "frame": {
+        "x": 817,
+        "y": 782,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_V_1": {
+      "frame": {
+        "x": 905,
+        "y": 782,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_V_2": {
+      "frame": {
+        "x": 381,
+        "y": 788,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_STRAIGHT_V_3": {
+      "frame": {
+        "x": 469,
+        "y": 788,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NE_0": {
+      "frame": {
+        "x": 557,
+        "y": 788,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NE_1": {
+      "frame": {
+        "x": 645,
+        "y": 826,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NE_2": {
+      "frame": {
+        "x": 381,
+        "y": 856,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NE_3": {
+      "frame": {
+        "x": 469,
+        "y": 856,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NW_0": {
+      "frame": {
+        "x": 557,
+        "y": 856,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NW_1": {
+      "frame": {
+        "x": 733,
+        "y": 850,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NW_2": {
+      "frame": {
+        "x": 645,
+        "y": 894,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_NW_3": {
+      "frame": {
+        "x": 821,
+        "y": 850,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SE_0": {
+      "frame": {
+        "x": 909,
+        "y": 850,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SE_1": {
+      "frame": {
+        "x": 381,
+        "y": 924,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SE_2": {
+      "frame": {
+        "x": 469,
+        "y": 924,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SE_3": {
+      "frame": {
+        "x": 557,
+        "y": 924,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SW_0": {
+      "frame": {
+        "x": 733,
+        "y": 918,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SW_1": {
+      "frame": {
+        "x": 645,
+        "y": 962,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SW_2": {
+      "frame": {
+        "x": 821,
+        "y": 918,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_CORNER_SW_3": {
+      "frame": {
+        "x": 909,
+        "y": 918,
+        "w": 84,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 84,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 84,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_ARROW_FWD_0": {
+      "frame": {
+        "x": 381,
+        "y": 1048,
+        "w": 48,
+        "h": 36
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 36
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 36
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_ARROW_FWD_1": {
+      "frame": {
+        "x": 433,
+        "y": 1048,
+        "w": 48,
+        "h": 36
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 36
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 36
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_ARROW_REV_0": {
+      "frame": {
+        "x": 485,
+        "y": 1048,
+        "w": 48,
+        "h": 36
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 36
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 36
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_CONVEYOR_ARROW_REV_1": {
+      "frame": {
+        "x": 537,
+        "y": 1048,
+        "w": 48,
+        "h": 36
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 36
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 36
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_SWITCH_FLOOR_UP_0": {
+      "frame": {
+        "x": 948,
+        "y": 368,
+        "w": 68,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 68,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 68,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_SWITCH_FLOOR_UP": {
+      "frame": {
+        "x": 948,
+        "y": 368,
+        "w": 68,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 68,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 68,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_SWITCH_FLOOR_DOWN_0": {
+      "frame": {
+        "x": 381,
+        "y": 992,
+        "w": 68,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 68,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 68,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_SWITCH_FLOOR_DOWN": {
+      "frame": {
+        "x": 381,
+        "y": 992,
+        "w": 68,
+        "h": 52
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 68,
+        "h": 52
+      },
+      "sourceSize": {
+        "w": 68,
+        "h": 52
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "TEX_GIM_TRUCK_SPLIT_WARN_0": {
+      "frame": {
+        "x": 977,
+        "y": 216,
+        "w": 44,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 44,
+        "h": 72
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_TRUCK_SPLIT_WARN_1": {
+      "frame": {
+        "x": 977,
+        "y": 292,
+        "w": 44,
+        "h": 72
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 72
+      },
+      "sourceSize": {
+        "w": 44,
+        "h": 72
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_A_0": {
+      "frame": {
+        "x": 788,
+        "y": 330,
+        "w": 76,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 76,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 76,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_A_1": {
+      "frame": {
+        "x": 868,
+        "y": 330,
+        "w": 76,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 76,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 76,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_A_2": {
+      "frame": {
+        "x": 729,
+        "y": 442,
+        "w": 76,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 76,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 76,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_A_3": {
+      "frame": {
+        "x": 809,
+        "y": 442,
+        "w": 76,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 76,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 76,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_B_0": {
+      "frame": {
+        "x": 852,
+        "y": 102,
+        "w": 78,
+        "h": 110
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 78,
+        "h": 110
+      },
+      "sourceSize": {
+        "w": 78,
+        "h": 110
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_B_1": {
+      "frame": {
+        "x": 934,
+        "y": 102,
+        "w": 78,
+        "h": 110
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 78,
+        "h": 110
+      },
+      "sourceSize": {
+        "w": 78,
+        "h": 110
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_B_2": {
+      "frame": {
+        "x": 788,
+        "y": 216,
+        "w": 78,
+        "h": 110
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 78,
+        "h": 110
+      },
+      "sourceSize": {
+        "w": 78,
+        "h": 110
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_PEDESTRIAN_B_3": {
+      "frame": {
+        "x": 870,
+        "y": 216,
+        "w": 78,
+        "h": 110
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 78,
+        "h": 110
+      },
+      "sourceSize": {
+        "w": 78,
+        "h": 110
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_TRAFFIC_CONE_0": {
+      "frame": {
+        "x": 657,
+        "y": 1030,
+        "w": 48,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 60
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    },
+    "TEX_GIM_TRAFFIC_CONE": {
+      "frame": {
+        "x": 657,
+        "y": 1030,
+        "w": 48,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 60
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.85
+      }
+    }
+  },
+  "animations": {
+    "TEX_CH2_ROAD_LANE_MARK": [
+      "TEX_CH2_ROAD_LANE_MARK_0",
+      "TEX_CH2_ROAD_LANE_MARK_1"
+    ],
+    "TEX_CH2_TRUCK_WHEEL_SPIN": [
+      "TEX_CH2_TRUCK_WHEEL_SPIN_0",
+      "TEX_CH2_TRUCK_WHEEL_SPIN_1",
+      "TEX_CH2_TRUCK_WHEEL_SPIN_2",
+      "TEX_CH2_TRUCK_WHEEL_SPIN_3"
+    ],
+    "TEX_CH2_GAP_ABYSS_ROAD": [
+      "TEX_CH2_GAP_ABYSS_ROAD_0",
+      "TEX_CH2_GAP_ABYSS_ROAD_1",
+      "TEX_CH2_GAP_ABYSS_ROAD_2",
+      "TEX_CH2_GAP_ABYSS_ROAD_3"
+    ],
+    "TEX_GIM_CONVEYOR_STRAIGHT_H": [
+      "TEX_GIM_CONVEYOR_STRAIGHT_H_0",
+      "TEX_GIM_CONVEYOR_STRAIGHT_H_1",
+      "TEX_GIM_CONVEYOR_STRAIGHT_H_2",
+      "TEX_GIM_CONVEYOR_STRAIGHT_H_3"
+    ],
+    "TEX_GIM_CONVEYOR_STRAIGHT_V": [
+      "TEX_GIM_CONVEYOR_STRAIGHT_V_0",
+      "TEX_GIM_CONVEYOR_STRAIGHT_V_1",
+      "TEX_GIM_CONVEYOR_STRAIGHT_V_2",
+      "TEX_GIM_CONVEYOR_STRAIGHT_V_3"
+    ],
+    "TEX_GIM_CONVEYOR_CORNER_NE": [
+      "TEX_GIM_CONVEYOR_CORNER_NE_0",
+      "TEX_GIM_CONVEYOR_CORNER_NE_1",
+      "TEX_GIM_CONVEYOR_CORNER_NE_2",
+      "TEX_GIM_CONVEYOR_CORNER_NE_3"
+    ],
+    "TEX_GIM_CONVEYOR_CORNER_NW": [
+      "TEX_GIM_CONVEYOR_CORNER_NW_0",
+      "TEX_GIM_CONVEYOR_CORNER_NW_1",
+      "TEX_GIM_CONVEYOR_CORNER_NW_2",
+      "TEX_GIM_CONVEYOR_CORNER_NW_3"
+    ],
+    "TEX_GIM_CONVEYOR_CORNER_SE": [
+      "TEX_GIM_CONVEYOR_CORNER_SE_0",
+      "TEX_GIM_CONVEYOR_CORNER_SE_1",
+      "TEX_GIM_CONVEYOR_CORNER_SE_2",
+      "TEX_GIM_CONVEYOR_CORNER_SE_3"
+    ],
+    "TEX_GIM_CONVEYOR_CORNER_SW": [
+      "TEX_GIM_CONVEYOR_CORNER_SW_0",
+      "TEX_GIM_CONVEYOR_CORNER_SW_1",
+      "TEX_GIM_CONVEYOR_CORNER_SW_2",
+      "TEX_GIM_CONVEYOR_CORNER_SW_3"
+    ],
+    "TEX_GIM_CONVEYOR_ARROW_FWD": [
+      "TEX_GIM_CONVEYOR_ARROW_FWD_0",
+      "TEX_GIM_CONVEYOR_ARROW_FWD_1"
+    ],
+    "TEX_GIM_CONVEYOR_ARROW_REV": [
+      "TEX_GIM_CONVEYOR_ARROW_REV_0",
+      "TEX_GIM_CONVEYOR_ARROW_REV_1"
+    ],
+    "TEX_GIM_TRUCK_SPLIT_WARN": [
+      "TEX_GIM_TRUCK_SPLIT_WARN_0",
+      "TEX_GIM_TRUCK_SPLIT_WARN_1"
+    ],
+    "TEX_GIM_PEDESTRIAN_A": [
+      "TEX_GIM_PEDESTRIAN_A_0",
+      "TEX_GIM_PEDESTRIAN_A_1",
+      "TEX_GIM_PEDESTRIAN_A_2",
+      "TEX_GIM_PEDESTRIAN_A_3"
+    ],
+    "TEX_GIM_PEDESTRIAN_B": [
+      "TEX_GIM_PEDESTRIAN_B_0",
+      "TEX_GIM_PEDESTRIAN_B_1",
+      "TEX_GIM_PEDESTRIAN_B_2",
+      "TEX_GIM_PEDESTRIAN_B_3"
+    ]
+  },
+  "meta": {
+    "app": "PocketShawarma MaxRects Packer",
+    "version": "1.0.0",
+    "image": "atlas_ch2_truck.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 2048
+    },
+    "scale": "1",
+    "texture_count": 32,
+    "frame_count": 66
+  }
+}

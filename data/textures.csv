@@ -1,9 +1,9 @@
 ﻿id,name_cn,category,subcategory,atlas,width,height,pivot_x,pivot_y,render_layer,stack_group,stack_role,stack_order,z_offset_px,frames,visual_spec
-TEX_ENV_TILT_SHIFT_VIGNETTE,移轴微距上下虚化暗角,01_DIORAMA_ENV,Shared_Diorama,atlas_vfx_props,750,260,0.5,0.5,L07_World_VFX_Lighting,SG_CAMERA_POST,vfx_add,90,0,1,顶部与底端微弱暖色暗角边缘，增强玩具模型微距景深
-TEX_ENV_BOX_DROP_SHADOW,微缩箱庭桌面大投影,01_DIORAMA_ENV,Shared_Diorama,atlas_vfx_props,720,120,0.5,0.5,L01_Diorama_Plinth,SG_PLINTH_SHARED,static_bake,0,0,1,微缩箱庭投射在底层桌面上的柔软椭圆接触投影
+TEX_ENV_TILT_SHIFT_VIGNETTE,移轴微距上下虚化暗角(@1x 2x拉伸),01_DIORAMA_ENV,Shared_Diorama,atlas_vfx_props,375,130,0.5,0.5,L07_World_VFX_Lighting,SG_CAMERA_POST,vfx_add,90,0,1,顶部与底端微弱暖色暗角边缘(@1x平滑2x缩放增强移轴虚化)
+TEX_ENV_BOX_DROP_SHADOW,微缩箱庭桌面大投影(@1x 2x柔化),01_DIORAMA_ENV,Shared_Diorama,atlas_vfx_props,360,60,0.5,0.5,L01_Diorama_Plinth,SG_PLINTH_SHARED,static_bake,0,0,1,微缩箱庭投射在底层桌面上的柔软椭圆接触投影(@1x线性放大2x)
 TEX_ENV_TABLETOP_TRIM_WOOD,通用微缩模型盒木框边条,01_DIORAMA_ENV,Shared_Diorama,atlas_kitchen_common,128,36,0.5,0.5,L01_Diorama_Plinth,SG_PLINTH_SHARED,static_bake,5,0,1,圆角倒角胡桃木微缩框边条，带微弱手工漆面高光
 TEX_DIORAMA_WALL_LUXURY,皇家巴扎精装鎏金墙面,01_DIORAMA_ENV,Shared_Diorama,atlas_ch1_street,720,136,0.5,1.0,L04_Diorama_Back_Walls,SG_WALL_UPGRADE,static_bake,25,0,1,购买UPG_DEC_01后覆盖在切面后墙的几何马赛克砖与鎏金灯带装饰
-TEX_CH1_BACKDROP_TABLE,第1章暖咖啡微缩桌面背景,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,750,1334,0.5,0.5,L00_Backdrop,SG_CH1_BG,static_bake,0,0,1,深暖咖啡色木桌纹理背景，带柔和左上暖光渐变
+TEX_CH1_BACKDROP_TABLE,第1章暖咖啡微缩桌面背景(@1x景深),01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,375,667,0.5,0.5,L00_Backdrop,SG_CH1_BG,static_bake,0,0,1,深暖咖啡色木桌纹理背景，@1x线性2x放大天然呈现移轴微距虚化
 TEX_CH1_STREET_SKY_EXT,第1章街头窗外夜景街景,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,750,260,0.5,1.0,L05_Street_Counter_And_Customers,SG_CH1_STREET,static_bake,0,0,1,暖黄灯串点缀的中东石板夜市远景，顾客立于其前
 TEX_CH1_PLINTH_FRONT,第1章红砖泥土底座前剖面,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,700,64,0.5,0.0,L01_Diorama_Plinth,SG_CH1_PLINTH,static_bake,2,0,1,44px厚切红砖地基、地下暖气管与夯土层微缩剖面
 TEX_CH1_PLINTH_SIDE_L,第1章底座左侧红砖剖面,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,40,420,1.0,0.5,L01_Diorama_Plinth,SG_CH1_PLINTH,static_bake,3,0,1,左侧微缩箱体厚切红砖包边，带1px深棕内描边
@@ -21,7 +21,7 @@ TEX_CH1_COUNTER_LEDGE,第1章街窗木质出餐柜台沿,01_DIORAMA_ENV,Ch1_Stre
 TEX_CH1_PROP_MENU_POSTER,第1章墙面手绘沙威玛海报,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,92,68,0.5,0.5,L04_Diorama_Back_Walls,SG_CH1_WALL,static_bake,16,0,1,张贴于后墙的复古中东卷饼价目表微缩海报
 TEX_CH1_WALL_PAINT_LV1,第1章粉刷亮漆墙面贴图,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,700,108,0.5,1.0,L04_Diorama_Back_Walls,SG_CH1_WALL,static_bake,11,0,1,明亮奶油黄与土耳其蓝瓷砖腰线墙面
 TEX_CH1_SIGN_GOLDEN,第1章沙威玛传奇金字霓虹招牌,01_DIORAMA_ENV,Ch1_Street,atlas_ch1_street,260,56,0.5,0.5,L05_Street_Counter_And_Customers,SG_CH1_STREET,dynamic_slice,34,0,2,精装后点亮的暖金外发光店铺灯箱牌
-TEX_CH2_BACKDROP_ROAD,第2章柏油高速路面背景,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,750,1334,0.5,0.5,L00_Backdrop,SG_CH2_BG,static_bake,0,0,1,深蓝灰柏油马路背景#2C3540，带微弱胎痕质感
+TEX_CH2_BACKDROP_ROAD,第2章柏油高速路面背景(@1x景深),01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,375,667,0.5,0.5,L00_Backdrop,SG_CH2_BG,static_bake,0,0,1,深蓝灰柏油马路背景#2C3540，@1x平滑2x放大强化高速运动景深
 TEX_CH2_ROAD_LANE_MARK,第2章高速流动白色虚线,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,28,180,0.5,0.5,L00_Backdrop,SG_CH2_BG,dynamic_slice,2,0,2,纵向循环滚动的高速白虚线，强化双餐车飞驰错觉
 TEX_CH2_STREET_CITY_EXT,第2章餐车窗外都市快餐街景,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,750,260,0.5,1.0,L05_Street_Counter_And_Customers,SG_CH2_STREET,static_bake,0,0,1,路边棕榈树、路灯与彩色灯牌的黄昏街头餐车夜市背景
 TEX_CH2_TRUCK_L_CHASSIS,第2章左餐车活力橙底盘剖面,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,344,68,0.5,0.0,L01_Diorama_Plinth,SG_CH2_TRUCK_L,static_bake,2,0,1,活力橙#E67E22镀铬保险杠与钢架车底前剖面
@@ -39,7 +39,7 @@ TEX_CH2_COUNTER_STEEL,第2章不锈钢折叠外卖出餐台,01_DIORAMA_ENV,Ch2_T
 TEX_CH2_GAP_ABYSS_ROAD,第2章双车裂隙滚动深渊路面,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,84,64,0.5,0.5,L02_Floor_Grid_And_Decals,SG_CH2_FLOOR,dynamic_slice,0,0,4,车厢分离时暴露出的高速疾驰柏油裂隙（跌落区）
 TEX_CH2_EXHAUST_PIPE,第2章车尾排气管装饰件,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,44,32,0.5,0.5,L01_Diorama_Plinth,SG_CH2_TRUCK_R,static_bake,7,0,1,镀铬弯头排气管，间歇冒出Q版卡通尾气圈
 TEX_CH2_HEADLIGHT_BEAM,第2章餐车前照灯暖白光锥,01_DIORAMA_ENV,Ch2_Truck,atlas_ch2_truck,120,96,0.5,0.0,L07_World_VFX_Lighting,SG_CH2_LIGHT,vfx_add,10,0,1,加法混合车灯光晕，增强夜街餐车疾驰速度感
-TEX_CH3_BACKDROP_OCEAN,第3章深海波涛背景,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,750,1334,0.5,0.5,L00_Backdrop,SG_CH3_BG,static_bake,0,0,1,深青蓝海洋背景#164E63，带手绘波纹肌理
+TEX_CH3_BACKDROP_OCEAN,第3章深海波涛背景(@1x景深),01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,375,667,0.5,0.5,L00_Backdrop,SG_CH3_BG,static_bake,0,0,1,深青蓝海洋背景#164E63，@1x平滑2x放大凸显微缩海盗船焦点
 TEX_CH3_OCEAN_WAVE_ANIM,第3章海面卷浪动态泡沫,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,256,96,0.5,0.5,L00_Backdrop,SG_CH3_BG,dynamic_slice,2,0,4,4帧白色卡通海浪涟漪，环绕海盗船体缓慢起伏
 TEX_CH3_STREET_HARBOR_EXT,第3章海盗船甲板外海港夜景,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,750,260,0.5,1.0,L05_Street_Counter_And_Customers,SG_CH3_STREET,static_bake,0,0,1,满月、海鸥剪影与帆索构成的冒险海港上区背景
 TEX_CH3_PLINTH_HULL_FRONT,第3章橡木船体龙骨前剖面,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,700,72,0.5,0.0,L01_Diorama_Plinth,SG_CH3_PLINTH,static_bake,2,0,1,厚重弯曲橡木船板#5C3A21、黄铜炮口盖与浪花水线
@@ -57,7 +57,7 @@ TEX_CH3_FLOOR_ABYSS_SEA,第3章船体缺口跌落深海格,01_DIORAMA_ENV,Ch3_Pi
 TEX_CH3_WALL_PORTHOLE_GLOW,第3章舷窗月光透射层,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,52,52,0.5,0.5,L04_Diorama_Back_Walls,SG_CH3_WALL,dynamic_slice,14,0,2,黄铜舷窗玻璃内的淡淡月色水波反光
 TEX_CH3_ROPE_BORDER_TRIM,第3章微缩麻绳边框饰条,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,128,24,0.5,0.5,L01_Diorama_Plinth,SG_CH3_PLINTH,static_bake,5,0,1,麻绳编织纹理的箱庭包边饰条
 TEX_CH3_STORM_RAIN_OVERLAY,第3章Boss暴风雨斜雨幕,01_DIORAMA_ENV,Ch3_Pirate,atlas_ch3_pirate,375,420,0.5,0.5,L07_World_VFX_Lighting,SG_CH3_VFX,vfx_add,20,0,4,3-5大海怪风暴关专属半透明动态斜雨线层
-TEX_CH4_BACKDROP_CAVERN,第4章暗紫火山岩窟背景,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,750,1334,0.5,0.5,L00_Backdrop,SG_CH4_BG,static_bake,0,0,1,深紫黑火山秘境背景#1E1018，底部泛起暖红熔岩漫反射
+TEX_CH4_BACKDROP_CAVERN,第4章暗紫火山岩窟背景(@1x景深),01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,375,667,0.5,0.5,L00_Backdrop,SG_CH4_BG,static_bake,0,0,1,深紫黑火山秘境背景#1E1018，@1x平滑2x放大柔和烘托底部熔岩光
 TEX_CH4_LAVA_ABYSS_ANIM,第4章底部流动炽热岩浆池,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,256,128,0.5,0.5,L00_Backdrop,SG_CH4_BG,dynamic_slice,2,0,4,4帧缓慢鼓泡翻涌的橙红金岩浆表面
 TEX_CH4_STREET_PALACE_EXT,第4章苏丹皇宫穹顶夜市街景,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,750,260,0.5,1.0,L05_Street_Counter_And_Customers,SG_CH4_STREET,static_bake,0,0,1,紫色洋葱头穹顶、悬浮飞毯与璀璨星空的魔法巴扎上区街景
 TEX_CH4_PLINTH_BASALT,第4章玄武岩熔岩裂隙底座剖面,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,700,74,0.5,0.0,L01_Diorama_Plinth,SG_CH4_PLINTH,static_bake,2,0,1,嶙峋黑曜玄武岩#3D2229剖面，嵌满发光熔岩脉络
@@ -73,7 +73,7 @@ TEX_CH4_COUNTER_MARBLE_GOLD,第4章黑金大理石御膳柜台沿,01_DIORAMA_ENV
 TEX_CH4_PROP_INCENSE_LAMP,第4章镂空黄铜魔灯香炉,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,56,74,0.5,0.0,L05_Street_Counter_And_Customers,SG_CH4_STREET,dynamic_slice,33,0,2,垂吊于巴扎两侧的镂空神灯吊饰
 TEX_CH4_CARPET_RUNNER,第4章皇家红金织锦地毯,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,168,64,0.5,0.5,L02_Floor_Grid_And_Decals,SG_CH4_FLOOR,static_bake,5,0,1,铺设于传菜台前的精织波斯地毯
 TEX_CH4_EMBER_RIM_GLOW,第4章底部炽红岩浆反光晕,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,750,160,0.5,1.0,L07_World_VFX_Lighting,SG_CH4_VFX,vfx_add,15,0,2,箱庭底缘缓慢呼吸的炽红环境反弹光
-TEX_CH4_FLOATING_SPARKS,第4章上升火山火星粒子,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,256,256,0.5,0.5,L07_World_VFX_Lighting,SG_CH4_VFX,vfx_add,22,0,4,4帧徐徐飘升的金橙火星粒子薄层
+TEX_CH4_FLOATING_SPARKS,第4章上升火山火星粒子,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,180,180,0.5,0.5,L07_World_VFX_Lighting,SG_CH4_VFX,vfx_add,22,0,4,4帧徐徐飘升的金橙火星粒子薄层(可平铺拉伸)
 TEX_CH4_SULTAN_BANNER,第4章苏丹御赐金星挂毯,01_DIORAMA_ENV,Ch4_Volcano,atlas_ch4_volcano,84,72,0.5,0.5,L04_Diorama_Back_Walls,SG_CH4_WALL,static_bake,16,0,1,4-5终局大宴专属后墙金丝星月挂毯
 TEX_ST_COUNTER_AO,标准工位地面接触AO影,02_STATIONS_UPGRADES,Counter_Base,atlas_kitchen_common,112,80,0.5,0.5,L03_Floor_Shadows_AO,SG_COUNTER,static_bake,0,0,1,向右下偏4px的柔和暖黑接触阴影
 TEX_ST_COUNTER_SKIRT,标准柜体踢脚线底裙切片,02_STATIONS_UPGRADES,Counter_Base,atlas_kitchen_common,96,36,0.5,0.85,L06_Kitchen_YSorted_Entities,SG_COUNTER,static_bake,5,0,1,内缩4px深色柜脚，制造模型微悬浮立体感
@@ -472,9 +472,9 @@ TEX_VFX_DASH_WIND_RING,厨师冲刺气浪圆环,07_VFX_LIGHTING,VFX_Action,atlas
 TEX_VFX_PIT_WATER_SPLASH,跌落海面白色大水花,07_VFX_LIGHTING,VFX_Action,atlas_vfx_props,116,108,0.5,0.85,L07_World_VFX_Lighting,SG_VFX_ACT,dynamic_slice,56,0,4,4帧海盗关坠海或生料落水喷起的卡通水柱
 TEX_VFX_PIT_LAVA_ASH,跌落岩浆炽红爆火花灰,07_VFX_LIGHTING,VFX_Action,atlas_vfx_props,116,108,0.5,0.85,L07_World_VFX_Lighting,SG_VFX_ACT,vfx_add,56,0,4,4帧火山关坠落或烧毁原料的炽热火星爆发
 TEX_VFX_PORTAL_TELEPORT_FLASH,传送门瞬移青紫星光闪爆,07_VFX_LIGHTING,VFX_Action,atlas_vfx_props,112,124,0.5,0.7,L07_World_VFX_Lighting,SG_VFX_ACT,vfx_add,58,0,4,进出飞毯传送门瞬间的璀璨星芒收缩/扩张
-TEX_VFX_KITCHEN_SPOTLIGHT,厨房顶部暖阳光柱光锥,07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,360,420,0.5,0.0,L07_World_VFX_Lighting,SG_VFX_LIGHT,vfx_add,5,0,1,极轻柔12%透明左上45°暖日光束
-TEX_VFX_RUSH_SUNSET_VIGNETTE,最后30秒高峰红金紧张边缘光,07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,750,1334,0.5,0.5,L07_World_VFX_Lighting,SG_VFX_LIGHT,vfx_add,88,0,2,尾声倒计时脉冲呼吸的微红紧张屏幕边框
-TEX_VFX_FEVER_CONFETTI,苏丹狂热/通关庆祝彩纸雨,07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,256,256,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_VFX_LIGHT,dynamic_slice,85,0,4,4帧飘落金红紫绿五彩庆典纸屑
+TEX_VFX_KITCHEN_SPOTLIGHT,厨房顶部暖阳光柱光锥(@1x柔光),07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,180,210,0.5,0.0,L07_World_VFX_Lighting,SG_VFX_LIGHT,vfx_add,5,0,1,极轻柔12%透明左上45°暖日光束(@1x线性放大2x)
+TEX_VFX_RUSH_SUNSET_VIGNETTE,最后30秒高峰红金紧张边缘光(九宫格),07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,256,256,0.5,0.5,L07_World_VFX_Lighting,SG_VFX_LIGHT,ui_9slice,88,0,2,"尾声倒计时脉冲呼吸的微红紧张屏幕边框，九宫格[80,80,80,80]全屏无损拉伸"
+TEX_VFX_FEVER_CONFETTI,苏丹狂热/通关庆祝彩纸雨,07_VFX_LIGHTING,VFX_Light,atlas_vfx_props,192,192,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_VFX_LIGHT,dynamic_slice,85,0,4,4帧飘落金红紫绿五彩庆典纸屑(可平铺)
 TEX_VFX_ANGRY_STEAM_PUFF,顾客暴怒气走鼻孔喷白气,07_VFX_LIGHTING,VFX_Feedback,atlas_vfx_props,84,68,0.5,0.7,L07_World_VFX_Lighting,SG_VFX_FB,dynamic_slice,62,0,3,3帧气呼呼左右喷出的卡通愤怒蒸汽
 TEX_VFX_DIRTY_STINK_LINES,脏碗油污绿黄波浪气味线,07_VFX_LIGHTING,VFX_Feedback,atlas_vfx_props,56,56,0.5,1.0,L07_World_VFX_Lighting,SG_VFX_FB,dynamic_slice,36,0,3,缓慢扭动上升的2条提示洗碗波纹
 TEX_VFX_CLEAN_SPARKLE,洗净瓷碗闪耀四芒洁净星,07_VFX_LIGHTING,VFX_Feedback,atlas_vfx_props,56,56,0.5,0.5,L07_World_VFX_Lighting,SG_VFX_FB,vfx_add,38,0,4,4帧纯白清脆闪烁洁净光芒
@@ -573,7 +573,7 @@ TEX_UI_HEART_LIFE_ENDLESS,无尽模式店铺口碑红心(满/碎),08_UI_HUD_MENU
 TEX_UI_FEVER_BAR_FRAME,苏丹狂热6s倒计时金光条,08_UI_HUD_MENUS,UI_HUD,atlas_ui_hud,280,32,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_HUD,ui_9slice,24,0,1,皇室紫金流光进度条，狂热冻结期间置顶闪烁
 TEX_UI_RESULT_STAR_BIG,结算弹窗超大3D质感金星,08_UI_HUD_MENUS,UI_Settlement,atlas_ui_hud,136,136,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_SETTLE,ui_icon,60,0,2,第1帧凹槽暗星，第2帧轰然砸落带震屏的璀璨金星
 TEX_UI_LOGO_TITLE_CN,主界面中文艺术字Logo《胡闹沙威玛》,08_UI_HUD_MENUS,UI_Menus,atlas_ui_hud,620,220,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_MENU,ui_icon,55,0,1,木牌+旋转烤肉串+烈焰描边立体主标题Logo
-TEX_UI_SPLASH_BG_DIORAMA,主菜单全景微缩厨房主视觉背景,08_UI_HUD_MENUS,UI_Menus,atlas_ui_hud,750,1334,0.5,0.5,L00_Backdrop,SG_MENU,static_bake,0,0,1,融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉
+TEX_UI_SPLASH_BG_DIORAMA,主菜单全景微缩厨房主视觉背景(@1x),08_UI_HUD_MENUS,UI_Menus,atlas_ui_hud,375,667,0.5,0.5,L00_Backdrop,SG_MENU,static_bake,0,0,1,融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉(@1x 2x铺满屏)
 TEX_UI_RECIPE_CARD_ROW_9S,菜谱图鉴步骤行底框九宫格,08_UI_HUD_MENUS,UI_Menus,atlas_ui_hud,120,96,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_MENU,ui_9slice,46,0,1,浅米色带虚线分隔符的食谱公式展示条
 TEX_UI_CH2_TRUCK_HUD_WARN,餐车分离倒计时小图标,08_UI_HUD_MENUS,UI_Diegetic,atlas_ui_hud,56,56,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_ALERT,ui_icon,29,0,2,两辆小餐车向左右分开的警示图标
 TEX_UI_CH3_TILT_HUD_WARN,海盗船倾斜倒计时船舵图标,08_UI_HUD_MENUS,UI_Diegetic,atlas_ui_hud,56,56,0.5,0.5,L09_Diegetic_UI_And_HUD,SG_ALERT,ui_icon,29,0,2,左右摇晃的木质船舵预警图标

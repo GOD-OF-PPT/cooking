@@ -11,9 +11,11 @@ import re
 import sys
 from collections import deque
 from pathlib import Path
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
+ATLAS_DIR = ROOT / "assets" / "atlases"
 
 REQUIRED_DOCS = [
     ROOT / "README.md",
@@ -364,18 +366,110 @@ def main():
             fail(f"Dangling texture references in {fname}: {sorted(dangling)}")
         referenced_textures |= refs
 
-    for gp_doc_name in [
-        "docs/gameplay/01-core-gameplay-proposal.md",
-        "docs/gameplay/02-interaction-and-controls.md",
-        "docs/gameplay/03-systems-recipes-and-upgrades.md",
-        "docs/gameplay/04-complete-level-designs.md",
-        "docs/gameplay/05-gameplay-completeness-and-logic-audit.md",
-    ]:
-        txt = (ROOT / gp_doc_name).read_text(encoding="utf-8")
-        doc_tex_refs = set(re.findall(r"`(TEX_[A-Z0-9_]+)`", txt))
-        dangling_doc = doc_tex_refs - tex_ids
-        if dangling_doc:
-            fail(f"Dangling texture references in {gp_doc_name}: {sorted(dangling_doc)}")
+    for md_path in REQUIRED_DOCS:
+        txt = md_path.read_text(encoding="utf-8")
+        for m in re.finditer(r"\bTEX_[A-Z0-9_/]+\b", txt):
+            tok = m.group(0)
+            if tok == "TEX_":
+                continue
+            if "/" in tok:
+                fail(f"Shorthand slash TEX token '{tok}' in {md_path.relative_to(ROOT)}")
+            elif tok not in tex_ids:
+                fail(f"Unknown TEX token '{tok}' in {md_path.relative_to(ROOT)}")
+        for pat, vset, lbl in [
+            (r"\bR\d{2}_[A-Z0-9_]+\b", set(rec_map.keys()), "RECIPE"),
+            (r"\bING_[A-Z0-9_]+\b", {i["id"] for i in recipes_doc.get("ingredients", [])}, "INGREDIENT"),
+            (r"\bUPG_(?:MEAT|WRAP|TOP|GRILL|SNACK|FRY|DRK|SOUP|STF|SEC|DEC)_\d{2}\b", set(upg_map.keys()), "UPGRADE"),
+            (r"\bNPC_[A-Z0-9_]+\b", npc_ids, "NPC"),
+        ]:
+            for m in re.finditer(pat, txt):
+                if m.group(0) not in vset:
+                    fail(f"Unknown {lbl} '{m.group(0)}' in {md_path.relative_to(ROOT)}")
+
+    # Check F: Save schema, preview HTML, asset builder & ALL 9 binary WebP + PixiJS JSON atlases!
+    save_schema_path = DATA_DIR / "save_schema.json"
+    if not save_schema_path.exists():
+        fail("Missing data/save_schema.json")
+    else:
+        ss_doc = json.loads(save_schema_path.read_text(encoding="utf-8"))
+        req_keys = set(ss_doc.get("required", []))
+        def_save = ss_doc.get("default_initial_save", {})
+        if not req_keys.issubset(def_save.keys()):
+            fail(f"save_schema.json default_initial_save missing keys: {sorted(req_keys - set(def_save.keys()))}")
+
+    for extra_file in [ROOT / "assets/preview-stacking.html", ROOT / "scripts/build_art_assets.py"]:
+        if not extra_file.exists():
+            fail(f"Missing required asset/pipeline file: {extra_file.relative_to(ROOT)}")
+
+    tex_by_id = {t["id"]: t for t in textures}
+    boot_atlases = {
+        "atlas_ui_hud", "atlas_workbench_food", "atlas_kitchen_common",
+        "atlas_characters_npcs", "atlas_vfx_props", "atlas_ch1_street",
+    }
+    boot_bytes = 0
+    total_atlas_bytes = 0
+    verified_atlas_frames = 0
+
+    for aname in sorted(atlas_set):
+        webp_path = ATLAS_DIR / f"{aname}.webp"
+        json_path = ATLAS_DIR / f"{aname}.json"
+        if not webp_path.exists() or not json_path.exists():
+            fail(f"Missing generated atlas files for {aname}")
+            continue
+        sz = webp_path.stat().st_size
+        total_atlas_bytes += sz
+        if aname in boot_atlases:
+            boot_bytes += sz
+
+        img = Image.open(webp_path).convert("RGBA")
+        iw, ih = img.size
+        pixi = json.loads(json_path.read_text(encoding="utf-8"))
+        frames_dict = pixi.get("frames", {})
+        anims_dict = pixi.get("animations", {})
+
+        atlas_items = [t for t in textures if t["atlas"] == aname]
+        packed_rects = []
+        for t in atlas_items:
+            tid = t["id"]
+            if t["frames"] == 1 and tid not in frames_dict:
+                fail(f"{aname}.json missing 1-frame alias key '{tid}'")
+            if t["frames"] > 1 and len(anims_dict.get(tid, [])) != t["frames"]:
+                fail(f"{aname}.json animation '{tid}' expected {t['frames']} frames")
+            for fi in range(t["frames"]):
+                fkey = f"{tid}_{fi}"
+                if fkey not in frames_dict:
+                    fail(f"{aname}.json missing frame '{fkey}'")
+                    continue
+                fe = frames_dict[fkey]
+                fr = fe["frame"]
+                fx, fy, fw, fh = fr["x"], fr["y"], fr["w"], fr["h"]
+                if fw != t["width"] or fh != t["height"]:
+                    fail(f"{aname}.json frame '{fkey}' size {fw}x{fh} != manifest {t['width']}x{t['height']}")
+                if fx < 0 or fy < 0 or fx + fw > iw or fy + fh > ih:
+                    fail(f"{aname}.json frame '{fkey}' out of image bounds ({iw}x{ih})")
+                anc = fe.get("anchor", {})
+                if abs(anc.get("x", -1) - t["pivot"][0]) > 1e-4 or abs(anc.get("y", -1) - t["pivot"][1]) > 1e-4:
+                    fail(f"{aname}.json frame '{fkey}' anchor mismatch")
+                # Check frame contains non-empty non-transparent pixel data
+                crop_alpha = img.crop((fx, fy, fx + fw, fy + fh)).getchannel("A")
+                if crop_alpha.getbbox() is None:
+                    fail(f"{aname}.webp frame '{fkey}' is completely blank/transparent!")
+                packed_rects.append((fkey, fx, fy, fx + fw, fy + fh))
+                verified_atlas_frames += 1
+
+        # Pairwise overlap check inside atlas
+        packed_rects.sort(key=lambda r: r[1])
+        for i in range(len(packed_rects)):
+            n1, x1a, y1a, x1b, y1b = packed_rects[i]
+            for j in range(i + 1, len(packed_rects)):
+                n2, x2a, y2a, x2b, y2b = packed_rects[j]
+                if x2a >= x1b:
+                    break
+                if not (y1b <= y2a or y2b <= y1a):
+                    fail(f"{aname}.json overlapping frames: {n1} and {n2}")
+
+    if boot_bytes > int(3.8 * 1024 * 1024):
+        fail(f"Boot 6 atlases exceed 3.8 MB budget: {boot_bytes / (1024*1024):.2f} MB")
 
     # Check B, C, E across all 20 campaign levels + 2P Co-op showcase map
     campaign = levels_doc.get("campaign_levels", [])
@@ -469,6 +563,9 @@ def main():
             "maps_bfs_and_closure_passed": len(campaign) + 1,
             "dynamic_gimmick_states_tested": dynamic_states_checked,
             "star3_feasibility_ratio_range": f"{min_ratio:.2f} .. {max_ratio:.2f}",
+            "binary_atlas_frames_verified": verified_atlas_frames,
+            "boot_6_atlases_webp_mb": f"{boot_bytes / (1024 * 1024):.2f} MB (< 3.80 MB)",
+            "all_9_atlases_webp_mb": f"{total_atlas_bytes / (1024 * 1024):.2f} MB",
         }
     )
 

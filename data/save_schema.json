@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PocketShawarmaSaveData",
+  "description": "H5 localStorage & WeChat/Douyin Mini-Game persistent player save data schema for Pocket Shawarma: Chaotic Diorama.",
+  "schema_version": "1.0.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "wallet_gold",
+    "owned_upgrades",
+    "bonus_menu_toggles",
+    "campaign_records",
+    "endless_record",
+    "tutorial_completed_flags",
+    "settings",
+    "updated_at_ms"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "wallet_gold": { "type": "integer", "minimum": 0 },
+    "owned_upgrades": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^UPG_[A-Z]+_\\d{2}$" }
+    },
+    "bonus_menu_toggles": {
+      "type": "object",
+      "properties": {
+        "UPG_TOP_03": { "type": "boolean" },
+        "UPG_GRILL_01": { "type": "boolean" },
+        "UPG_TOP_05": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "campaign_records": {
+      "type": "object",
+      "patternProperties": {
+        "^[1-4]-[1-5]$": {
+          "type": "object",
+          "required": ["stars", "best_score", "first_clear_claimed", "three_star_claimed"],
+          "properties": {
+            "stars": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "best_score": { "type": "integer", "minimum": 0 },
+            "first_clear_claimed": { "type": "boolean" },
+            "three_star_claimed": { "type": "boolean" }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "endless_record": {
+      "type": "object",
+      "required": ["unlocked", "best_wave", "best_score"],
+      "properties": {
+        "unlocked": { "type": "boolean" },
+        "best_wave": { "type": "integer", "minimum": 0 },
+        "best_score": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tutorial_completed_flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string" }
+    },
+    "settings": {
+      "type": "object",
+      "required": ["control_mode", "sfx_volume", "bgm_volume", "voice_meme_enabled", "haptics_enabled"],
+      "properties": {
+        "control_mode": { "type": "string", "enum": ["tap_to_move", "virtual_joystick"] },
+        "sfx_volume": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "bgm_volume": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "voice_meme_enabled": { "type": "boolean" },
+        "haptics_enabled": { "type": "boolean" }
+      }
+    },
+    "updated_at_ms": { "type": "integer", "minimum": 0 }
+  },
+  "default_initial_save": {
+    "schema_version": "1.0.0",
+    "wallet_gold": 0,
+    "owned_upgrades": [],
+    "bonus_menu_toggles": {
+      "UPG_TOP_03": true,
+      "UPG_GRILL_01": true,
+      "UPG_TOP_05": true
+    },
+    "campaign_records": {},
+    "endless_record": {
+      "unlocked": false,
+      "best_wave": 0,
+      "best_score": 0
+    },
+    "tutorial_completed_flags": [],
+    "settings": {
+      "control_mode": "tap_to_move",
+      "sfx_volume": 0.85,
+      "bgm_volume": 0.65,
+      "voice_meme_enabled": true,
+      "haptics_enabled": true
+    },
+    "updated_at_ms": 0
+  }
+}

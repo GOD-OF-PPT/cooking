@@ -21,12 +21,12 @@
   "textures": [
     {
       "id": "TEX_ENV_TILT_SHIFT_VIGNETTE",
-      "name_cn": "移轴微距上下虚化暗角",
+      "name_cn": "移轴微距上下虚化暗角(@1x 2x拉伸)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Shared_Diorama",
       "atlas": "atlas_vfx_props",
-      "width": 750,
-      "height": 260,
+      "width": 375,
+      "height": 130,
       "pivot": [
         0.5,
         0.5
@@ -37,16 +37,17 @@
       "stack_order": 90,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "顶部与底端微弱暖色暗角边缘，增强玩具模型微距景深"
+      "visual_spec": "顶部与底端微弱暖色暗角边缘(@1x平滑2x缩放增强移轴虚化)",
+      "display_scale": 2.0
     },
     {
       "id": "TEX_ENV_BOX_DROP_SHADOW",
-      "name_cn": "微缩箱庭桌面大投影",
+      "name_cn": "微缩箱庭桌面大投影(@1x 2x柔化)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Shared_Diorama",
       "atlas": "atlas_vfx_props",
-      "width": 720,
-      "height": 120,
+      "width": 360,
+      "height": 60,
       "pivot": [
         0.5,
         0.5
@@ -57,7 +58,8 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "微缩箱庭投射在底层桌面上的柔软椭圆接触投影"
+      "visual_spec": "微缩箱庭投射在底层桌面上的柔软椭圆接触投影(@1x线性放大2x)",
+      "display_scale": 2.0
     },
     {
       "id": "TEX_ENV_TABLETOP_TRIM_WOOD",
@@ -101,12 +103,12 @@
     },
     {
       "id": "TEX_CH1_BACKDROP_TABLE",
-      "name_cn": "第1章暖咖啡微缩桌面背景",
+      "name_cn": "第1章暖咖啡微缩桌面背景(@1x景深)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Ch1_Street",
       "atlas": "atlas_ch1_street",
-      "width": 750,
-      "height": 1334,
+      "width": 375,
+      "height": 667,
       "pivot": [
         0.5,
         0.5
@@ -117,7 +119,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "深暖咖啡色木桌纹理背景，带柔和左上暖光渐变"
+      "visual_spec": "深暖咖啡色木桌纹理背景，@1x线性2x放大天然呈现移轴微距虚化"
     },
     {
       "id": "TEX_CH1_STREET_SKY_EXT",
@@ -461,12 +463,12 @@
     },
     {
       "id": "TEX_CH2_BACKDROP_ROAD",
-      "name_cn": "第2章柏油高速路面背景",
+      "name_cn": "第2章柏油高速路面背景(@1x景深)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Ch2_Truck",
       "atlas": "atlas_ch2_truck",
-      "width": 750,
-      "height": 1334,
+      "width": 375,
+      "height": 667,
       "pivot": [
         0.5,
         0.5
@@ -477,7 +479,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "深蓝灰柏油马路背景#2C3540，带微弱胎痕质感"
+      "visual_spec": "深蓝灰柏油马路背景#2C3540，@1x平滑2x放大强化高速运动景深"
     },
     {
       "id": "TEX_CH2_ROAD_LANE_MARK",
@@ -821,12 +823,12 @@
     },
     {
       "id": "TEX_CH3_BACKDROP_OCEAN",
-      "name_cn": "第3章深海波涛背景",
+      "name_cn": "第3章深海波涛背景(@1x景深)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Ch3_Pirate",
       "atlas": "atlas_ch3_pirate",
-      "width": 750,
-      "height": 1334,
+      "width": 375,
+      "height": 667,
       "pivot": [
         0.5,
         0.5
@@ -837,7 +839,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "深青蓝海洋背景#164E63，带手绘波纹肌理"
+      "visual_spec": "深青蓝海洋背景#164E63，@1x平滑2x放大凸显微缩海盗船焦点"
     },
     {
       "id": "TEX_CH3_OCEAN_WAVE_ANIM",
@@ -1181,12 +1183,12 @@
     },
     {
       "id": "TEX_CH4_BACKDROP_CAVERN",
-      "name_cn": "第4章暗紫火山岩窟背景",
+      "name_cn": "第4章暗紫火山岩窟背景(@1x景深)",
       "category": "01_DIORAMA_ENV",
       "subcategory": "Ch4_Volcano",
       "atlas": "atlas_ch4_volcano",
-      "width": 750,
-      "height": 1334,
+      "width": 375,
+      "height": 667,
       "pivot": [
         0.5,
         0.5
@@ -1197,7 +1199,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "深紫黑火山秘境背景#1E1018，底部泛起暖红熔岩漫反射"
+      "visual_spec": "深紫黑火山秘境背景#1E1018，@1x平滑2x放大柔和烘托底部熔岩光"
     },
     {
       "id": "TEX_CH4_LAVA_ABYSS_ANIM",
@@ -1505,8 +1507,8 @@
       "category": "01_DIORAMA_ENV",
       "subcategory": "Ch4_Volcano",
       "atlas": "atlas_ch4_volcano",
-      "width": 256,
-      "height": 256,
+      "width": 180,
+      "height": 180,
       "pivot": [
         0.5,
         0.5
@@ -1517,7 +1519,7 @@
       "stack_order": 22,
       "z_offset_px": 0,
       "frames": 4,
-      "visual_spec": "4帧徐徐飘升的金橙火星粒子薄层"
+      "visual_spec": "4帧徐徐飘升的金橙火星粒子薄层(可平铺拉伸)"
     },
     {
       "id": "TEX_CH4_SULTAN_BANNER",
@@ -9481,12 +9483,12 @@
     },
     {
       "id": "TEX_VFX_KITCHEN_SPOTLIGHT",
-      "name_cn": "厨房顶部暖阳光柱光锥",
+      "name_cn": "厨房顶部暖阳光柱光锥(@1x柔光)",
       "category": "07_VFX_LIGHTING",
       "subcategory": "VFX_Light",
       "atlas": "atlas_vfx_props",
-      "width": 360,
-      "height": 420,
+      "width": 180,
+      "height": 210,
       "pivot": [
         0.5,
         0.0
@@ -9497,27 +9499,34 @@
       "stack_order": 5,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "极轻柔12%透明左上45°暖日光束"
+      "visual_spec": "极轻柔12%透明左上45°暖日光束(@1x线性放大2x)",
+      "display_scale": 2.0
     },
     {
       "id": "TEX_VFX_RUSH_SUNSET_VIGNETTE",
-      "name_cn": "最后30秒高峰红金紧张边缘光",
+      "name_cn": "最后30秒高峰红金紧张边缘光(九宫格)",
       "category": "07_VFX_LIGHTING",
       "subcategory": "VFX_Light",
       "atlas": "atlas_vfx_props",
-      "width": 750,
-      "height": 1334,
+      "width": 256,
+      "height": 256,
       "pivot": [
         0.5,
         0.5
       ],
       "render_layer": "L07_World_VFX_Lighting",
       "stack_group": "SG_VFX_LIGHT",
-      "stack_role": "vfx_add",
+      "stack_role": "ui_9slice",
       "stack_order": 88,
       "z_offset_px": 0,
       "frames": 2,
-      "visual_spec": "尾声倒计时脉冲呼吸的微红紧张屏幕边框"
+      "visual_spec": "尾声倒计时脉冲呼吸的微红紧张屏幕边框，九宫格[80,80,80,80]全屏无损拉伸",
+      "slice9": [
+        80,
+        80,
+        80,
+        80
+      ]
     },
     {
       "id": "TEX_VFX_FEVER_CONFETTI",
@@ -9525,8 +9534,8 @@
       "category": "07_VFX_LIGHTING",
       "subcategory": "VFX_Light",
       "atlas": "atlas_vfx_props",
-      "width": 256,
-      "height": 256,
+      "width": 192,
+      "height": 192,
       "pivot": [
         0.5,
         0.5
@@ -9537,7 +9546,7 @@
       "stack_order": 85,
       "z_offset_px": 0,
       "frames": 4,
-      "visual_spec": "4帧飘落金红紫绿五彩庆典纸屑"
+      "visual_spec": "4帧飘落金红紫绿五彩庆典纸屑(可平铺)"
     },
     {
       "id": "TEX_VFX_ANGRY_STEAM_PUFF",
@@ -11579,12 +11588,12 @@
     },
     {
       "id": "TEX_UI_SPLASH_BG_DIORAMA",
-      "name_cn": "主菜单全景微缩厨房主视觉背景",
+      "name_cn": "主菜单全景微缩厨房主视觉背景(@1x)",
       "category": "08_UI_HUD_MENUS",
       "subcategory": "UI_Menus",
       "atlas": "atlas_ui_hud",
-      "width": 750,
-      "height": 1334,
+      "width": 375,
+      "height": 667,
       "pivot": [
         0.5,
         0.5
@@ -11595,7 +11604,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉"
+      "visual_spec": "融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉(@1x 2x铺满屏)"
     },
     {
       "id": "TEX_UI_RECIPE_CARD_ROW_9S",

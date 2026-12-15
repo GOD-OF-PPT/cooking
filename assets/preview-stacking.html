@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>胡闹沙威玛：微缩贴图堆叠与 9 大图集实时预览器</title>
+  <style>
+    :root { --bg:#1f1612; --card:#2d201a; --border:#5c3d2e; --accent:#f59e0b; --text:#fef3c7; --muted:#d6b99c; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+    h1 { margin:0 0 8px; font-size:22px; color:var(--accent); }
+    p.sub { margin:0 0 18px; color:var(--muted); font-size:13px; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    .card h2 { margin:0 0 10px; font-size:16px; color:#fde047; }
+    canvas { background:#3a2921; border:1px solid #6e4730; border-radius:8px; display:block; margin:0 auto 10px; max-width:100%; }
+    .controls { display:flex; flex-wrap:wrap; gap:8px; font-size:12px; }
+    label { background:#3e2b22; padding:4px 8px; border-radius:6px; cursor:pointer; user-select:none; border:1px solid #6e4730; }
+    select { background:#3e2b22; color:var(--text); border:1px solid var(--accent); padding:6px 10px; border-radius:6px; font-size:13px; margin-bottom:10px; }
+    .status { font-size:12px; color:#86efac; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <h1>《胡闹沙威玛：微缩厨房》四级贴图堆叠 &amp; 9 大图集预览器</h1>
+  <p class="sub">使用本地静态服务器打开（例如 <code>python3 -m http.server 8080</code> 后访问 <code>/assets/preview-stacking.html</code>），实时加载 <code>assets/atlases/*.webp + *.json</code> 验证全部 603 项（1,046 帧）贴图堆叠效果。</p>
+  <div id="status" class="status">正在加载 9 张 PixiJS WebP 图集...</div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. 下区案板 14 层沙威玛卷饼实时堆叠</h2>
+      <canvas id="wrapCanvas" width="300" height="260"></canvas>
+      <div class="controls" id="wrapControls"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 中区 12 层旋转烤肉柱 &amp; 三明治容器堆叠</h2>
+      <canvas id="stackCanvas" width="360" height="260"></canvas>
+      <div class="controls">
+        <label>烤肉柱剩余肉量 <input id="spitWidth" type="range" min="0" max="100" value="100" /></label>
+        <label><input id="spitAuto" type="checkbox" checked /> 满级红外切肉机</label>
+        <label><input id="fryKetchup" type="checkbox" checked /> 薯条加番茄酱</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. 全量 9 张 PixiJS 图集（1024×2048）实时检视</h2>
+      <select id="atlasSelect"></select>
+      <div id="atlasInfo" style="font-size:12px;color:#d6b99c;margin-bottom:8px;"></div>
+      <canvas id="atlasCanvas" width="340" height="680"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const ATLAS_NAMES = [
+      "atlas_ui_hud", "atlas_workbench_food", "atlas_kitchen_common",
+      "atlas_characters_npcs", "atlas_vfx_props",
+      "atlas_ch1_street", "atlas_ch2_truck", "atlas_ch3_pirate", "atlas_ch4_volcano"
+    ];
+    const atlases = {};
+    const wrapState = {
+      L02_MAYO: true, L03_MEAT: true, DOUBLE_MEAT: false, L04_FRIES: true,
+      L05_PICKLES: true, L06_TOMATO: true, L07_CHEESE: false,
+      L08_POM: true, L09_HARISSA: false, ROLLED: false, GRILLED: false, SLEEVE: false
+    };
+
+    async function loadAtlas(name) {
+      const json = await fetch(`./atlases/${name}.json`).then(r => r.json());
+      const img = new Image();
+      img.src = `./atlases/${name}.webp`;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      atlases[name] = { json, img };
+    }
+
+    function drawTex(ctx, atlasName, frameKey, cx, cy, scaleX = 1, scaleY = 1) {
+      const a = atlases[atlasName];
+      if (!a) return;
+      const entry = a.json.frames[frameKey] || a.json.frames[`${frameKey}_0`];
+      if (!entry) return;
+      const { x, y, w, h } = entry.frame;
+      const ax = entry.anchor ? entry.anchor.x : 0.5;
+      const ay = entry.anchor ? entry.anchor.y : 0.5;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scaleX, scaleY);
+      ctx.drawImage(a.img, x, y, w, h, -w * ax, -h * ay, w, h);
+      ctx.restore();
+    }
+
+    function renderWrap() {
+      const ctx = document.getElementById("wrapCanvas").getContext("2d");
+      ctx.clearRect(0, 0, 300, 260);
+      drawTex(ctx, "atlas_workbench_food", "TEX_WB_ROLLING_MAT", 150, 130);
+      drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L00_SHADOW", 150, 136);
+      if (!wrapState.ROLLED) {
+        drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L01_TORTILLA_OPEN", 150, 134);
+        if (wrapState.L02_MAYO) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L02_MAYO_SMEAR", 150, 132);
+        if (wrapState.L03_MEAT) drawTex(ctx, "atlas_workbench_food", wrapState.DOUBLE_MEAT ? "TEX_WRAP_L03_MEAT_2X" : "TEX_WRAP_L03_MEAT_1X", 150, 130);
+        if (wrapState.L04_FRIES) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L04_FRIES_FILL", 150, 128);
+        if (wrapState.L05_PICKLES) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L05_PICKLES", 150, 126);
+        if (wrapState.L06_TOMATO) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L06_TOMATO_ONION", 150, 124);
+        if (wrapState.L07_CHEESE) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L07_CHEESE_SLICE", 150, 122);
+        if (wrapState.L08_POM) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L08_POMEGRANATE", 150, 120);
+        if (wrapState.L09_HARISSA) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L09_HARISSA_SPICY", 150, 118);
+      } else {
+        if (wrapState.SLEEVE) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L12_SLEEVE_BACK", 150, 152);
+        drawTex(ctx, "atlas_workbench_food", wrapState.GRILLED ? "TEX_WRAP_L11_ROLLED_GRILLED" : "TEX_WRAP_L11_ROLLED_PLAIN", 150, 140);
+        if (wrapState.SLEEVE) drawTex(ctx, "atlas_workbench_food", "TEX_WRAP_L13_SLEEVE_FRONT", 150, 152);
+      }
+    }
+
+    let tick = 0;
+    function renderSpitAndContainers() {
+      const ctx = document.getElementById("stackCanvas").getContext("2d");
+      ctx.clearRect(0, 0, 360, 260);
+      const f4 = Math.floor(tick / 12) % 4;
+      const f2 = Math.floor(tick / 16) % 2;
+      const pct = Number(document.getElementById("spitWidth").value) / 100;
+      const sx = 95, sy = 215;
+      drawTex(ctx, "atlas_kitchen_common", "TEX_ST_SPIT_SLICE_00_AO", sx, sy);
+      drawTex(ctx, "atlas_kitchen_common", "TEX_ST_SPIT_SLICE_01_BASE", sx, sy);
+      drawTex(ctx, "atlas_kitchen_common", `TEX_ST_SPIT_SLICE_03_BURNER_GLOW_${f2}`, sx, sy - 32);
+      drawTex(ctx, "atlas_kitchen_common", pct > 0.6 ? "TEX_ST_SPIT_SLICE_02_DRIP_FULL" : (pct > 0 ? "TEX_ST_SPIT_SLICE_02_DRIP_HALF" : "TEX_ST_SPIT_SLICE_02_DRIP_EMPTY"), sx, sy - 26);
+      if (pct <= 0.02) {
+        drawTex(ctx, "atlas_kitchen_common", "TEX_ST_SPIT_SKEWER_BARE", sx, sy - 34);
+      } else {
+        const rings = ["04_MEAT_BOT","05_MEAT_L2","06_MEAT_L3","07_MEAT_L4","08_MEAT_L5","09_MEAT_TOP"];
+        rings.forEach((r, idx) => {
+          const rf = (f4 + idx) % 4;
+          drawTex(ctx, "atlas_kitchen_common", `TEX_ST_SPIT_SLICE_${r}_${rf}`, sx, sy - 38 - idx * 10, 0.45 + 0.55 * pct, 1);
+        });
+      }
+      drawTex(ctx, "atlas_kitchen_common", "TEX_ST_SPIT_SLICE_10_CAP", sx, sy - 98);
+      if (document.getElementById("spitAuto").checked) {
+        drawTex(ctx, "atlas_kitchen_common", `TEX_SPIT_CUTTER_AUTO_LV3_${f4}`, sx, sy - 48);
+      }
+
+      // Sandwich 1: Fry Box
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_FRYBOX_SHADOW", 225, 118);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_FRYBOX_BACK", 225, 112);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_FRYBOX_FILL_GOLD", 225, 96);
+      if (document.getElementById("fryKetchup").checked) drawTex(ctx, "atlas_workbench_food", "TEX_CONT_FRYBOX_KETCHUP", 225, 76);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_FRYBOX_FRONT", 225, 114);
+
+      // Sandwich 2: Cola Cup
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_CUP_SHADOW", 315, 118);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_CUP_BACK", 315, 114);
+      drawTex(ctx, "atlas_workbench_food", `TEX_CONT_CUP_LIQUID_COLA_${f2}`, 315, 108);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_CUP_ICE_CUBES", 315, 52);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_CUP_FRONT_GLOSS", 315, 114);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_CUP_LID_STRAW", 315, 38);
+
+      // Sandwich 3: Lentil Soup Bowl
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_SOUP_SHADOW", 270, 218);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_SOUP_BOWL_BACK", 270, 212);
+      drawTex(ctx, "atlas_workbench_food", `TEX_CONT_SOUP_FILL_LENTIL_${f2}`, 270, 192);
+      drawTex(ctx, "atlas_workbench_food", "TEX_CONT_SOUP_BOWL_FRONT", 270, 214);
+      drawTex(ctx, "atlas_workbench_food", `TEX_CONT_SOUP_STEAM_TOP_${f4}`, 270, 178);
+
+      tick++;
+      requestAnimationFrame(renderSpitAndContainers);
+    }
+
+    function renderSelectedAtlas(name) {
+      const a = atlases[name];
+      const ctx = document.getElementById("atlasCanvas").getContext("2d");
+      ctx.clearRect(0, 0, 340, 680);
+      ctx.drawImage(a.img, 0, 0, 340, 680);
+      document.getElementById("atlasInfo").textContent =
+        `${name}.webp | ${a.json.meta.size.w}×${a.json.meta.size.h} | ${a.json.meta.texture_count} 项独立贴图 / ${a.json.meta.frame_count} 帧`;
+    }
+
+    (async () => {
+      const wrapCtrl = document.getElementById("wrapControls");
+      Object.keys(wrapState).forEach(k => {
+        const lbl = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = wrapState[k];
+        cb.onchange = () => { wrapState[k] = cb.checked; renderWrap(); };
+        lbl.append(cb, " " + k);
+        wrapCtrl.append(lbl);
+      });
+      const sel = document.getElementById("atlasSelect");
+      ATLAS_NAMES.forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; sel.append(o); });
+      sel.onchange = () => renderSelectedAtlas(sel.value);
+
+      await Promise.all(ATLAS_NAMES.map(loadAtlas));
+      document.getElementById("status").textContent = "已成功加载全部 9 张生产 WebP 图集（603 项贴图 / 1,046 帧）！";
+      renderWrap();
+      renderSelectedAtlas(ATLAS_NAMES[0]);
+      renderSpitAndContainers();
+    })();
+  </script>
+</body>
+</html>

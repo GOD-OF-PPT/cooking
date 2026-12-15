@@ -58,8 +58,8 @@ $$\text{zIndex} = \text{round}(\text{footY}) \times 100 + \text{localSliceOrder}
 | :---: | :--- | :--- | :---: | :--- |
 | `0` | `static_bake` | `TEX_ST_SPIT_SLICE_00_AO` | `0` | 地面柔和接触阴影（合批进静态底壳） |
 | `1` | `static_bake` | `TEX_ST_SPIT_SLICE_01_BASE` | `0` | 不锈钢底座柜体与切面厚度（128×160） |
-| `2` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_02_DRIP_EMPTY/HALF/FULL` | `26` | 底部接肉盘，随当前存肉量切换空/半满/堆满焦香肉片 3 态 |
-| `3` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_03_BURNER_OFF/GLOW` | `32` | 后方陶瓷红外发热管，工作中泛起橙红呼吸微光（2 帧） |
+| `2` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_02_DRIP_EMPTY` / `TEX_ST_SPIT_SLICE_02_DRIP_HALF` / `TEX_ST_SPIT_SLICE_02_DRIP_FULL` | `26` | 底部接肉盘，随当前存肉量切换空/半满/堆满焦香肉片 3 态 |
+| `3` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_03_BURNER_OFF` / `TEX_ST_SPIT_SLICE_03_BURNER_GLOW` | `32` | 后方陶瓷红外发热管，工作中泛起橙红呼吸微光（2 帧） |
 | `4` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_04_MEAT_BOT` | `38` | 底部最窄肉环（4 帧旋转纹路），随肉量按 `scaleX` 从 `1.0 -> 0.45` 收缩 |
 | `5` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_05_MEAT_L2` | `48` | 第 2 层锥形肉环（相位错开 1 帧营造螺旋烤肉纹） |
 | `6` | `dynamic_slice` | `TEX_ST_SPIT_SLICE_06_MEAT_L3` | `58` | 第 3 层锥形肉环 |

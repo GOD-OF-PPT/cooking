@@ -44,7 +44,11 @@
 | [data/upgrades.json](data/upgrades.json) | 升级配置 | 7 大分支 28 个升级节点的金币、前置、机制增量与贴图替换映射 |
 | [data/npcs.json](data/npcs.json) | 角色配置 | 厨师、帮工、顾客与突发事件 NPC 的属性、AI 优先级与纸娃娃贴图层级映射 |
 | [data/levels.json](data/levels.json) | 关卡配置 | 20 关完整主线 + 无尽/双人特殊模式的网格坐标、机关参数、波次与星级 JSON |
-| [scripts/verify_specs.py](scripts/verify_specs.py) | 校验工具 | 自动化交叉完整性校验脚本，验证文档无遗漏且所有业务配置引用的贴图 ID 在全量枚举中 100% 闭合 |
+| [data/save_schema.json](data/save_schema.json) | 存档规范 | H5 `localStorage` 与微信/抖音小游戏本地存档 JSON Schema 与默认初始存档 |
+| [assets/atlases/](assets/atlases/) | 贴图资源 | **9 张 `1024×2048` PixiJS v8 生产 WebP 图集 + JSON 描述文件**（实产全部 603 项贴图 / 1,046 帧，首包 6 图集仅 `1.14 MB`，全量 9 图集 `1.62 MB`） |
+| [assets/preview-stacking.html](assets/preview-stacking.html) | 堆叠预览 | 零依赖 H5 Canvas 实时预览器：交互测试 14 层卷饼叠料、12 层旋转烤肉柱、三明治容器与 9 大图集 |
+| [scripts/build_art_assets.py](scripts/build_art_assets.py) | 图集构建 | 确定性 2.5D 风格化贴图渲染与 MaxRects Best-Short-Side-Fit PixiJS 图集打包工具 |
+| [scripts/verify_specs.py](scripts/verify_specs.py) | 校验工具 | 四支柱自动化完整性校验脚本：覆盖文档、数据表、21 图多态 BFS、经济模型及 9 张二进制 WebP/JSON 图集像素级装箱校验 |
 
 ---
 
@@ -72,7 +76,8 @@ python3 scripts/verify_specs.py
 1. 检查全部 10 篇核心 Markdown 文档非空且不含 `TODO` / `TBD` / `待补充` / `其余同上` 等截断占位符；
 2. 检查 `data/textures.json` 含 `>= 600` 条合法贴图资产，且与 `data/textures.csv`、`docs/art/03-full-texture-enumeration.md` 100% 同步；
 3. 检查 `recipes.json`、`upgrades.json`、`npcs.json`、`levels.json` 及文档中引用的每一条 `texture_id` 均存在于 `textures.json`；
-4. 检查全部 20 关主线 + 2P 联机地图的 **菜谱-工位双射闭合**（零缺失工位、零闲置工位）、**多态 BFS 正交可达性**（常态 / 裂隙与浮桥沉没分裂态 / 海盗船左右倾斜态 / 火山传送门互换态）、**分岛传菜与消防安全闭合**、**卷饼位掩码唯一性**、**28 节点升级 DAG 无环性**，以及 **20 关经济模拟三星可达性（`0.65 <= star3 / 理论满分 <= 0.86`）**。
+4. 检查全部 20 关主线 + 2P 联机地图的 **菜谱-工位双射闭合**（零缺失工位、零闲置工位）、**多态 BFS 正交可达性**（常态 / 裂隙与浮桥沉没分裂态 / 海盗船左右倾斜态 / 火山传送门互换态）、**分岛传菜与消防安全闭合**、**卷饼位掩码唯一性**、**28 节点升级 DAG 无环性**，以及 **20 关经济模拟三星可达性（`0.65 <= star3 / 理论满分 <= 0.86`）**；
+5. 检查 `data/save_schema.json`、`assets/preview-stacking.html`、`scripts/build_art_assets.py` 及 **`assets/atlases/` 下全部 9 张 `.webp` + `.json` 二进制图集**：逐帧校验 `1,046` 个帧矩形边界合法、零重叠、锚点与尺寸 100% 匹配、帧内像素非空透明，且首包 6 图集总计 `< 3.8 MB`。
 
 ---
 
