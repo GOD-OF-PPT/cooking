@@ -1,0 +1,6529 @@
+{
+  "schema_version": "1.0.0",
+  "total_campaign_levels": 20,
+  "symbol_legend": {
+    ".": {
+      "type": "FLOOR",
+      "name_cn": "普通可通行地砖",
+      "texture_id": null
+    },
+    "#": {
+      "type": "COUNTER",
+      "name_cn": "标准空白操作台面",
+      "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+    },
+    "P": {
+      "type": "PASS",
+      "name_cn": "中央传菜补料台（直通下区案板）",
+      "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+    },
+    "S": {
+      "type": "SPIT",
+      "name_cn": "旋转沙威玛烤肉柱",
+      "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+    },
+    "T": {
+      "type": "CRATE_TORTILLA",
+      "name_cn": "面饼皮原料箱",
+      "texture_id": "TEX_CRATE_TOP_TORTILLA"
+    },
+    "K": {
+      "type": "CRATE_PICKLE",
+      "name_cn": "酸黄瓜与酱料补给箱",
+      "texture_id": "TEX_CRATE_TOP_PICKLE"
+    },
+    "O": {
+      "type": "CRATE_POTATO",
+      "name_cn": "生马铃薯原料箱",
+      "texture_id": "TEX_CRATE_TOP_POTATO"
+    },
+    "V": {
+      "type": "CRATE_VEG",
+      "name_cn": "鲜番茄洋葱原料箱",
+      "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+    },
+    "H": {
+      "type": "CRATE_CHEESE",
+      "name_cn": "切达芝士冷藏箱",
+      "texture_id": "TEX_CRATE_TOP_CHEESE"
+    },
+    "C": {
+      "type": "CUTBOARD",
+      "name_cn": "切菜板工位",
+      "texture_id": "TEX_ST_CUTBOARD_LV1"
+    },
+    "F": {
+      "type": "FRYER",
+      "name_cn": "油炸锅（高危起火）",
+      "texture_id": "TEX_ST_FRYER_BODY_LV1"
+    },
+    "G": {
+      "type": "GRILL",
+      "name_cn": "帕尼尼压烤盘（高危起火）",
+      "texture_id": "TEX_ST_GRILL_BODY_LV1"
+    },
+    "D": {
+      "type": "DRINK",
+      "name_cn": "冰饮冷柜 / 现打可乐机",
+      "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+    },
+    "B": {
+      "type": "SNACK",
+      "name_cn": "克比与巴斯布萨保温台",
+      "texture_id": "TEX_ST_SNACK_WARMER"
+    },
+    "U": {
+      "type": "SOUP",
+      "name_cn": "香料扁豆汤锅（高危起火）",
+      "texture_id": "TEX_ST_SOUP_POT_LV1"
+    },
+    "W": {
+      "type": "SINK",
+      "name_cn": "洗碗水槽与脏碗回流口",
+      "texture_id": "TEX_ST_SINK_CABINET"
+    },
+    "E": {
+      "type": "EXTINGUISHER",
+      "name_cn": "泡沫灭火器挂架",
+      "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+    },
+    "X": {
+      "type": "TRASH",
+      "name_cn": "废料桶/老头零食口",
+      "texture_id": "TEX_ST_TRASH_BIN_BODY"
+    },
+    "1": {
+      "type": "SPAWN_P1",
+      "name_cn": "主角主厨出生格（安全重生点）",
+      "texture_id": "TEX_CHEF_MAIN_BODY_S"
+    },
+    "2": {
+      "type": "SPAWN_AI",
+      "name_cn": "老头帮工 / 2P副厨出生格",
+      "texture_id": "TEX_NPC_OLDMAN_BODY_S"
+    },
+    "~": {
+      "type": "GAP_VOID",
+      "name_cn": "分离裂隙 / 海面 / 岩浆深渊（不可走，可抛投生料）",
+      "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+    },
+    ">": {
+      "type": "CONV_R",
+      "name_cn": "向右输送传送带",
+      "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+    },
+    "<": {
+      "type": "CONV_L",
+      "name_cn": "向左输送传送带",
+      "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+    },
+    "^": {
+      "type": "CONV_U",
+      "name_cn": "向上输送传送带",
+      "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+    },
+    "v": {
+      "type": "CONV_D",
+      "name_cn": "向下输送传送带",
+      "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+    },
+    "R": {
+      "type": "SWITCH_REV",
+      "name_cn": "传送带反转脚踏开关",
+      "texture_id": "TEX_GIM_SWITCH_FLOOR_UP"
+    },
+    "Z": {
+      "type": "CROSSWALK",
+      "name_cn": "横穿行人斑马线通道",
+      "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+    },
+    "=": {
+      "type": "SLIDE_RAIL",
+      "name_cn": "海盗船可滑动灶台横轨",
+      "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+    },
+    "I": {
+      "type": "ICE_FLOOR",
+      "name_cn": "湿滑打滑冰面地砖",
+      "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+    },
+    "M": {
+      "type": "RAT_HOLE",
+      "name_cn": "偷菜老鼠刷新洞口",
+      "texture_id": "TEX_GIM_RAT_HOLE_WALL"
+    },
+    "@": {
+      "type": "TURNTABLE",
+      "name_cn": "中央指南针旋转转盘格",
+      "texture_id": "TEX_GIM_TURNTABLE_RING"
+    },
+    "A": {
+      "type": "PORTAL_A",
+      "name_cn": "青色飞毯传送门A对",
+      "texture_id": "TEX_GIM_PORTAL_A_BASE"
+    },
+    "Q": {
+      "type": "PORTAL_B",
+      "name_cn": "紫红飞毯传送门B对",
+      "texture_id": "TEX_GIM_PORTAL_B_BASE"
+    },
+    "L": {
+      "type": "LAVA_GRATE",
+      "name_cn": "周期喷发熔岩格栅",
+      "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+    },
+    "N": {
+      "type": "SINK_TILE",
+      "name_cn": "踩踏1.5s沉降玄武岩浮砖",
+      "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+    }
+  },
+  "campaign_levels": [
+    {
+      "id": "1-1",
+      "chapter": 1,
+      "chapter_name": "第1章：街角初创店",
+      "title": "沙威玛开张大吉",
+      "is_boss": false,
+      "duration_sec": 150,
+      "recommended_upgrade_tier": "Lv0 纯初始手搓",
+      "theme_textures": {
+        "chapter_name": "第1章：街角初创店",
+        "atlas": "atlas_ch1_street",
+        "backdrop": "TEX_CH1_BACKDROP_TABLE",
+        "plinth": "TEX_CH1_PLINTH_FRONT",
+        "floor_a": "TEX_CH1_FLOOR_TILE_A",
+        "floor_b": "TEX_CH1_FLOOR_TILE_B",
+        "wall": "TEX_CH1_WALL_BACK_BASE",
+        "counter_body": "TEX_ST_COUNTER_BODY_WOOD"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKT##",
+          "#......#",
+          "#.1....#",
+          "#......#",
+          "#..##..#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": []
+      },
+      "unlocked_recipes": [
+        "R01_CLASSIC_WRAP",
+        "R02_TRADITIONAL_WRAP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_MANUAL_COIN",
+          "name": "手工划收金币教学",
+          "period_sec": 0,
+          "telegraph_sec": 10,
+          "desc": "打烊前10秒闪烁提示划收柜台散落金币，建立核心肌肉记忆"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "开局教学(0:00-0:45)",
+          "interval_sec": 13,
+          "max_concurrent": 2,
+          "special_events": "前2单强制为经典纯肉卷引导铺饼/加肉/卷起/收币"
+        },
+        {
+          "phase": "午市客流(0:45-1:45)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "混入传统黄瓜白酱沙威玛，肉槽首次见底触发切肉指引"
+        },
+        {
+          "phase": "晚间小高峰(1:45-2:30)",
+          "interval_sec": 8,
+          "max_concurrent": 3,
+          "special_events": "最后10秒未收金币高亮警报"
+        }
+      ],
+      "stars": {
+        "star1": 220,
+        "star2": 360,
+        "star3": 500
+      },
+      "first_clear_gold": 150,
+      "strategy_note": "开局先在烤肉柱削满6份肉入传菜台，利用顺畅中央动线保持3连击即可轻松三星。"
+    },
+    {
+      "id": "1-2",
+      "chapter": 1,
+      "chapter_name": "第1章：街角初创店",
+      "title": "滋滋薯条与初火警报",
+      "is_boss": false,
+      "duration_sec": 165,
+      "recommended_upgrade_tier": "双刃刀或配料槽Lv1",
+      "theme_textures": {
+        "chapter_name": "第1章：街角初创店",
+        "atlas": "atlas_ch1_street",
+        "backdrop": "TEX_CH1_BACKDROP_TABLE",
+        "plinth": "TEX_CH1_PLINTH_FRONT",
+        "floor_a": "TEX_CH1_FLOOR_TILE_A",
+        "floor_b": "TEX_CH1_FLOOR_TILE_B",
+        "wall": "TEX_CH1_WALL_BACK_BASE",
+        "counter_body": "TEX_ST_COUNTER_BODY_WOOD"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKT##",
+          "O......#",
+          "C.1..2.#",
+          "F......#",
+          "#..##..#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": []
+      },
+      "unlocked_recipes": [
+        "R01_CLASSIC_WRAP",
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R10_FRENCH_FRIES"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_FRYER_FIRE",
+          "name": "油炸锅起火与灭火器教学",
+          "period_sec": 0,
+          "telegraph_sec": 4,
+          "desc": "炸薯条5.0s熟透，超时3.5s预警4.0s后爆燃，需及时取出或用右下角灭火器扑救；老头帮工首次入驻协助补黄瓜白酱"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "切炸热身(0:00-0:50)",
+          "interval_sec": 12,
+          "max_concurrent": 2,
+          "special_events": "首单必含黄金脆薯条盒，引导土豆->切板->炸锅->传菜台闭环"
+        },
+        {
+          "phase": "薯条卷混流(0:50-1:55)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "卷内薯条与单点薯条同时争抢炸锅产能"
+        },
+        {
+          "phase": "炸锅冲刺(1:55-2:45)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "多件套订单（卷饼+薯条盒）出现，注意听嘀嘀警报防起火"
+        }
+      ],
+      "stars": {
+        "star1": 340,
+        "star2": 520,
+        "star3": 700
+      },
+      "first_clear_gold": 220,
+      "strategy_note": "先切两批土豆轮流进炸锅，不要等薯条见底才切；做错卷饼可喂老头享8秒加速。"
+    },
+    {
+      "id": "1-3",
+      "chapter": 1,
+      "chapter_name": "第1章：街角初创店",
+      "title": "冰橙汁与逃单乞丐",
+      "is_boss": false,
+      "duration_sec": 165,
+      "recommended_upgrade_tier": "切薯刀架 + 自动发饼机",
+      "theme_textures": {
+        "chapter_name": "第1章：街角初创店",
+        "atlas": "atlas_ch1_street",
+        "backdrop": "TEX_CH1_BACKDROP_TABLE",
+        "plinth": "TEX_CH1_PLINTH_FRONT",
+        "floor_a": "TEX_CH1_FLOOR_TILE_A",
+        "floor_b": "TEX_CH1_FLOOR_TILE_B",
+        "wall": "TEX_CH1_WALL_BACK_BASE",
+        "counter_body": "TEX_ST_COUNTER_BODY_WOOD"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O......#",
+          "C.1..2.#",
+          "F..##..#",
+          "#......#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": []
+      },
+      "unlocked_recipes": [
+        "R01_CLASSIC_WRAP",
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_BEGGAR_EVENT",
+          "name": "街头乞丐逃单反制",
+          "period_sec": 42,
+          "telegraph_sec": 1.5,
+          "desc": "乞丐吃完立即转身狂奔，3.2s内连点2次敲头追回全款+10币赔礼"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "橙汁加购(0:00-0:50)",
+          "interval_sec": 11,
+          "max_concurrent": 3,
+          "special_events": "0:30首位街头乞丐进场，弹出敲头引导手指"
+        },
+        {
+          "phase": "中段双线(0:50-1:55)",
+          "interval_sec": 8.5,
+          "max_concurrent": 3,
+          "special_events": "1:15第2位乞丐登场，搭配橙汁+薯条套餐"
+        },
+        {
+          "phase": "收官赶集(1:55-2:45)",
+          "interval_sec": 7,
+          "max_concurrent": 4,
+          "special_events": "2:10第3位乞丐趁客流高峰混入"
+        }
+      ],
+      "stars": {
+        "star1": 440,
+        "star2": 660,
+        "star3": 880
+      },
+      "first_clear_gold": 280,
+      "strategy_note": "橙汁补一次能卖4盒性价比极高；交完卷饼给乞丐后手指立即准备敲头，白赚赔礼金币。"
+    },
+    {
+      "id": "1-4",
+      "chapter": 1,
+      "chapter_name": "第1章：街角初创店",
+      "title": "焦香压烤与急躁上班族",
+      "is_boss": false,
+      "duration_sec": 180,
+      "recommended_upgrade_tier": "铸铁压烤盘Lv1 + 老头培训",
+      "theme_textures": {
+        "chapter_name": "第1章：街角初创店",
+        "atlas": "atlas_ch1_street",
+        "backdrop": "TEX_CH1_BACKDROP_TABLE",
+        "plinth": "TEX_CH1_PLINTH_FRONT",
+        "floor_a": "TEX_CH1_FLOOR_TILE_A",
+        "floor_b": "TEX_CH1_FLOOR_TILE_B",
+        "wall": "TEX_CH1_WALL_BACK_BASE",
+        "counter_body": "TEX_ST_COUNTER_BODY_WOOD"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O......G",
+          "C.1..2.#",
+          "F..##..#",
+          "#......#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": []
+      },
+      "unlocked_recipes": [
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_DUAL_FIRE_RISK",
+          "name": "炸锅+压烤盘双线防焦",
+          "period_sec": 0,
+          "telegraph_sec": 4,
+          "desc": "左炸锅右压烤盘形成左右双线时间管理，上班族耐心仅28s逼迫优先排期"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "压烤首秀(0:00-0:55)",
+          "interval_sec": 11,
+          "max_concurrent": 3,
+          "special_events": "开放右侧压烤盘试用（即使未购UPG_GRILL_01本关亦免费提供体验）"
+        },
+        {
+          "phase": "午休催单潮(0:55-2:05)",
+          "interval_sec": 8.5,
+          "max_concurrent": 4,
+          "special_events": "连续2名赶时间上班族登场，优先交付饮品回+18%耐心"
+        },
+        {
+          "phase": "双线救火(2:05-3:00)",
+          "interval_sec": 7,
+          "max_concurrent": 4,
+          "special_events": "压烤卷+薯条大单并至，压烤焦香卷58高价冲分"
+        }
+      ],
+      "stars": {
+        "star1": 560,
+        "star2": 820,
+        "star3": 1080
+      },
+      "first_clear_gold": 360,
+      "strategy_note": "遇到急躁上班族点多件套时，先秒递1盒现成橙汁触发+18%耐心续命，再从容压烤卷饼！"
+    },
+    {
+      "id": "1-5",
+      "chapter": 1,
+      "chapter_name": "第1章：街角初创店",
+      "title": "【第1章Boss】周五夜市大排档与惯偷突袭",
+      "is_boss": true,
+      "duration_sec": 210,
+      "recommended_upgrade_tier": "电动切肉导轨 + 老头培训 + 一键卷饼",
+      "theme_textures": {
+        "chapter_name": "第1章：街角初创店",
+        "atlas": "atlas_ch1_street",
+        "backdrop": "TEX_CH1_BACKDROP_TABLE",
+        "plinth": "TEX_CH1_PLINTH_FRONT",
+        "floor_a": "TEX_CH1_FLOOR_TILE_A",
+        "floor_b": "TEX_CH1_FLOOR_TILE_B",
+        "wall": "TEX_CH1_WALL_BACK_BASE",
+        "counter_body": "TEX_ST_COUNTER_BODY_WOOD"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O......G",
+          "C.1..2.G",
+          "F..##..#",
+          "#..##..#",
+          "##X##E##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": []
+      },
+      "unlocked_recipes": [
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_BEGGAR",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_THIEF_WAVE",
+          "name": "惯偷定时摸金",
+          "period_sec": 38,
+          "telegraph_sec": 2.8,
+          "desc": "惯偷潜伏窗沿伸出黑手摸金币堆，2.8s内连点3次击飞得+15赏金，漏防损失最多60币"
+        },
+        {
+          "id": "GIM_DUAL_GRILL",
+          "name": "夜市双压烤盘配置",
+          "period_sec": 0,
+          "telegraph_sec": 4,
+          "desc": "右侧提供双压烤盘应对高密焦香卷订单"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "夜市升温(0:00-1:00)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "0:40首位惯偷登场教学连点打贼"
+        },
+        {
+          "phase": "人声鼎沸(1:00-2:25)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "1:20/2:00两次惯偷与乞丐交叉骚扰，务必随时划收金币降低被盗损失"
+        },
+        {
+          "phase": "周五狂欢压哨(2:25-3:30)",
+          "interval_sec": 6,
+          "max_concurrent": 4,
+          "special_events": "全员高价压烤+薯条+橙汁大单，2:50最后一名惯偷偷袭"
+        }
+      ],
+      "stars": {
+        "star1": 760,
+        "star2": 1120,
+        "star3": 1480
+      },
+      "first_clear_gold": 500,
+      "strategy_note": "不要把金币攒到爆仓堆才收！每次拖出餐品后顺手横划柜台清零金币堆，让小偷无钱可偷且连击不断。"
+    },
+    {
+      "id": "2-1",
+      "chapter": 2,
+      "chapter_name": "第2章：疾驰餐车街",
+      "title": "高速公路分离双餐车",
+      "is_boss": false,
+      "duration_sec": 180,
+      "recommended_upgrade_tier": "警报棒Lv1 + 切薯刀架",
+      "theme_textures": {
+        "chapter_name": "第2章：疾驰餐车街",
+        "atlas": "atlas_ch2_truck",
+        "backdrop": "TEX_CH2_BACKDROP_ROAD",
+        "plinth": "TEX_CH2_TRUCK_L_CHASSIS",
+        "floor_a": "TEX_CH2_FLOOR_STEEL_A",
+        "floor_b": "TEX_CH2_FLOOR_STEEL_B",
+        "wall": "TEX_CH2_WALL_TRUCK_ORANGE",
+        "counter_body": "TEX_ST_COUNTER_BODY_STEEL"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SP~KTD#",
+          "O..~...G",
+          "C.1~2..#",
+          "F..~...#",
+          "#..~...#",
+          "##X~#E##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 4,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_TRUCK_SPLIT",
+          "name": "双餐车周期分离合拢",
+          "period_sec": 22,
+          "telegraph_sec": 3.0,
+          "desc": "第3列为可闭合车厢缝隙：合拢14s自由通行，红灯预警3s后分离8s露出高速柏油裂隙！分离期主厨与老头分居左右车厢，可向对面抛投生土豆/生肉块或点击切换双控"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "并车热身(0:00-0:55)",
+          "interval_sec": 11,
+          "max_concurrent": 3,
+          "special_events": "0:22首次触发双车分离，弹出抛投生料教学虚线"
+        },
+        {
+          "phase": "跨车抛投(0:55-2:05)",
+          "interval_sec": 8.5,
+          "max_concurrent": 4,
+          "special_events": "左侧切炸+烤肉、右侧压烤+饮料+配料箱，节奏配合决定效率"
+        },
+        {
+          "phase": "高速飙车(2:05-3:00)",
+          "interval_sec": 7,
+          "max_concurrent": 4,
+          "special_events": "分离频率略加快至每18s，高连击冲分"
+        }
+      ],
+      "stars": {
+        "star1": 620,
+        "star2": 920,
+        "star3": 1220
+      },
+      "first_clear_gold": 420,
+      "strategy_note": "分离前把待烤卷饼送入右车压烤盘由老头照看，左车专心切肉炸薯条并向对面空投生土豆。"
+    },
+    {
+      "id": "2-2",
+      "chapter": 2,
+      "chapter_name": "第2章：疾驰餐车街",
+      "title": "单向传送带大胃王流水线",
+      "is_boss": false,
+      "duration_sec": 180,
+      "recommended_upgrade_tier": "双工位压烤盘Lv2 + 老头培训",
+      "theme_textures": {
+        "chapter_name": "第2章：疾驰餐车街",
+        "atlas": "atlas_ch2_truck",
+        "backdrop": "TEX_CH2_BACKDROP_ROAD",
+        "plinth": "TEX_CH2_TRUCK_L_CHASSIS",
+        "floor_a": "TEX_CH2_FLOOR_STEEL_A",
+        "floor_b": "TEX_CH2_FLOOR_STEEL_B",
+        "wall": "TEX_CH2_WALL_TRUCK_ORANGE",
+        "counter_body": "TEX_ST_COUNTER_BODY_STEEL"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O>>>...G",
+          "C.1..2.#",
+          "F..<<<.#",
+          "#......#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 1,
+            "y": 1,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 2,
+            "y": 1,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_VIP",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_CONVEYOR_LOOP",
+          "name": "上下对向单向传送带",
+          "period_sec": 0,
+          "telegraph_sec": 0,
+          "desc": "上排向右传送加速原料直达压烤与补料区，下排向左回流把待炸物高速送回左侧炸锅，逆行会降速40%"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "顺流借力(0:00-0:55)",
+          "interval_sec": 11,
+          "max_concurrent": 3,
+          "special_events": "0:35首位豪爽大胃王VIP登场（4件套大单，1.6x小费）"
+        },
+        {
+          "phase": "双VIP来袭(0:55-2:05)",
+          "interval_sec": 9,
+          "max_concurrent": 4,
+          "special_events": "利用传送带把生土豆直接漂送到中右侧或直接顺带冲刺提速"
+        },
+        {
+          "phase": "快餐狂飙(2:05-3:00)",
+          "interval_sec": 7,
+          "max_concurrent": 4,
+          "special_events": "乞丐混迹大胃王身旁，注意区分敲头对象"
+        }
+      ],
+      "stars": {
+        "star1": 740,
+        "star2": 1080,
+        "star3": 1440
+      },
+      "first_clear_gold": 460,
+      "strategy_note": "顺着传送带方向冲刺可瞬间横跨整座餐车，VIP大单先逐件交付稳住耐心条。"
+    },
+    {
+      "id": "2-3",
+      "chapter": 2,
+      "chapter_name": "第2章：疾驰餐车街",
+      "title": "石榴红韵与反转传送开关",
+      "is_boss": false,
+      "duration_sec": 180,
+      "recommended_upgrade_tier": "石榴酱喷嘴 + 自动切薯机",
+      "theme_textures": {
+        "chapter_name": "第2章：疾驰餐车街",
+        "atlas": "atlas_ch2_truck",
+        "backdrop": "TEX_CH2_BACKDROP_ROAD",
+        "plinth": "TEX_CH2_TRUCK_L_CHASSIS",
+        "floor_a": "TEX_CH2_FLOOR_STEEL_A",
+        "floor_b": "TEX_CH2_FLOOR_STEEL_B",
+        "wall": "TEX_CH2_WALL_TRUCK_ORANGE",
+        "counter_body": "TEX_ST_COUNTER_BODY_STEEL"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O..^...G",
+          "C.1^2..#",
+          "F..^R..#",
+          "#..^...#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 4,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 1,
+            "type": "CONV_U",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "CONV_U",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "CONV_U",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SWITCH_REV",
+            "texture_id": "TEX_GIM_SWITCH_FLOOR_UP"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "CONV_U",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_V"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_CONVEYOR_REVERSE",
+          "name": "中轴可反转传送带与脚踏开关",
+          "period_sec": 0,
+          "telegraph_sec": 0,
+          "desc": "中央第3列纵向传送带直抵传菜台，踩踏(4,3)红色脚踏开关R可瞬间切换向上送货/向下回流"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "石榴酱首秀(0:00-0:55)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "正式全面开放R04石榴糖浆风味卷（54高价）"
+        },
+        {
+          "phase": "反转调度(0:55-2:05)",
+          "interval_sec": 8,
+          "max_concurrent": 4,
+          "special_events": "1:10/1:55惯偷现身，利用中轴传送带自动把肉盆与薯条推上传菜台"
+        },
+        {
+          "phase": "红酱冲榜(2:05-3:00)",
+          "interval_sec": 6.8,
+          "max_concurrent": 4,
+          "special_events": "高密石榴卷+压烤卷交替点单"
+        }
+      ],
+      "stars": {
+        "star1": 840,
+        "star2": 1220,
+        "star3": 1620
+      },
+      "first_clear_gold": 500,
+      "strategy_note": "将传送带保持向上朝传菜台，炸好的薯条与削好的肉盆放上传送带就会自动入槽，省下大量往返步数！"
+    },
+    {
+      "id": "2-4",
+      "chapter": 2,
+      "chapter_name": "第2章：疾驰餐车街",
+      "title": "斑马线人流与鲜蔬切配风暴",
+      "is_boss": false,
+      "duration_sec": 195,
+      "recommended_upgrade_tier": "锋利切薯刀架 + 半自动套袋机",
+      "theme_textures": {
+        "chapter_name": "第2章：疾驰餐车街",
+        "atlas": "atlas_ch2_truck",
+        "backdrop": "TEX_CH2_BACKDROP_ROAD",
+        "plinth": "TEX_CH2_TRUCK_L_CHASSIS",
+        "floor_a": "TEX_CH2_FLOOR_STEEL_A",
+        "floor_b": "TEX_CH2_FLOOR_STEEL_B",
+        "wall": "TEX_CH2_WALL_TRUCK_ORANGE",
+        "counter_body": "TEX_ST_COUNTER_BODY_STEEL"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O..Z..VG",
+          "C.1Z2.C#",
+          "F..Z...#",
+          "#..Z...#",
+          "##XZ#E##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 4,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 1,
+            "type": "CROSSWALK",
+            "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "CROSSWALK",
+            "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "CROSSWALK",
+            "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "CROSSWALK",
+            "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "CROSSWALK",
+            "texture_id": "TEX_CH2_FLOOR_CROSSWALK"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_CROSSWALK_CROWD",
+          "name": "斑马线路人定时穿行推挤",
+          "period_sec": 12,
+          "telegraph_sec": 2.0,
+          "desc": "中央第3列斑马线每12s涌过2名低头看手机/滑板行人，撞到会推开厨师并短暂眩晕1.0s；生番茄洋葱可直接跨越斑马线抛给对岸切菜板！"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "鲜蔬切丁(0:00-1:00)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "解锁R06鲜切番茄洋葱融合卷，左右双切菜板分流土豆与鲜蔬"
+        },
+        {
+          "phase": "晚高峰人潮(1:00-2:15)",
+          "interval_sec": 8,
+          "max_concurrent": 4,
+          "special_events": "斑马线滑板少年提速，建议在两侧空位提前备切鲜蔬丁"
+        },
+        {
+          "phase": "街头大堵车(2:15-3:15)",
+          "interval_sec": 6.5,
+          "max_concurrent": 4,
+          "special_events": "VIP+上班族高频并发，利用冲刺抢在行人间隙过街"
+        }
+      ],
+      "stars": {
+        "star1": 940,
+        "star2": 1380,
+        "star3": 1820
+      },
+      "first_clear_gold": 560,
+      "strategy_note": "右区自带独立切菜板(6,2)紧邻番茄洋葱箱(6,1)，切完鲜蔬直接顺手放入传菜台，减少横穿斑马线次数。"
+    },
+    {
+      "id": "2-5",
+      "chapter": 2,
+      "chapter_name": "第2章：疾驰餐车街",
+      "title": "【第2章Boss】三线立交餐车车队与毒舌评论家",
+      "is_boss": true,
+      "duration_sec": 210,
+      "recommended_upgrade_tier": "高压双篮炸锅 + 全自动切肉机 + 磁悬浮配料槽",
+      "theme_textures": {
+        "chapter_name": "第2章：疾驰餐车街",
+        "atlas": "atlas_ch2_truck",
+        "backdrop": "TEX_CH2_BACKDROP_ROAD",
+        "plinth": "TEX_CH2_TRUCK_L_CHASSIS",
+        "floor_a": "TEX_CH2_FLOOR_STEEL_A",
+        "floor_b": "TEX_CH2_FLOOR_STEEL_B",
+        "wall": "TEX_CH2_WALL_TRUCK_ORANGE",
+        "counter_body": "TEX_ST_COUNTER_BODY_STEEL"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SP~KTD#",
+          "O>.~.<VG",
+          "C.1~2.C#",
+          "F..~R.G#",
+          "#.<~>.##",
+          "##X~#E##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 4,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SWITCH_REV",
+            "texture_id": "TEX_GIM_SWITCH_FLOOR_UP"
+          },
+          {
+            "x": 2,
+            "y": 4,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_TRUCK_SPLIT",
+          "name": "高速车队高频错位分离",
+          "period_sec": 18,
+          "telegraph_sec": 3.0,
+          "desc": "左右车厢每18s分离7s，合拢期借助双向短传送带瞬间转运"
+        },
+        {
+          "id": "GIM_CRITIC_EXAM",
+          "name": "毒舌美食评论家驾临",
+          "period_sec": 55,
+          "telegraph_sec": 2.0,
+          "desc": "零容错审单，完美交付双倍小费并直接使连击+2"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "车队合体(0:00-1:05)",
+          "interval_sec": 9,
+          "max_concurrent": 3,
+          "special_events": "0:45首位毒舌美食评论家空降，点单必含压烤或石榴融合卷"
+        },
+        {
+          "phase": "分合激战(1:05-2:25)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "1:30惯偷突袭 + 1:50第二位美食评论家压阵"
+        },
+        {
+          "phase": "决战立交桥(2:25-3:30)",
+          "interval_sec": 6,
+          "max_concurrent": 4,
+          "special_events": "2:45第三位评论家+VIP同时在场，满连击冲击超高分"
+        }
+      ],
+      "stars": {
+        "star1": 1150,
+        "star2": 1680,
+        "star3": 2200
+      },
+      "first_clear_gold": 750,
+      "strategy_note": "绝对不要给美食评论家交缺料半成品！利用车厢合拢的11秒集中把右区鲜蔬与左区炸薯条全数推进传菜台。"
+    },
+    {
+      "id": "3-1",
+      "chapter": 3,
+      "chapter_name": "第3章：摇摆海盗船",
+      "title": "风浪摇摆甲板滑轨灶台",
+      "is_boss": false,
+      "duration_sec": 180,
+      "recommended_upgrade_tier": "全自动打包轨 + 双工位压烤盘",
+      "theme_textures": {
+        "chapter_name": "第3章：摇摆海盗船",
+        "atlas": "atlas_ch3_pirate",
+        "backdrop": "TEX_CH3_BACKDROP_OCEAN",
+        "plinth": "TEX_CH3_PLINTH_HULL_FRONT",
+        "floor_a": "TEX_CH3_FLOOR_DECK_A",
+        "floor_b": "TEX_CH3_FLOOR_DECK_B",
+        "wall": "TEX_CH3_WALL_BULKHEAD_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_PIRATE"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O......V",
+          "C==F==GC",
+          "#.1..2.#",
+          "#..==..#",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 3
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 3
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 1,
+            "y": 2,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_DECK_TILT",
+          "name": "海盗船20s周期左右倾斜滑轨",
+          "period_sec": 20,
+          "telegraph_sec": 3.0,
+          "desc": "每20s船舵铃响预警3s后船体左倾/右倾交替，带黄铜轮的炸锅(F)与压烤盘(G)沿横轨集体左滑或右滑2格，瞬间改写中路通道！"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "出海微浪(0:00-0:55)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "0:20首次左倾，炸锅与压烤盘滑至左翼，右路大开"
+        },
+        {
+          "phase": "左右换舷(0:55-2:05)",
+          "interval_sec": 8,
+          "max_concurrent": 4,
+          "special_events": "动线在左切/右切间往复切换，注意避免倾斜期炸锅卡边忘记取出"
+        },
+        {
+          "phase": "风急浪高(2:05-3:00)",
+          "interval_sec": 6.8,
+          "max_concurrent": 4,
+          "special_events": "VIP大单频发，顺应船体摇摆提前站位"
+        }
+      ],
+      "stars": {
+        "star1": 960,
+        "star2": 1420,
+        "star3": 1880
+      },
+      "first_clear_gold": 600,
+      "strategy_note": "听见船舵摇铃预警时提前撤离滑轨格防眩晕；炸锅滑到身边时正好顺手起锅！"
+    },
+    {
+      "id": "3-2",
+      "chapter": 3,
+      "chapter_name": "第3章：摇摆海盗船",
+      "title": "冰霜滑甲板与可乐克比派对",
+      "is_boss": false,
+      "duration_sec": 195,
+      "recommended_upgrade_tier": "自动落杯饮料机 + 克比保温台",
+      "theme_textures": {
+        "chapter_name": "第3章：摇摆海盗船",
+        "atlas": "atlas_ch3_pirate",
+        "backdrop": "TEX_CH3_BACKDROP_OCEAN",
+        "plinth": "TEX_CH3_PLINTH_HULL_FRONT",
+        "floor_a": "TEX_CH3_FLOOR_DECK_A",
+        "floor_b": "TEX_CH3_FLOOR_DECK_B",
+        "wall": "TEX_CH3_WALL_BULKHEAD_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_PIRATE"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O.IIII.B",
+          "C1IIII2G",
+          "F.IIII.V",
+          "#......C",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 6,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 2,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 4,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 2,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R13_CRISPY_KIBBEH"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_ICE_INERTIA",
+          "name": "中央湿滑结冰甲板",
+          "period_sec": 0,
+          "telegraph_sec": 0,
+          "desc": "中央3×4区域为结冰滑面，移动带惯性滑行（遇台面急停），冲刺可瞬间借冰滑穿全场！"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "冰饮派对(0:00-1:00)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "解锁R12现打冰爽可乐与R13香脆克比，右翼保温台+饮料机协同"
+        },
+        {
+          "phase": "花样滑冰(1:00-2:15)",
+          "interval_sec": 8,
+          "max_concurrent": 4,
+          "special_events": "利用冰面滑行高速把生土豆送左翼、把可乐推上传菜台"
+        },
+        {
+          "phase": "海盗狂饮(2:15-3:15)",
+          "interval_sec": 6.5,
+          "max_concurrent": 4,
+          "special_events": "高密“卷饼+可乐+克比”三件套订单"
+        }
+      ],
+      "stars": {
+        "star1": 1080,
+        "star2": 1580,
+        "star3": 2100
+      },
+      "first_clear_gold": 650,
+      "strategy_note": "在冰面上尽量朝实体台面方向直滑利用台面“刹车”，点击寻路模式会自动计算最优刹车点！"
+    },
+    {
+      "id": "3-3",
+      "chapter": 3,
+      "chapter_name": "第3章：摇摆海盗船",
+      "title": "码头偷菜鼠与巴斯布萨甜点急救",
+      "is_boss": false,
+      "duration_sec": 195,
+      "recommended_upgrade_tier": "克比与巴斯布萨保温台 + 防爆燃炸锅",
+      "theme_textures": {
+        "chapter_name": "第3章：摇摆海盗船",
+        "atlas": "atlas_ch3_pirate",
+        "backdrop": "TEX_CH3_BACKDROP_OCEAN",
+        "plinth": "TEX_CH3_PLINTH_HULL_FRONT",
+        "floor_a": "TEX_CH3_FLOOR_DECK_A",
+        "floor_b": "TEX_CH3_FLOOR_DECK_B",
+        "wall": "TEX_CH3_WALL_BULKHEAD_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_PIRATE"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "MSPPKTBM",
+          "O......D",
+          "C.1..2.G",
+          "F..##..V",
+          "#..~~..C",
+          "###XE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 5,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "RAT_HOLE",
+            "texture_id": "TEX_GIM_RAT_HOLE_WALL"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "RAT_HOLE",
+            "texture_id": "TEX_GIM_RAT_HOLE_WALL"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R13_CRISPY_KIBBEH",
+        "R14_SWEET_BASBOUSA"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_HAZARD_RAT",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_WHARF_RATS",
+          "name": "左右双鼠洞偷菜鼠骚扰",
+          "period_sec": 24,
+          "telegraph_sec": 2.0,
+          "desc": "角落鼠洞亮眼预警2s后窜出海盗鼠直奔地面或敞口台面生料，连点老鼠2次或厨师冲刺踢飞得+8赏金"
+        },
+        {
+          "id": "GIM_DECK_HOLE",
+          "name": "船底破洞海面缺口",
+          "period_sec": 0,
+          "telegraph_sec": 0,
+          "desc": "下方中央2格破洞需绕行，生料可直接跨越抛投"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "鼠患初现(0:00-1:00)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "0:24首只偷菜鼠出洞；开放R14巴斯布萨甜点销售兼耐心急救"
+        },
+        {
+          "phase": "前贼后鼠(1:00-2:15)",
+          "interval_sec": 7.8,
+          "max_concurrent": 4,
+          "special_events": "上班族与VIP叠加急躁压迫，善用巴斯布萨一秒回+45%耐心"
+        },
+        {
+          "phase": "全船保卫战(2:15-3:15)",
+          "interval_sec": 6.5,
+          "max_concurrent": 4,
+          "special_events": "左右鼠洞同步双刷+柜台小偷来袭"
+        }
+      ],
+      "stars": {
+        "star1": 1200,
+        "star2": 1760,
+        "star3": 2320
+      },
+      "first_clear_gold": 720,
+      "strategy_note": "巴斯布萨既是高利润副食也是翻盘神药：发现任何4件套VIP爱心变红时果断喂1块稳保连击！"
+    },
+    {
+      "id": "3-4",
+      "chapter": 3,
+      "chapter_name": "第3章：摇摆海盗船",
+      "title": "罗盘旋转转盘与扁豆热汤洗碗循环",
+      "is_boss": false,
+      "duration_sec": 200,
+      "recommended_upgrade_tier": "涡轮汤锅与高压洗碗槽 + 自选防错台",
+      "theme_textures": {
+        "chapter_name": "第3章：摇摆海盗船",
+        "atlas": "atlas_ch3_pirate",
+        "backdrop": "TEX_CH3_BACKDROP_OCEAN",
+        "plinth": "TEX_CH3_PLINTH_HULL_FRONT",
+        "floor_a": "TEX_CH3_FLOOR_DECK_A",
+        "floor_b": "TEX_CH3_FLOOR_DECK_B",
+        "wall": "TEX_CH3_WALL_BULKHEAD_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_PIRATE"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "#SPPKTD#",
+          "O..@@..U",
+          "C1.@@.2W",
+          "F..##..V",
+          "#......C",
+          "##XBE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 6,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 1,
+            "type": "TURNTABLE",
+            "texture_id": "TEX_GIM_TURNTABLE_RING"
+          },
+          {
+            "x": 4,
+            "y": 1,
+            "type": "TURNTABLE",
+            "texture_id": "TEX_GIM_TURNTABLE_RING"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "TURNTABLE",
+            "texture_id": "TEX_GIM_TURNTABLE_RING"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "TURNTABLE",
+            "texture_id": "TEX_GIM_TURNTABLE_RING"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R12_FOUNTAIN_COLA",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_COMPASS_TURNTABLE",
+          "name": "中央2x2黄铜指南针转盘",
+          "period_sec": 15,
+          "telegraph_sec": 2.5,
+          "desc": "中央4格大罗盘每15s顺时针旋转90°，携带站在其上的角色与放置物顺滑转向对岸"
+        },
+        {
+          "id": "GIM_SOUP_WASH_LOOP",
+          "name": "香料扁豆热汤与脏碗回收闭环",
+          "period_sec": 0,
+          "telegraph_sec": 4.5,
+          "desc": "开放R15高价热汤(62币)与R09自选定制修饰符！仅3只汤碗循环使用，用后回流右侧水槽W清洗再生"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "热汤首煮(0:00-1:00)",
+          "interval_sec": 10,
+          "max_concurrent": 3,
+          "special_events": "引导切番茄洋葱入右上汤锅U熬煮8s->干净碗盛汤->脏碗回洗闭环"
+        },
+        {
+          "phase": "定制挑食潮(1:00-2:20)",
+          "interval_sec": 8,
+          "max_concurrent": 4,
+          "special_events": "大量出现NO_PICKLE/DOUBLE_MEAT定制单，美食评论家1:40驾临"
+        },
+        {
+          "phase": "洗碗大考(2:20-3:20)",
+          "interval_sec": 6.5,
+          "max_concurrent": 4,
+          "special_events": "热汤订单集中涌入，老头AI空档自动帮忙洗碗救场"
+        }
+      ],
+      "stars": {
+        "star1": 1350,
+        "star2": 1980,
+        "star3": 2600
+      },
+      "first_clear_gold": 800,
+      "strategy_note": "开局第1秒立刻切1份番茄洋葱丢进汤锅常备一锅（一锅可盛3碗），确保脏碗一出立即清洗不断碗！"
+    },
+    {
+      "id": "3-5",
+      "chapter": 3,
+      "chapter_name": "第3章：摇摆海盗船",
+      "title": "【第3章Boss】海怪狂风暴雨全能大决战",
+      "is_boss": true,
+      "duration_sec": 210,
+      "recommended_upgrade_tier": "磁吸自动收银 + 全自动压烤盘 + 涡轮汤锅",
+      "theme_textures": {
+        "chapter_name": "第3章：摇摆海盗船",
+        "atlas": "atlas_ch3_pirate",
+        "backdrop": "TEX_CH3_BACKDROP_OCEAN",
+        "plinth": "TEX_CH3_PLINTH_HULL_FRONT",
+        "floor_a": "TEX_CH3_FLOOR_DECK_A",
+        "floor_b": "TEX_CH3_FLOOR_DECK_B",
+        "wall": "TEX_CH3_WALL_BULKHEAD_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_PIRATE"
+      },
+      "grid": {
+        "cols": 8,
+        "rows": 6,
+        "ascii_map": [
+          "MSPPKTBM",
+          "O.I==I.U",
+          "C1IFGI2W",
+          "~.I==I.V",
+          "#......C",
+          "##XDE###"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 6,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 5,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "RAT_HOLE",
+            "texture_id": "TEX_GIM_RAT_HOLE_WALL"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "RAT_HOLE",
+            "texture_id": "TEX_GIM_RAT_HOLE_WALL"
+          },
+          {
+            "x": 2,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 4,
+            "y": 1,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 2,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SLIDE_RAIL",
+            "texture_id": "TEX_GIM_SLIDE_RAIL_H"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "ICE_FLOOR",
+            "texture_id": "TEX_GIM_ICE_TILE_OVERLAY"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R13_CRISPY_KIBBEH",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_CUST_BEGGAR",
+        "NPC_HAZARD_RAT",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_KRAKEN_STORM",
+          "name": "海怪风暴三联机关(倾斜+冰面+触手)",
+          "period_sec": 22,
+          "telegraph_sec": 3.0,
+          "desc": "暴风雨下每22s甲板倾斜滑动中间F/G灶台，同时海怪触手随机拍打封锁1格侧舷通道6s；双鼠洞每28s刷新偷菜鼠"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "乌云压顶(0:00-1:05)",
+          "interval_sec": 9,
+          "max_concurrent": 3,
+          "special_events": "先稳住烤肉、炸薯条与一锅热汤基础产能"
+        },
+        {
+          "phase": "海怪拍舷(1:05-2:25)",
+          "interval_sec": 7.2,
+          "max_concurrent": 4,
+          "special_events": "触手+倾斜+评论家+老鼠同步夹击，巴斯布萨留给关键大单"
+        },
+        {
+          "phase": "乘风破浪(2:25-3:30)",
+          "interval_sec": 5.8,
+          "max_concurrent": 4,
+          "special_events": "双VIP+评论家满单冲刺，达成1星即解锁终章火山魔法巴扎！"
+        }
+      ],
+      "stars": {
+        "star1": 1580,
+        "star2": 2300,
+        "star3": 3050
+      },
+      "first_clear_gold": 1000,
+      "strategy_note": "本关极其考验全自动升级投入：若已购磁吸自动收银与全自动烤盘，可将80%精力专注在汤锅洗碗与案板定制叠料上。"
+    },
+    {
+      "id": "4-1",
+      "chapter": 4,
+      "chapter_name": "第4章：熔岩魔法巴扎",
+      "title": "熔岩孤岛飞毯传送门",
+      "is_boss": false,
+      "duration_sec": 195,
+      "recommended_upgrade_tier": "全自动切肉机 + 磁悬浮配料槽",
+      "theme_textures": {
+        "chapter_name": "第4章：熔岩魔法巴扎",
+        "atlas": "atlas_ch4_volcano",
+        "backdrop": "TEX_CH4_BACKDROP_CAVERN",
+        "plinth": "TEX_CH4_PLINTH_BASALT",
+        "floor_a": "TEX_CH4_FLOOR_OBSIDIAN_A",
+        "floor_b": "TEX_CH4_FLOOR_OBSIDIAN_B",
+        "wall": "TEX_CH4_WALL_PALACE_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_VOLCANO"
+      },
+      "grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKT~D#",
+          "O....A~AU",
+          "C.1..#~2W",
+          "F....#~GV",
+          "#....Q~QC",
+          "#.....~B#",
+          "##XE##~##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 6,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 5,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_DUAL_PORTALS",
+          "name": "左右孤岛双色飞毯传送门(A青/Q紫)",
+          "period_sec": 0,
+          "telegraph_sec": 0,
+          "desc": "9×7扩建火山地图被第6列熔岩沟彻底隔断！踏入青门A或紫门Q（含抛投生料入内）0.15s瞬移至对岸同色门，厨师与老头亦可一键切换"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "初探魔阵(0:00-1:00)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "熟悉青门直通汤锅/水槽、紫门直通鲜蔬/压烤的高速折跃"
+        },
+        {
+          "phase": "跨岛协奏(1:00-2:15)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "左岛专管烤肉+炸锅+传菜，右岛老头常驻煮汤洗碗压烤"
+        },
+        {
+          "phase": "巴扎沸腾(2:15-3:15)",
+          "interval_sec": 6.2,
+          "max_concurrent": 4,
+          "special_events": "高频多件套大单考验双门往返节奏"
+        }
+      ],
+      "stars": {
+        "star1": 1520,
+        "star2": 2220,
+        "star3": 2920
+      },
+      "first_clear_gold": 880,
+      "strategy_note": "直接朝青门A或紫门Q抛投生番茄洋葱，食材会瞬间从对岸传送门飞出落到老头脚边！"
+    },
+    {
+      "id": "4-2",
+      "chapter": 4,
+      "chapter_name": "第4章：熔岩魔法巴扎",
+      "title": "熔岩格栅喷发与火山哈里萨爆辣卷",
+      "is_boss": false,
+      "duration_sec": 195,
+      "recommended_upgrade_tier": "防爆燃炸锅 + 全自动压烤盘",
+      "theme_textures": {
+        "chapter_name": "第4章：熔岩魔法巴扎",
+        "atlas": "atlas_ch4_volcano",
+        "backdrop": "TEX_CH4_BACKDROP_CAVERN",
+        "plinth": "TEX_CH4_PLINTH_BASALT",
+        "floor_a": "TEX_CH4_FLOOR_OBSIDIAN_A",
+        "floor_b": "TEX_CH4_FLOOR_OBSIDIAN_B",
+        "wall": "TEX_CH4_WALL_PALACE_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_VOLCANO"
+      },
+      "grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKTD##",
+          "O..L.L..U",
+          "C1.L.L.2W",
+          "F..#.#..V",
+          "#..L.L.GC",
+          "#.......B",
+          "###XE####"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 3,
+            "y": 1,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 5,
+            "y": 4,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R08_VOLCANO_SPICY_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_LAVA_GRATES",
+          "name": "交错周期熔岩喷口格栅",
+          "period_sec": 14,
+          "telegraph_sec": 2.0,
+          "desc": "左列L与右列L交替每14s烧红预警2s后喷出4s熔岩火柱，封锁直道并点燃邻近易燃台面！解锁超高价R08火山哈里萨爆辣卷(84币)"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "爆辣启幕(0:00-1:00)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "开放下区火山辣酱瓶，R08爆辣卷单价高达84金币"
+        },
+        {
+          "phase": "熔岩交错(1:00-2:15)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "格栅交替喷发时绕行下方通道，1:35惯偷混入"
+        },
+        {
+          "phase": "炽热巅峰(2:15-3:15)",
+          "interval_sec": 6.2,
+          "max_concurrent": 4,
+          "special_events": "连续爆辣压烤卷+冰可乐订单涌来，高额金币暴涨"
+        }
+      ],
+      "stars": {
+        "star1": 1680,
+        "star2": 2460,
+        "star3": 3240
+      },
+      "first_clear_gold": 940,
+      "strategy_note": "爆辣卷需要“肉+薯条+石榴酱+辣酱+压烤”，提前保持炸薯条满槽，善用双压烤流程连击破3000分！"
+    },
+    {
+      "id": "4-3",
+      "chapter": 4,
+      "chapter_name": "第4章：熔岩魔法巴扎",
+      "title": "错位变幻传送门与熔岩拉丝芝士",
+      "is_boss": false,
+      "duration_sec": 200,
+      "recommended_upgrade_tier": "皇家巴扎精装店面 + 全自动压烤盘",
+      "theme_textures": {
+        "chapter_name": "第4章：熔岩魔法巴扎",
+        "atlas": "atlas_ch4_volcano",
+        "backdrop": "TEX_CH4_BACKDROP_CAVERN",
+        "plinth": "TEX_CH4_PLINTH_BASALT",
+        "floor_a": "TEX_CH4_FLOOR_OBSIDIAN_A",
+        "floor_b": "TEX_CH4_FLOOR_OBSIDIAN_B",
+        "wall": "TEX_CH4_WALL_PALACE_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_VOLCANO"
+      },
+      "grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKT~H#",
+          "O....A~AU",
+          "C.1.L#~2W",
+          "F....#~GV",
+          "#...LQ~QC",
+          "#....D~B#",
+          "##XE##~##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 2,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "CRATE_CHEESE",
+            "texture_id": "TEX_CRATE_TOP_CHEESE"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 6,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 5,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R07_CHEESE_DELUXE_WRAP",
+        "R08_VOLCANO_SPICY_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R12_FOUNTAIN_COLA",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_CUST_BEGGAR"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_SHIFTING_PORTALS",
+          "name": "每25s传送门配对对调",
+          "period_sec": 25,
+          "telegraph_sec": 3.0,
+          "desc": "右岛新增切达芝士冷藏箱(H)解锁R07熔岩拉丝芝士卷(76币)；每25s青门与紫门出口上下互换并带3s金色沙漏预警"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "芝士初融(0:00-1:00)",
+          "interval_sec": 9.5,
+          "max_concurrent": 3,
+          "special_events": "右岛切芝士片(1.8s)经传送门运入传菜台解锁R07拉丝芝士豪华卷"
+        },
+        {
+          "phase": "空间置换(1:00-2:20)",
+          "interval_sec": 7.5,
+          "max_concurrent": 4,
+          "special_events": "传送门对调打破肌肉记忆，评论家与VIP连番点芝士+爆辣卷"
+        },
+        {
+          "phase": "芝士风暴(2:20-3:20)",
+          "interval_sec": 6.0,
+          "max_concurrent": 4,
+          "special_events": "全员高单价卷饼搭配熔岩格栅喷发，极度考验多线调度"
+        }
+      ],
+      "stars": {
+        "star1": 1840,
+        "star2": 2680,
+        "star3": 3520
+      },
+      "first_clear_gold": 1020,
+      "strategy_note": "每次金色沙漏环响起看一眼门色即可，趁开局空闲先切满8片芝士囤进下区案板。"
+    },
+    {
+      "id": "4-4",
+      "chapter": 4,
+      "chapter_name": "第4章：熔岩魔法巴扎",
+      "title": "沉降玄武岩浮桥与双贼大劫案",
+      "is_boss": false,
+      "duration_sec": 200,
+      "recommended_upgrade_tier": "磁吸自动收银 + 全套自动设备",
+      "theme_textures": {
+        "chapter_name": "第4章：熔岩魔法巴扎",
+        "atlas": "atlas_ch4_volcano",
+        "backdrop": "TEX_CH4_BACKDROP_CAVERN",
+        "plinth": "TEX_CH4_PLINTH_BASALT",
+        "floor_a": "TEX_CH4_FLOOR_OBSIDIAN_A",
+        "floor_b": "TEX_CH4_FLOOR_OBSIDIAN_B",
+        "wall": "TEX_CH4_WALL_PALACE_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_VOLCANO"
+      },
+      "grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKT~H#",
+          "O..~N~~GU",
+          "C1.~N~~2W",
+          "F..~N~~GV",
+          "#..~N~~BC",
+          "#..D~~~##",
+          "##XE##~##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "CRATE_CHEESE",
+            "texture_id": "TEX_CRATE_TOP_CHEESE"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 6,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 1,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R04_POMEGRANATE_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R07_CHEESE_DELUXE_WRAP",
+        "R08_VOLCANO_SPICY_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R10_FRENCH_FRIES",
+        "R12_FOUNTAIN_COLA",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_HAZARD_THIEF"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_SINKING_BRIDGE",
+          "name": "踩踏1.5s沉降玄武岩浮桥",
+          "period_sec": 0,
+          "telegraph_sec": 1.5,
+          "desc": "连接左右双岛的唯一通道为4块纵向玄武岩浮砖(N)：踩踏后1.5s龟裂沉没岩浆4s再升起！必须冲刺快速通过或隔岸抛投生料"
+        },
+        {
+          "id": "GIM_DUAL_THIEF",
+          "name": "双惯偷夹击柜台",
+          "period_sec": 34,
+          "telegraph_sec": 2.8,
+          "desc": "左右窗角同时窜出两名惯偷摸金（已购UPG_SEC_02激光防盗则自动团灭！）"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "独木浮桥(0:00-1:00)",
+          "interval_sec": 9,
+          "max_concurrent": 3,
+          "special_events": "掌握冲刺一口气跨桥与隔岩浆沟抛投生芝士/番茄节奏"
+        },
+        {
+          "phase": "双贼夹击(1:00-2:20)",
+          "interval_sec": 7.2,
+          "max_concurrent": 4,
+          "special_events": "1:15与1:55两波双小偷突袭，考验上中下三区并发眼力"
+        },
+        {
+          "phase": "绝地冲刺(2:20-3:20)",
+          "interval_sec": 5.8,
+          "max_concurrent": 4,
+          "special_events": "全菜单高价订单密集轰炸，准备迎接最终苏丹御宴"
+        }
+      ],
+      "stars": {
+        "star1": 2020,
+        "star2": 2940,
+        "star3": 3880
+      },
+      "first_clear_gold": 1100,
+      "strategy_note": "绝对不要停在沉降浮砖(N)上思考！过桥后直接把左/右两区任务打包做完再借冲刺返程。"
+    },
+    {
+      "id": "4-5",
+      "chapter": 4,
+      "chapter_name": "第4章：熔岩魔法巴扎",
+      "title": "【终极Boss】苏丹皇家大宴 · 沙威玛传奇加冕",
+      "is_boss": true,
+      "duration_sec": 210,
+      "recommended_upgrade_tier": "近满配全自动帝国 + 皇家精装店面",
+      "theme_textures": {
+        "chapter_name": "第4章：熔岩魔法巴扎",
+        "atlas": "atlas_ch4_volcano",
+        "backdrop": "TEX_CH4_BACKDROP_CAVERN",
+        "plinth": "TEX_CH4_PLINTH_BASALT",
+        "floor_a": "TEX_CH4_FLOOR_OBSIDIAN_A",
+        "floor_b": "TEX_CH4_FLOOR_OBSIDIAN_B",
+        "wall": "TEX_CH4_WALL_PALACE_BACK",
+        "counter_body": "TEX_ST_COUNTER_BODY_VOLCANO"
+      },
+      "grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKT~H#",
+          "O.L..A~AU",
+          "C1.~N~~2W",
+          "F..~N~~GV",
+          "#L.Q..~QC",
+          "#..D.B~G#",
+          "##XE##~##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "CRATE_CHEESE",
+            "texture_id": "TEX_CRATE_TOP_CHEESE"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 6,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 2,
+            "y": 1,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 1,
+            "y": 4,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "unlocked_recipes": [
+        "R01_CLASSIC_WRAP",
+        "R02_TRADITIONAL_WRAP",
+        "R03_FRIES_STUFFED_WRAP",
+        "R04_POMEGRANATE_WRAP",
+        "R05_GRILLED_PANINI_WRAP",
+        "R06_TOMATO_ONION_WRAP",
+        "R07_CHEESE_DELUXE_WRAP",
+        "R08_VOLCANO_SPICY_WRAP",
+        "R09_CUSTOM_MODIFIER_SYSTEM",
+        "R10_FRENCH_FRIES",
+        "R11_BOXED_ORANGE_JUICE",
+        "R12_FOUNTAIN_COLA",
+        "R13_CRISPY_KIBBEH",
+        "R14_SWEET_BASBOUSA",
+        "R15_LENTIL_SOUP"
+      ],
+      "active_npcs": [
+        "NPC_CUST_REGULAR",
+        "NPC_CUST_OFFICE",
+        "NPC_CUST_VIP",
+        "NPC_CUST_CRITIC",
+        "NPC_CUST_BEGGAR",
+        "NPC_HAZARD_THIEF",
+        "NPC_CUST_SULTAN"
+      ],
+      "gimmicks": [
+        {
+          "id": "GIM_GRAND_FINALE",
+          "name": "终极三合一魔法机关(双色传送门+沉降浮砖+熔岩格栅)",
+          "period_sec": 16,
+          "telegraph_sec": 2.5,
+          "desc": "汇聚传送门快速折跃、沉降浮砖捷径与熔岩喷口走位考验"
+        },
+        {
+          "id": "GIM_SULTAN_FEVER",
+          "name": "苏丹皇家特使御宴与狂热时刻",
+          "period_sec": 60,
+          "telegraph_sec": 2.0,
+          "desc": "每60s苏丹特使携3件套满汉全席驾临（2.5×超级小费），完美交付触发6s全场冻结耐心+金纸雨狂热时刻！"
+        }
+      ],
+      "waves": [
+        {
+          "phase": "御宴开席(0:00-1:05)",
+          "interval_sec": 8.5,
+          "max_concurrent": 4,
+          "special_events": "0:40首位苏丹特使驾临，全15道菜单正式开放"
+        },
+        {
+          "phase": "群星荟萃(1:05-2:25)",
+          "interval_sec": 6.8,
+          "max_concurrent": 4,
+          "special_events": "1:40第二位苏丹特使 + 评论家 + 双贼/乞丐全明星登场"
+        },
+        {
+          "phase": "传奇加冕(2:25-3:30)",
+          "interval_sec": 5.5,
+          "max_concurrent": 4,
+          "special_events": "2:40终极苏丹特使降临，触发狂热时刻冲刺4600+三星殿堂金印！"
+        }
+      ],
+      "stars": {
+        "star1": 2400,
+        "star2": 3500,
+        "star3": 4600
+      },
+      "first_clear_gold": 1500,
+      "strategy_note": "把苏丹特使当作节奏核武器：卡在其余3名顾客半血时交付苏丹大单，瞬间触发6秒全员时间冻结轻松清屏！"
+    }
+  ],
+  "special_modes": [
+    {
+      "id": "MODE_ENDLESS_RUSH",
+      "name_cn": "无尽巴扎冲刺（Endless Bazaar Rush）",
+      "unlock_condition": "通关 1-5",
+      "reputation_hearts": 5,
+      "wave_duration_sec": 60,
+      "scaling_formula": "arrival_interval = max(3.8, 10.5 - 0.55 * wave_index); gold_multiplier = 1.0 + 0.08 * (wave_index - 1)",
+      "boss_event_every_waves": 3,
+      "rotating_themes": [
+        "atlas_ch1_street",
+        "atlas_ch2_truck",
+        "atlas_ch3_pirate",
+        "atlas_ch4_volcano"
+      ],
+      "ui_textures": [
+        "TEX_UI_ENDLESS_BANNER",
+        "TEX_UI_HEART_LIFE_ENDLESS"
+      ]
+    },
+    {
+      "id": "MODE_COOP_2P_ROOM",
+      "name_cn": "2P H5 轻量化房号联机（Chaotic Co-op）",
+      "unlock_condition": "通关 1-2",
+      "room_code_digits": 4,
+      "concurrent_customer_cap": 5,
+      "star_score_multiplier": 1.45,
+      "recommended_role_split": {
+        "P1_Kitchen_Runner": "主控中区 9×7 立体箱庭走位、抛投、切炸烤煮、洗碗与救火",
+        "P2_Front_Wrapper": "主控下区前景案板高速 14 层叠料卷饼、上区出餐划币打小偷与快捷喊话"
+      },
+      "coop_showcase_grid": {
+        "cols": 9,
+        "rows": 7,
+        "ascii_map": [
+          "#SPPKT~H#",
+          "O>.A.L~AU",
+          "C1.~N~~2W",
+          "F..~N~~GV",
+          "#.<Q.L~QC",
+          "#..D.B~G#",
+          "##XE##~##"
+        ],
+        "spawns": {
+          "SPAWN_P1": {
+            "x": 1,
+            "y": 2
+          },
+          "SPAWN_AI": {
+            "x": 7,
+            "y": 2
+          }
+        },
+        "stations": [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "type": "SPIT",
+            "texture_id": "TEX_ST_SPIT_SLICE_01_BASE"
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "type": "PASS",
+            "texture_id": "TEX_ST_PASS_COUNTER_TOP"
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "type": "CRATE_PICKLE",
+            "texture_id": "TEX_CRATE_TOP_PICKLE"
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "type": "CRATE_TORTILLA",
+            "texture_id": "TEX_CRATE_TOP_TORTILLA"
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "type": "CRATE_CHEESE",
+            "texture_id": "TEX_CRATE_TOP_CHEESE"
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "type": "CRATE_POTATO",
+            "texture_id": "TEX_CRATE_TOP_POTATO"
+          },
+          {
+            "x": 8,
+            "y": 1,
+            "type": "SOUP",
+            "texture_id": "TEX_ST_SOUP_POT_LV1"
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 8,
+            "y": 2,
+            "type": "SINK",
+            "texture_id": "TEX_ST_SINK_CABINET"
+          },
+          {
+            "x": 0,
+            "y": 3,
+            "type": "FRYER",
+            "texture_id": "TEX_ST_FRYER_BODY_LV1"
+          },
+          {
+            "x": 7,
+            "y": 3,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 3,
+            "type": "CRATE_VEG",
+            "texture_id": "TEX_CRATE_TOP_TOMATO_ONION"
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 4,
+            "type": "CUTBOARD",
+            "texture_id": "TEX_ST_CUTBOARD_LV1"
+          },
+          {
+            "x": 0,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 3,
+            "y": 5,
+            "type": "DRINK",
+            "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1"
+          },
+          {
+            "x": 5,
+            "y": 5,
+            "type": "SNACK",
+            "texture_id": "TEX_ST_SNACK_WARMER"
+          },
+          {
+            "x": 7,
+            "y": 5,
+            "type": "GRILL",
+            "texture_id": "TEX_ST_GRILL_BODY_LV1"
+          },
+          {
+            "x": 8,
+            "y": 5,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 0,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 1,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 2,
+            "y": 6,
+            "type": "TRASH",
+            "texture_id": "TEX_ST_TRASH_BIN_BODY"
+          },
+          {
+            "x": 3,
+            "y": 6,
+            "type": "EXTINGUISHER",
+            "texture_id": "TEX_ST_EXTINGUISHER_RACK"
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 5,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 7,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          },
+          {
+            "x": 8,
+            "y": 6,
+            "type": "COUNTER",
+            "texture_id": "TEX_ST_COUNTER_TOP_BEVEL"
+          }
+        ],
+        "gimmick_tiles": [
+          {
+            "x": 6,
+            "y": 0,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "type": "CONV_R",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 5,
+            "y": 1,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 6,
+            "y": 1,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 1,
+            "type": "PORTAL_A",
+            "texture_id": "TEX_GIM_PORTAL_A_BASE"
+          },
+          {
+            "x": 3,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 2,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 3,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "type": "SINK_TILE",
+            "texture_id": "TEX_GIM_SINK_TILE_INTACT"
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 3,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 2,
+            "y": 4,
+            "type": "CONV_L",
+            "texture_id": "TEX_GIM_CONVEYOR_STRAIGHT_H"
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 5,
+            "y": 4,
+            "type": "LAVA_GRATE",
+            "texture_id": "TEX_GIM_LAVA_GRATE_IDLE"
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "type": "PORTAL_B",
+            "texture_id": "TEX_GIM_PORTAL_B_BASE"
+          },
+          {
+            "x": 6,
+            "y": 5,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          },
+          {
+            "x": 6,
+            "y": 6,
+            "type": "GAP_VOID",
+            "texture_id": "TEX_CH2_GAP_ABYSS_ROAD"
+          }
+        ]
+      },
+      "ui_textures": [
+        "TEX_UI_COOP_ROOM_CARD",
+        "TEX_UI_COOP_PING_WHEEL",
+        "TEX_UI_COOP_PING_ICONS",
+        "TEX_CHAR_TAG_P1_P2"
+      ]
+    }
+  ]
+}

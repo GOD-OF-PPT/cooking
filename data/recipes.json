@@ -1,0 +1,581 @@
+{
+  "schema_version": "1.0.0",
+  "ingredients": [
+    {
+      "id": "ING_MEAT",
+      "name_cn": "沙威玛烤肉",
+      "station_source": "ST_SPIT",
+      "throwable_raw": true,
+      "process_time_sec": 1.8,
+      "pass_refill_amount": 3,
+      "tray_capacity": 10,
+      "textures": {
+        "raw": "TEX_ING_RAW_MEAT_BLOCK",
+        "processed": "TEX_ING_SHAVED_MEAT_BOWL",
+        "tray_full": "TEX_WB_FILL_MEAT_FULL",
+        "tray_low": "TEX_WB_FILL_MEAT_LOW",
+        "wrap_layer": "TEX_WRAP_L03_MEAT_1X",
+        "wrap_layer_double": "TEX_WRAP_L03_MEAT_2X"
+      }
+    },
+    {
+      "id": "ING_TORTILLA",
+      "name_cn": "中东面饼皮",
+      "station_source": "CRATE_TORTILLA",
+      "throwable_raw": true,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 5,
+      "tray_capacity": 12,
+      "textures": {
+        "raw": "TEX_ING_RAW_TORTILLA_PACK",
+        "tray_full": "TEX_WB_TORTILLA_STACK",
+        "wrap_layer": "TEX_WRAP_L01_TORTILLA_OPEN"
+      }
+    },
+    {
+      "id": "ING_PICKLE",
+      "name_cn": "酸黄瓜片",
+      "station_source": "CRATE_PICKLE",
+      "throwable_raw": true,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 6,
+      "tray_capacity": 12,
+      "textures": {
+        "raw": "TEX_ING_PICKLE_JAR",
+        "processed": "TEX_ING_PICKLE_SLICED",
+        "tray_full": "TEX_WB_FILL_PICKLE_FULL",
+        "tray_low": "TEX_WB_FILL_PICKLE_LOW",
+        "wrap_layer": "TEX_WRAP_L05_PICKLES"
+      }
+    },
+    {
+      "id": "ING_MAYO",
+      "name_cn": "蒜香白酱",
+      "station_source": "CRATE_SAUCE",
+      "throwable_raw": false,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 8,
+      "tray_capacity": 15,
+      "textures": {
+        "bottle_idle": "TEX_WB_SAUCE_MAYO_IDLE",
+        "bottle_squeeze": "TEX_WB_SAUCE_MAYO_SQUEEZE",
+        "wrap_layer": "TEX_WRAP_L02_MAYO_SMEAR",
+        "splash_vfx": "TEX_VFX_SAUCE_SPLASH_MAYO"
+      }
+    },
+    {
+      "id": "ING_POTATO",
+      "name_cn": "马铃薯/金黄薯条",
+      "station_source": "CRATE_POTATO",
+      "throwable_raw": true,
+      "cut_time_sec": 2.5,
+      "cook_time_sec": 5.0,
+      "burn_grace_sec": 3.5,
+      "pass_refill_amount": 4,
+      "tray_capacity": 8,
+      "textures": {
+        "raw": "TEX_ING_RAW_POTATO",
+        "cut": "TEX_ING_CHOPPED_POTATO",
+        "cooked": "TEX_ING_COOKED_FRIES_PILE",
+        "burned": "TEX_ING_BURNED_FRIES",
+        "tray_full": "TEX_WB_FILL_FRIES_FULL",
+        "tray_low": "TEX_WB_FILL_FRIES_LOW",
+        "wrap_layer": "TEX_WRAP_L04_FRIES_FILL"
+      }
+    },
+    {
+      "id": "ING_TOMATO_ONION",
+      "name_cn": "鲜切番茄洋葱",
+      "station_source": "CRATE_VEG",
+      "throwable_raw": true,
+      "cut_time_sec": 2.2,
+      "pass_refill_amount": 4,
+      "tray_capacity": 8,
+      "textures": {
+        "raw": "TEX_ING_RAW_TOMATO_ONION",
+        "processed": "TEX_ING_CHOPPED_TOMATO_ONION",
+        "tray_full": "TEX_WB_FILL_TOMATO_FULL",
+        "tray_low": "TEX_WB_FILL_TOMATO_LOW",
+        "wrap_layer": "TEX_WRAP_L06_TOMATO_ONION"
+      }
+    },
+    {
+      "id": "ING_CHEESE",
+      "name_cn": "切达芝士片",
+      "station_source": "CRATE_CHEESE",
+      "throwable_raw": true,
+      "cut_time_sec": 1.8,
+      "pass_refill_amount": 4,
+      "tray_capacity": 8,
+      "textures": {
+        "raw": "TEX_ING_RAW_CHEESE_BLOCK",
+        "processed": "TEX_ING_SLICED_CHEESE",
+        "tray_full": "TEX_WB_FILL_CHEESE_FULL",
+        "tray_low": "TEX_WB_FILL_CHEESE_LOW",
+        "wrap_layer": "TEX_WRAP_L07_CHEESE_SLICE"
+      }
+    },
+    {
+      "id": "ING_POMEGRANATE",
+      "name_cn": "石榴糖浆",
+      "station_source": "CRATE_SAUCE",
+      "throwable_raw": false,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 8,
+      "tray_capacity": 15,
+      "textures": {
+        "bottle_idle": "TEX_WB_SAUCE_POMEGRANATE",
+        "bottle_squeeze": "TEX_WB_SAUCE_POM_SQUEEZE",
+        "bottle_upgraded": "TEX_WB_SAUCE_POM_NOZZLE",
+        "wrap_layer": "TEX_WRAP_L08_POMEGRANATE",
+        "splash_vfx": "TEX_VFX_SAUCE_SPLASH_POM"
+      }
+    },
+    {
+      "id": "ING_HARISSA",
+      "name_cn": "火山哈里萨辣酱",
+      "station_source": "CRATE_SAUCE",
+      "throwable_raw": false,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 8,
+      "tray_capacity": 15,
+      "textures": {
+        "bottle_idle": "TEX_WB_SAUCE_HARISSA_IDLE",
+        "bottle_squeeze": "TEX_WB_SAUCE_HARISSA_SQUEEZE",
+        "wrap_layer": "TEX_WRAP_L09_HARISSA_SPICY",
+        "splash_vfx": "TEX_VFX_SAUCE_SPLASH_SPICY"
+      }
+    },
+    {
+      "id": "ING_ORANGE_JUICE",
+      "name_cn": "冰镇盒装橙汁",
+      "station_source": "ST_DRINK",
+      "throwable_raw": false,
+      "process_time_sec": 0.0,
+      "pass_refill_amount": 4,
+      "tray_capacity": 8,
+      "textures": {
+        "pack": "TEX_ING_ORANGE_JUICE_PACK4",
+        "single": "TEX_ING_ORANGE_JUICE_BOX"
+      }
+    },
+    {
+      "id": "ING_COLA",
+      "name_cn": "现打冰爽可乐",
+      "station_source": "ST_DRINK",
+      "throwable_raw": false,
+      "fill_time_sec": 2.8,
+      "tray_capacity": 3,
+      "textures": {
+        "empty_cup": "TEX_ING_EMPTY_SODA_CUP",
+        "cup_back": "TEX_CONT_CUP_BACK",
+        "liquid": "TEX_CONT_CUP_LIQUID_COLA",
+        "ice": "TEX_CONT_CUP_ICE_CUBES",
+        "front_gloss": "TEX_CONT_CUP_FRONT_GLOSS",
+        "lid_straw": "TEX_CONT_CUP_LID_STRAW"
+      }
+    },
+    {
+      "id": "ING_KIBBEH_BASBOUSA",
+      "name_cn": "克比肉丸与巴斯布萨甜点",
+      "station_source": "ST_SNACK",
+      "throwable_raw": false,
+      "cook_time_sec": 3.5,
+      "pass_refill_amount": 4,
+      "tray_capacity": 6,
+      "textures": {
+        "kibbeh_raw": "TEX_ING_RAW_KIBBEH",
+        "kibbeh_cooked": "TEX_ING_COOKED_KIBBEH",
+        "kibbeh_burned": "TEX_ING_BURNED_KIBBEH",
+        "kibbeh_plated": "TEX_CONT_KIBBEH_PLATED",
+        "basbousa_piece": "TEX_ING_BASBOUSA_PIECE",
+        "basbousa_plated": "TEX_CONT_BASBOUSA_PLATED"
+      }
+    },
+    {
+      "id": "ING_LENTIL_SOUP",
+      "name_cn": "皇家香料扁豆热汤",
+      "station_source": "ST_SOUP_POT",
+      "throwable_raw": true,
+      "cook_time_sec": 8.0,
+      "burn_grace_sec": 4.5,
+      "wash_time_sec": 1.8,
+      "servings_per_pot": 3,
+      "textures": {
+        "raw_spice": "TEX_ING_LENTIL_SPICE_BAG",
+        "bowl_clean": "TEX_ING_BOWL_CLEAN",
+        "bowl_dirty": "TEX_ING_BOWL_DIRTY",
+        "bowl_back": "TEX_CONT_SOUP_BOWL_BACK",
+        "soup_fill": "TEX_CONT_SOUP_FILL_LENTIL",
+        "bowl_front": "TEX_CONT_SOUP_BOWL_FRONT",
+        "steam": "TEX_CONT_SOUP_STEAM_TOP"
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "R01_CLASSIC_WRAP",
+      "name_cn": "经典纯肉沙威玛",
+      "type": "wrap",
+      "unlock_level": "1-1",
+      "base_price": 24,
+      "max_speed_tip": 8,
+      "required_bitmask": "0x0001",
+      "requires_grill": false,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT"
+      ],
+      "order_icon": "TEX_ICON_R01_CLASSIC",
+      "stack_textures": [
+        "TEX_WRAP_L00_SHADOW",
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L11_ROLLED_PLAIN",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R02_TRADITIONAL_WRAP",
+      "name_cn": "传统黄瓜白酱沙威玛",
+      "type": "wrap",
+      "unlock_level": "1-1",
+      "base_price": 32,
+      "max_speed_tip": 10,
+      "required_bitmask": "0x000D",
+      "requires_grill": false,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_PICKLE",
+        "ING_MAYO"
+      ],
+      "order_icon": "TEX_ICON_R02_TRADITIONAL",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L05_PICKLES",
+        "TEX_WRAP_L11_ROLLED_PLAIN",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R03_FRIES_STUFFED_WRAP",
+      "name_cn": "薯条满载沙威玛",
+      "type": "wrap",
+      "unlock_level": "1-2",
+      "base_price": 42,
+      "max_speed_tip": 14,
+      "required_bitmask": "0x001D",
+      "requires_grill": false,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_POTATO",
+        "ING_PICKLE",
+        "ING_MAYO"
+      ],
+      "order_icon": "TEX_ICON_R03_FRIES_WRAP",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L04_FRIES_FILL",
+        "TEX_WRAP_L05_PICKLES",
+        "TEX_WRAP_L11_ROLLED_PLAIN",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R04_POMEGRANATE_WRAP",
+      "name_cn": "石榴糖浆风味卷",
+      "type": "wrap",
+      "unlock_level": "2-3",
+      "base_price": 54,
+      "max_speed_tip": 18,
+      "required_bitmask": "0x008D",
+      "requires_grill": false,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_PICKLE",
+        "ING_MAYO",
+        "ING_POMEGRANATE"
+      ],
+      "order_icon": "TEX_ICON_R04_POMEGRANATE",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L05_PICKLES",
+        "TEX_WRAP_L08_POMEGRANATE",
+        "TEX_WRAP_L11_ROLLED_PLAIN",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R05_GRILLED_PANINI_WRAP",
+      "name_cn": "焦香压烤沙威玛",
+      "type": "wrap",
+      "unlock_level": "1-4",
+      "base_price": 58,
+      "max_speed_tip": 20,
+      "required_bitmask": "0x000D",
+      "requires_grill": true,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_PICKLE",
+        "ING_MAYO"
+      ],
+      "order_icon": "TEX_ICON_R05_GRILLED_WRAP",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L05_PICKLES",
+        "TEX_WRAP_L11_ROLLED_GRILLED",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R06_TOMATO_ONION_WRAP",
+      "name_cn": "鲜切番茄洋葱融合卷",
+      "type": "wrap",
+      "unlock_level": "2-4",
+      "base_price": 52,
+      "max_speed_tip": 16,
+      "required_bitmask": "0x0029",
+      "requires_grill": false,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_TOMATO_ONION",
+        "ING_MAYO"
+      ],
+      "order_icon": "TEX_ICON_R06_TOMATO_ONION",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L06_TOMATO_ONION",
+        "TEX_WRAP_L11_ROLLED_PLAIN",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R07_CHEESE_DELUXE_WRAP",
+      "name_cn": "熔岩拉丝芝士豪华卷",
+      "type": "wrap",
+      "unlock_level": "4-3",
+      "base_price": 76,
+      "max_speed_tip": 26,
+      "required_bitmask": "0x0069",
+      "requires_grill": true,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_TOMATO_ONION",
+        "ING_CHEESE",
+        "ING_MAYO"
+      ],
+      "order_icon": "TEX_ICON_R07_CHEESE_DELUXE",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L02_MAYO_SMEAR",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L06_TOMATO_ONION",
+        "TEX_WRAP_L07_CHEESE_SLICE",
+        "TEX_WRAP_L11_ROLLED_GRILLED",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R08_VOLCANO_SPICY_WRAP",
+      "name_cn": "火山哈里萨爆辣卷",
+      "type": "wrap",
+      "unlock_level": "4-2",
+      "base_price": 84,
+      "max_speed_tip": 28,
+      "required_bitmask": "0x0191",
+      "requires_grill": true,
+      "ingredients": [
+        "ING_TORTILLA",
+        "ING_MEAT",
+        "ING_POTATO",
+        "ING_POMEGRANATE",
+        "ING_HARISSA"
+      ],
+      "order_icon": "TEX_ICON_R08_VOLCANO_SPICY",
+      "stack_textures": [
+        "TEX_WRAP_L01_TORTILLA_OPEN",
+        "TEX_WRAP_L03_MEAT_1X",
+        "TEX_WRAP_L04_FRIES_FILL",
+        "TEX_WRAP_L08_POMEGRANATE",
+        "TEX_WRAP_L09_HARISSA_SPICY",
+        "TEX_WRAP_L11_ROLLED_GRILLED",
+        "TEX_WRAP_L12_SLEEVE_BACK",
+        "TEX_WRAP_L13_SLEEVE_FRONT"
+      ]
+    },
+    {
+      "id": "R09_CUSTOM_MODIFIER_SYSTEM",
+      "name_cn": "自选定制口味模块",
+      "type": "modifier_module",
+      "unlock_level": "3-4",
+      "base_price": 0,
+      "price_multiplier": 1.45,
+      "max_speed_tip": 12,
+      "modifiers": [
+        {
+          "id": "MOD_NO_PICKLE",
+          "name_cn": "不要酸黄瓜",
+          "badge_texture": "TEX_UI_MOD_NO_SLASH"
+        },
+        {
+          "id": "MOD_NO_SAUCE",
+          "name_cn": "不要蒜香白酱",
+          "badge_texture": "TEX_UI_MOD_NO_SLASH"
+        },
+        {
+          "id": "MOD_DOUBLE_MEAT",
+          "name_cn": "双倍烤肉",
+          "badge_texture": "TEX_UI_MOD_DOUBLE_X2"
+        },
+        {
+          "id": "MOD_EXTRA_CRISPY",
+          "name_cn": "特脆压烤",
+          "badge_texture": "TEX_UI_MOD_GRILLED_MARK"
+        }
+      ],
+      "order_icon": "TEX_ICON_R09_CUSTOM_WRAP",
+      "stack_textures": [
+        "TEX_WRAP_L03_MEAT_2X",
+        "TEX_WB_BIN_RED_LOCK"
+      ]
+    },
+    {
+      "id": "R10_FRENCH_FRIES",
+      "name_cn": "黄金脆薯条盒",
+      "type": "side",
+      "unlock_level": "1-2",
+      "base_price": 22,
+      "max_speed_tip": 6,
+      "optional_modifier": {
+        "id": "MOD_KETCHUP",
+        "bonus_gold": 4,
+        "badge_texture": "TEX_UI_MOD_KETCHUP_DROP"
+      },
+      "ingredients": [
+        "ING_POTATO"
+      ],
+      "order_icon": "TEX_ICON_R10_FRENCH_FRIES",
+      "stack_textures": [
+        "TEX_CONT_FRYBOX_SHADOW",
+        "TEX_CONT_FRYBOX_BACK",
+        "TEX_CONT_FRYBOX_FILL_GOLD",
+        "TEX_CONT_FRYBOX_KETCHUP",
+        "TEX_CONT_FRYBOX_FRONT"
+      ]
+    },
+    {
+      "id": "R11_BOXED_ORANGE_JUICE",
+      "name_cn": "冰镇盒装橙汁",
+      "type": "drink",
+      "unlock_level": "1-3",
+      "base_price": 16,
+      "max_speed_tip": 4,
+      "ingredients": [
+        "ING_ORANGE_JUICE"
+      ],
+      "order_icon": "TEX_ICON_R11_ORANGE_JUICE",
+      "stack_textures": [
+        "TEX_ING_ORANGE_JUICE_BOX"
+      ]
+    },
+    {
+      "id": "R12_FOUNTAIN_COLA",
+      "name_cn": "现打冰爽可乐",
+      "type": "drink",
+      "unlock_level": "3-2",
+      "base_price": 24,
+      "max_speed_tip": 8,
+      "ingredients": [
+        "ING_COLA"
+      ],
+      "order_icon": "TEX_ICON_R12_FOUNTAIN_COLA",
+      "stack_textures": [
+        "TEX_CONT_CUP_SHADOW",
+        "TEX_CONT_CUP_BACK",
+        "TEX_CONT_CUP_LIQUID_COLA",
+        "TEX_CONT_CUP_ICE_CUBES",
+        "TEX_CONT_CUP_FRONT_GLOSS",
+        "TEX_CONT_CUP_LID_STRAW"
+      ]
+    },
+    {
+      "id": "R13_CRISPY_KIBBEH",
+      "name_cn": "中东香脆克比",
+      "type": "side",
+      "unlock_level": "3-2",
+      "base_price": 28,
+      "max_speed_tip": 8,
+      "ingredients": [
+        "ING_KIBBEH_BASBOUSA"
+      ],
+      "order_icon": "TEX_ICON_R13_CRISPY_KIBBEH",
+      "stack_textures": [
+        "TEX_CONT_MINI_PLATE",
+        "TEX_CONT_KIBBEH_PLATED"
+      ]
+    },
+    {
+      "id": "R14_SWEET_BASBOUSA",
+      "name_cn": "蜜糖巴斯布萨甜点",
+      "type": "side_and_rescue",
+      "unlock_level": "3-3",
+      "base_price": 26,
+      "patience_restore_pct": 45,
+      "rescue_tip_gold": 12,
+      "max_speed_tip": 6,
+      "ingredients": [
+        "ING_KIBBEH_BASBOUSA"
+      ],
+      "order_icon": "TEX_ICON_R14_SWEET_BASBOUSA",
+      "stack_textures": [
+        "TEX_CONT_MINI_PLATE",
+        "TEX_CONT_BASBOUSA_PLATED",
+        "TEX_VFX_BASBOUSA_HEARTS"
+      ]
+    },
+    {
+      "id": "R15_LENTIL_SOUP",
+      "name_cn": "皇家香料扁豆热汤",
+      "type": "soup_wash_loop",
+      "unlock_level": "3-4",
+      "base_price": 62,
+      "max_speed_tip": 22,
+      "requires_clean_bowl": true,
+      "ingredients": [
+        "ING_TOMATO_ONION",
+        "ING_LENTIL_SOUP"
+      ],
+      "order_icon": "TEX_ICON_R15_LENTIL_SOUP",
+      "stack_textures": [
+        "TEX_CONT_SOUP_SHADOW",
+        "TEX_CONT_SOUP_BOWL_BACK",
+        "TEX_CONT_SOUP_FILL_LENTIL",
+        "TEX_CONT_SOUP_BOWL_FRONT",
+        "TEX_CONT_SOUP_STEAM_TOP"
+      ]
+    }
+  ]
+}

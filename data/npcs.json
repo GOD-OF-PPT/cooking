@@ -1,0 +1,236 @@
+{
+  "schema_version": "1.0.0",
+  "npcs": [
+    {
+      "id": "NPC_CHEF_MAIN",
+      "name_cn": "主角沙威玛主厨",
+      "role": "playable_chef",
+      "move_speed_tiles_sec": 4.2,
+      "dash_distance_tiles": 2.2,
+      "dash_cooldown_sec": 1.2,
+      "paper_doll_textures": [
+        "TEX_CHAR_SHADOW",
+        "TEX_CHEF_MAIN_BODY_S",
+        "TEX_CHEF_MAIN_BODY_N",
+        "TEX_CHEF_MAIN_BODY_E",
+        "TEX_CHEF_MAIN_HEAD_S",
+        "TEX_CHEF_MAIN_HEAD_N",
+        "TEX_CHEF_MAIN_HEAD_E",
+        "TEX_CHEF_MAIN_FACE_NORMAL",
+        "TEX_CHEF_MAIN_FACE_PANIC",
+        "TEX_CHEF_MAIN_FACE_CHEER",
+        "TEX_CHAR_HANDS_CARRY"
+      ]
+    },
+    {
+      "id": "NPC_CHEF_COOP",
+      "name_cn": "2P联机蓝帽副厨",
+      "role": "playable_coop",
+      "move_speed_tiles_sec": 4.2,
+      "dash_distance_tiles": 2.2,
+      "dash_cooldown_sec": 1.2,
+      "paper_doll_textures": [
+        "TEX_CHAR_SHADOW",
+        "TEX_CHEF_COOP_BODY_S",
+        "TEX_CHEF_COOP_BODY_N",
+        "TEX_CHEF_COOP_BODY_E",
+        "TEX_CHEF_COOP_HEAD_S",
+        "TEX_CHEF_COOP_HEAD_N",
+        "TEX_CHEF_COOP_HEAD_E",
+        "TEX_CHEF_COOP_FACE_NORMAL",
+        "TEX_CHEF_COOP_FACE_PANIC",
+        "TEX_CHAR_HANDS_CARRY"
+      ]
+    },
+    {
+      "id": "NPC_OLD_MAN",
+      "name_cn": "沙威玛老头帮工AI",
+      "role": "ai_assistant",
+      "move_speed_tiles_sec": 3.2,
+      "upgraded_speed_tiles_sec": 4.16,
+      "waste_wrap_buff_sec": 8.0,
+      "waste_wrap_speed_bonus": 0.25,
+      "ai_priority_queue": [
+        "P0_EXTINGUISH_NEARBY_FIRE",
+        "P1_RESCUE_OVERCOOKING",
+        "P2_RESTOCK_LOW_BINS",
+        "P3_CATCH_THROW_OR_WASH",
+        "P4_IDLE_ACCEPT_WASTE"
+      ],
+      "paper_doll_textures": [
+        "TEX_CHAR_SHADOW",
+        "TEX_NPC_OLDMAN_BODY_S",
+        "TEX_NPC_OLDMAN_BODY_N",
+        "TEX_NPC_OLDMAN_BODY_E",
+        "TEX_NPC_OLDMAN_HEAD_S",
+        "TEX_NPC_OLDMAN_HEAD_N",
+        "TEX_NPC_OLDMAN_HEAD_E",
+        "TEX_NPC_OLDMAN_HAT_GOLD",
+        "TEX_NPC_OLDMAN_EAT_ANIM",
+        "TEX_NPC_OLDMAN_COUGH_ANIM",
+        "TEX_NPC_OLDMAN_RESTOCK_BAG"
+      ]
+    },
+    {
+      "id": "NPC_GUARD_BOT",
+      "name_cn": "安保清洁迷你机器人",
+      "role": "security_helper",
+      "unlock_upgrade": "UPG_SEC_02",
+      "paper_doll_textures": [
+        "TEX_NPC_GUARDBOT_BODY",
+        "TEX_NPC_GUARDBOT_EYE",
+        "TEX_NPC_GUARDBOT_ZAP",
+        "TEX_NPC_GUARDBOT_CHIME"
+      ]
+    },
+    {
+      "id": "NPC_CUST_REGULAR",
+      "name_cn": "街坊常客",
+      "role": "customer",
+      "patience_sec": 42,
+      "tip_multiplier": 1.0,
+      "strict_accuracy": false,
+      "paper_doll_textures": [
+        "TEX_CUST_REG1_BODY",
+        "TEX_CUST_REG1_HEAD",
+        "TEX_CUST_REG1_HAIR",
+        "TEX_CUST_REG1_HAND",
+        "TEX_CUST_REG2_BODY",
+        "TEX_CUST_REG2_HEAD",
+        "TEX_CUST_REG2_HAIR",
+        "TEX_CUST_REG2_HAND",
+        "TEX_CUST_REG3_BODY",
+        "TEX_CUST_REG3_HEAD",
+        "TEX_CUST_REG3_HAIR",
+        "TEX_CUST_REG3_HAND",
+        "TEX_CUST_EX_NEUTRAL",
+        "TEX_CUST_EX_IMPATIENT_SWEAT",
+        "TEX_CUST_EX_ANGRY_VEIN",
+        "TEX_CUST_EX_DELIGHTED_CHEW",
+        "TEX_CUST_EX_HEART_EYES"
+      ]
+    },
+    {
+      "id": "NPC_CUST_OFFICE",
+      "name_cn": "赶时间上班族",
+      "role": "customer_impatient",
+      "patience_sec": 28,
+      "tip_multiplier": 1.25,
+      "strict_accuracy": false,
+      "paper_doll_textures": [
+        "TEX_CUST_OFFICE_BODY",
+        "TEX_CUST_OFFICE_HEAD",
+        "TEX_CUST_OFFICE_HAIR",
+        "TEX_CUST_OFFICE_HAND",
+        "TEX_CUST_EX_IMPATIENT_SWEAT",
+        "TEX_CUST_EX_ANGRY_VEIN",
+        "TEX_CUST_EX_HEART_EYES"
+      ]
+    },
+    {
+      "id": "NPC_CUST_VIP",
+      "name_cn": "豪爽大胃王VIP",
+      "role": "customer_vip",
+      "patience_sec": 48,
+      "tip_multiplier": 1.6,
+      "strict_accuracy": false,
+      "paper_doll_textures": [
+        "TEX_CUST_VIP_BODY",
+        "TEX_CUST_VIP_HEAD",
+        "TEX_CUST_VIP_HAIR",
+        "TEX_CUST_VIP_HAND",
+        "TEX_CUST_EX_NEUTRAL",
+        "TEX_CUST_EX_DELIGHTED_CHEW",
+        "TEX_CUST_EX_HEART_EYES"
+      ]
+    },
+    {
+      "id": "NPC_CUST_CRITIC",
+      "name_cn": "毒舌美食评论家",
+      "role": "customer_critic",
+      "patience_sec": 38,
+      "tip_multiplier": 2.0,
+      "strict_accuracy": true,
+      "combo_bonus_on_perfect": 2,
+      "paper_doll_textures": [
+        "TEX_CUST_CRITIC_BODY",
+        "TEX_CUST_CRITIC_HEAD",
+        "TEX_CUST_CRITIC_HAIR",
+        "TEX_CUST_CRITIC_HAND",
+        "TEX_CUST_EX_NEUTRAL",
+        "TEX_CUST_EX_ANGRY_VEIN",
+        "TEX_VFX_CRITIC_GOLD_STAMP"
+      ]
+    },
+    {
+      "id": "NPC_CUST_BEGGAR",
+      "name_cn": "逃单街头乞丐",
+      "role": "customer_beggar",
+      "patience_sec": 35,
+      "flee_duration_sec": 3.2,
+      "taps_to_collect": 2,
+      "apology_bonus_gold": 10,
+      "tip_multiplier": 1.0,
+      "paper_doll_textures": [
+        "TEX_CUST_BEGGAR_BODY",
+        "TEX_CUST_BEGGAR_HEAD",
+        "TEX_CUST_BEGGAR_HAIR",
+        "TEX_CUST_BEGGAR_HAND",
+        "TEX_CUST_BEGGAR_FLEE",
+        "TEX_CUST_EX_SNEAKY_GRIN",
+        "TEX_CUST_EX_SHOCKED_BONK"
+      ]
+    },
+    {
+      "id": "NPC_HAZARD_THIEF",
+      "name_cn": "柜台惯偷",
+      "role": "hazard_thief",
+      "steal_cast_sec": 2.8,
+      "max_steal_gold": 60,
+      "taps_to_knockout": 3,
+      "bounty_gold": 15,
+      "paper_doll_textures": [
+        "TEX_HAZARD_THIEF_BODY",
+        "TEX_HAZARD_THIEF_HEAD",
+        "TEX_HAZARD_THIEF_HAIR",
+        "TEX_HAZARD_THIEF_SNATCH_HAND",
+        "TEX_HAZARD_THIEF_BONK_FLY",
+        "TEX_CUST_EX_SNEAKY_GRIN",
+        "TEX_CUST_EX_SHOCKED_BONK"
+      ]
+    },
+    {
+      "id": "NPC_HAZARD_RAT",
+      "name_cn": "码头偷菜鼠",
+      "role": "hazard_rat",
+      "stay_duration_sec": 6.0,
+      "taps_to_repel": 2,
+      "bounty_gold": 8,
+      "paper_doll_textures": [
+        "TEX_NPC_RAT_SHADOW",
+        "TEX_NPC_RAT_RUN_E",
+        "TEX_NPC_RAT_RUN_S",
+        "TEX_NPC_RAT_CARRY_HEAD",
+        "TEX_NPC_RAT_BONKED"
+      ]
+    },
+    {
+      "id": "NPC_CUST_SULTAN",
+      "name_cn": "苏丹皇家特使",
+      "role": "customer_boss",
+      "patience_sec": 55,
+      "tip_multiplier": 2.5,
+      "strict_accuracy": true,
+      "fever_freeze_sec": 6.0,
+      "paper_doll_textures": [
+        "TEX_CUST_SULTAN_BODY",
+        "TEX_CUST_SULTAN_HEAD",
+        "TEX_CUST_SULTAN_CROWN",
+        "TEX_CUST_SULTAN_HAND",
+        "TEX_CUST_SULTAN_FEVER_HORN",
+        "TEX_CUST_EX_DELIGHTED_CHEW",
+        "TEX_VFX_FEVER_CONFETTI"
+      ]
+    }
+  ]
+}
