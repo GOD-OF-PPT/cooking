@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated completeness, cross-referential integrity, graph reachability,
 bijective recipe-station closure, upgrade DAG, and economy feasibility verifier
-for Pocket Shawarma: Chaotic Diorama (GOD-OF-PPT/cooking).
+for Boss, One Wrap! / 《老板来一卷》 (GOD-OF-PPT/cooking).
 
 Zero third-party dependencies (Python 3 stdlib only).
 """

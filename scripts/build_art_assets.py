@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Deterministic 2.5D Miniature Diorama Sprite Renderer & MaxRects PixiJS v8 Atlas Packer
-for Pocket Shawarma: Chaotic Diorama (GOD-OF-PPT/cooking).
+"""Deterministic 2.5D Stop-Motion Wool & Clay Diorama Sprite Renderer & MaxRects PixiJS v8 Atlas Packer
+for Boss, One Wrap! / 《老板来一卷》 (GOD-OF-PPT/cooking).
 
 Reads data/textures.json (603 unique textures / 1,046 frames) and generates:
   - assets/atlases/<atlas_name>.webp  (9 uniform 1024x2048 RGBA WebP atlases)
@@ -1128,6 +1128,10 @@ def render_ui(t, f):
         return finish(im, w, h, 2)
 
     if "SPLASH_BG" in tid:
+        hero_path = ROOT / "docs" / "art" / "main-ui-final-boss-one-wrap.jpg"
+        if hero_path.exists():
+            hero = Image.open(hero_path).convert("RGBA")
+            return hero.resize((w, h), Image.Resampling.LANCZOS)
         return render_diorama_env(t, f)
 
     if "HEART" in tid:
@@ -1329,7 +1333,7 @@ def main():
             "frames": pixi_frames,
             "animations": pixi_anims,
             "meta": {
-                "app": "PocketShawarma MaxRects Packer",
+                "app": "BossOneWrap MaxRects Packer",
                 "version": "1.0.0",
                 "image": f"{aname}.webp",
                 "format": "RGBA8888",

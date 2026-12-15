@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "project": "Pocket Shawarma: Chaotic Diorama (胡闹沙威玛：微缩厨房)",
+  "project": "Boss, One Wrap! (老板来一卷)",
   "design_resolution": {
     "width": 750,
     "height": 1334,
@@ -11568,7 +11568,7 @@
     },
     {
       "id": "TEX_UI_LOGO_TITLE_CN",
-      "name_cn": "主界面中文艺术字Logo《胡闹沙威玛》",
+      "name_cn": "主界面毛毡缝线招牌Logo《老板来一卷》",
       "category": "08_UI_HUD_MENUS",
       "subcategory": "UI_Menus",
       "atlas": "atlas_ui_hud",
@@ -11584,11 +11584,11 @@
       "stack_order": 55,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "木牌+旋转烤肉串+烈焰描边立体主标题Logo"
+      "visual_spec": "原木双柱+红虚线缝边粗亚麻招牌+咖啡色毛毡剪字《老板来一卷》主标题Logo"
     },
     {
       "id": "TEX_UI_SPLASH_BG_DIORAMA",
-      "name_cn": "主菜单全景微缩厨房主视觉背景(@1x)",
+      "name_cn": "主菜单定格毛毡黏土微缩烤肉摊全景主视觉(@1x)",
       "category": "08_UI_HUD_MENUS",
       "subcategory": "UI_Menus",
       "atlas": "atlas_ui_hud",
@@ -11604,7 +11604,7 @@
       "stack_order": 0,
       "z_offset_px": 0,
       "frames": 1,
-      "visual_spec": "融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉(@1x 2x铺满屏)"
+      "visual_spec": "胡桃木桌面+针刺羊毛毡主厨与红毡帽老头+素烧陶砖与红白亚麻棚微缩木盒主视觉(@1x 2x铺满屏)"
     },
     {
       "id": "TEX_UI_RECIPE_CARD_ROW_9S",

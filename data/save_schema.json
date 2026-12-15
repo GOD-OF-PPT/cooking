@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "PocketShawarmaSaveData",
-  "description": "H5 localStorage & WeChat/Douyin Mini-Game persistent player save data schema for Pocket Shawarma: Chaotic Diorama.",
+  "title": "BossOneWrapSaveData",
+  "description": "H5 localStorage & WeChat/Douyin Mini-Game persistent player save data schema for Boss, One Wrap! (《老板来一卷》).",
   "schema_version": "1.0.0",
   "type": "object",
   "required": [

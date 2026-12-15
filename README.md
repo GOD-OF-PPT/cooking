@@ -1,10 +1,11 @@
-# 《胡闹沙威玛：微缩厨房》 (Pocket Shawarma: Chaotic Diorama)
+# 《老板来一卷》 (Boss, One Wrap!)
 
-> **一款面向移动端 H5 平台，深度融合《沙威玛传奇》(Shawarma Legend) 沉浸式案板叠料/店铺升级循环与《胡闹厨房》(Overcooked!) 2.5D 微缩箱庭空间乱斗/状态机危机管理的轻量化烹饪小游戏。**
+> **一款面向移动端 H5 平台，采用「定格毛毡黏土微缩手工风」美术体系，深度融合《沙威玛传奇》(Shawarma Legend) 沉浸式案板叠料/店铺升级循环与《胡闹厨房》(Overcooked!) 2.5D 微缩箱庭空间乱斗/状态机危机管理的轻量化烹饪小游戏。**
 
 - **GitHub 仓库**：`https://github.com/GOD-OF-PPT/cooking`
 - **目标平台**：Mobile Web H5 / 微信小游戏 / 抖音小游戏（竖屏 `750×1334` 主适配，兼容平板横屏）
-- **美术定位**：2.5D 俯视微缩箱庭模型（Miniature Diorama） + 夸张美式卡通角色表现 + 四级分层贴图堆叠架构（Sprite / Slice Stacking）
+- **美术定位**：**定格毛毡黏土微缩手工风**（针刺羊毛毡角色 + 素烧陶土砖 + 轻木原木摊箱 + 麻布红线缝边标牌，零塑料反光与果冻按钮） + 四级分层贴图堆叠架构（Sprite / Slice Stacking）
+- **主界面定稿**：[docs/art/main-ui-final-boss-one-wrap.jpg](docs/art/main-ui-final-boss-one-wrap.jpg)（交互预览：[assets/main-ui-options.html](assets/main-ui-options.html)）
 - **单局节奏**：`150s ~ 210s` 快节奏单局闯关（20 关 4 大主题章节 + 无尽巴扎冲刺 + 2P H5 轻量化房号联机）
 
 ---
@@ -36,7 +37,9 @@
 | [docs/gameplay/03-systems-recipes-and-upgrades.md](docs/gameplay/03-systems-recipes-and-upgrades.md) | 系统数值 | 12 种食材状态流转、14 道菜谱+动态定制修饰符、7 分支 28 节点升级树与陷阱解法、8 类 NPC 与老头 AI 行为树、经济星级公式 |
 | [docs/gameplay/04-complete-level-designs.md](docs/gameplay/04-complete-level-designs.md) | 关卡手册 | 4 大主题章节 × 5 关 = **20 关完整主线设计**（逐关 ASCII 网格地图、机关时序、三阶段波次、星级分数线）+ 无尽/双人模式 |
 | [docs/gameplay/05-gameplay-completeness-and-logic-audit.md](docs/gameplay/05-gameplay-completeness-and-logic-audit.md) | 逻辑审计 | 7 大维度玩法完整性与合理性深度审计报告（多态 BFS 可达性、工位-菜谱双射闭合、分裂消防安全、单点消歧与 20 关经济模拟证明） |
-| [docs/art/01-art-direction-and-mobile-h5-specs.md](docs/art/01-art-direction-and-mobile-h5-specs.md) | 美术规范 | 参考视觉拆解、4 大主题色板与材质规则、手机 H5 安全区/微信胶囊避让、9 张图集规划、Draw Call 与显存/包体红线 |
+| [docs/art/01-art-direction-and-mobile-h5-specs.md](docs/art/01-art-direction-and-mobile-h5-specs.md) | 美术规范 | 定格毛毡黏土微缩手工风定调、主界面定稿规范、4 大主题色板、手机 H5 安全区/微信胶囊避让、9 张图集与显存红线 |
+| [docs/art/main-ui-final-boss-one-wrap.jpg](docs/art/main-ui-final-boss-one-wrap.jpg) | 主界面定稿 | 《老板来一卷》9:16 定格毛毡黏土微缩主界面最终视觉定稿（含 5 套备选归档于 `docs/art/main-ui-options/`） |
+| [assets/main-ui-options.html](assets/main-ui-options.html) | 主界面预览 | 主界面最终定稿真机 9:16 预览与微信小游戏胶囊安全区实时叠加对比页 |
 | [docs/art/02-miniature-scene-stacking-spec.md](docs/art/02-miniature-scene-stacking-spec.md) | 堆叠架构 | 38° 轴测数学投影、10 层渲染栈、Y-Sorting+局部 Z 切片排序公式、烤肉柱/炸锅切片拆解、14 层卷饼与容器遮罩、静态烘焙优化 |
 | [docs/art/03-full-texture-enumeration.md](docs/art/03-full-texture-enumeration.md) | 全量贴图 | **603 张独立贴图资产（1,046 帧）全量明细表**（无任何省略），完整标注 ID、中文名、尺寸、锚点、渲染层、堆叠顺序、Z 偏移、帧数与图集归属 |
 | [data/textures.json](data/textures.json) / [data/textures.csv](data/textures.csv) | 美术清单 | 与文档 1:1 对应的机器可读贴图资产 JSON 与排期 CSV |
@@ -45,7 +48,7 @@
 | [data/npcs.json](data/npcs.json) | 角色配置 | 厨师、帮工、顾客与突发事件 NPC 的属性、AI 优先级与纸娃娃贴图层级映射 |
 | [data/levels.json](data/levels.json) | 关卡配置 | 20 关完整主线 + 无尽/双人特殊模式的网格坐标、机关参数、波次与星级 JSON |
 | [data/save_schema.json](data/save_schema.json) | 存档规范 | H5 `localStorage` 与微信/抖音小游戏本地存档 JSON Schema 与默认初始存档 |
-| [assets/atlases/](assets/atlases/) | 贴图资源 | **9 张 `1024×2048` PixiJS v8 生产 WebP 图集 + JSON 描述文件**（实产全部 603 项贴图 / 1,046 帧，首包 6 图集仅 `1.14 MB`，全量 9 图集 `1.62 MB`） |
+| [assets/atlases/](assets/atlases/) | 贴图资源 | **9 张 `1024×2048` PixiJS v8 生产 WebP 图集 + JSON 描述文件**（实产全部 603 项贴图 / 1,046 帧，含《老板来一卷》定稿主视觉，首包 6 图集仅 `1.21 MB`，全量 9 图集 `1.68 MB`） |
 | [assets/preview-stacking.html](assets/preview-stacking.html) | 堆叠预览 | 零依赖 H5 Canvas 实时预览器：交互测试 14 层卷饼叠料、12 层旋转烤肉柱、三明治容器与 9 大图集 |
 | [scripts/build_art_assets.py](scripts/build_art_assets.py) | 图集构建 | 确定性 2.5D 风格化贴图渲染与 MaxRects Best-Short-Side-Fit PixiJS 图集打包工具 |
 | [scripts/verify_specs.py](scripts/verify_specs.py) | 校验工具 | 四支柱自动化完整性校验脚本：覆盖文档、数据表、21 图多态 BFS、经济模型及 9 张二进制 WebP/JSON 图集像素级装箱校验 |

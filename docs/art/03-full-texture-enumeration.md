@@ -1,4 +1,4 @@
-# 《胡闹沙威玛：微缩厨房》全量贴图资产枚举总表
+# 《老板来一卷》全量贴图资产枚举总表
 
 > 本文档对本项目全量 **603** 项独立贴图资产（合计 **1046** 帧美术切图，零省略、无占位）进行逐条枚举，与机器可读清单 [data/textures.json](../../data/textures.json) 及排期表 [data/textures.csv](../../data/textures.csv) 保持 **100% 严格同步**。所有像素尺寸均基于竖屏 `@2x`（`750 × 1334`）基准画布。
 
@@ -673,8 +673,8 @@
 | `TEX_UI_HEART_LIFE_ENDLESS` | 无尽模式店铺口碑红心(满/碎) | `atlas_ui_hud` | `52×48` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_HUD` / `ui_icon` / `21` / `+0px` | `2` | 第1帧红润完整口碑心，第2帧裂开灰心 |
 | `TEX_UI_FEVER_BAR_FRAME` | 苏丹狂热6s倒计时金光条 | `atlas_ui_hud` | `280×32` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_HUD` / `ui_9slice` / `24` / `+0px` | `1` | 皇室紫金流光进度条，狂热冻结期间置顶闪烁 |
 | `TEX_UI_RESULT_STAR_BIG` | 结算弹窗超大3D质感金星 | `atlas_ui_hud` | `136×136` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_SETTLE` / `ui_icon` / `60` / `+0px` | `2` | 第1帧凹槽暗星，第2帧轰然砸落带震屏的璀璨金星 |
-| `TEX_UI_LOGO_TITLE_CN` | 主界面中文艺术字Logo《胡闹沙威玛》 | `atlas_ui_hud` | `620×220` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_MENU` / `ui_icon` / `55` / `+0px` | `1` | 木牌+旋转烤肉串+烈焰描边立体主标题Logo |
-| `TEX_UI_SPLASH_BG_DIORAMA` | 主菜单全景微缩厨房主视觉背景(@1x) | `atlas_ui_hud` | `375×667` | `(0.5, 0.5)` | `L00_Backdrop` | `SG_MENU` / `static_bake` / `0` / `+0px` | `1` | 融合4大章节彩蛋的悬浮微缩沙威玛岛屿主视觉(@1x 2x铺满屏) |
+| `TEX_UI_LOGO_TITLE_CN` | 主界面毛毡缝线招牌Logo《老板来一卷》 | `atlas_ui_hud` | `620×220` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_MENU` / `ui_icon` / `55` / `+0px` | `1` | 原木双柱+红虚线缝边粗亚麻招牌+咖啡色毛毡剪字《老板来一卷》主标题Logo |
+| `TEX_UI_SPLASH_BG_DIORAMA` | 主菜单定格毛毡黏土微缩烤肉摊全景主视觉(@1x) | `atlas_ui_hud` | `375×667` | `(0.5, 0.5)` | `L00_Backdrop` | `SG_MENU` / `static_bake` / `0` / `+0px` | `1` | 胡桃木桌面+针刺羊毛毡主厨与红毡帽老头+素烧陶砖与红白亚麻棚微缩木盒主视觉(@1x 2x铺满屏) |
 | `TEX_UI_RECIPE_CARD_ROW_9S` | 菜谱图鉴步骤行底框九宫格 | `atlas_ui_hud` | `120×96` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_MENU` / `ui_9slice` / `46` / `+0px` | `1` | 浅米色带虚线分隔符的食谱公式展示条 |
 | `TEX_UI_CH2_TRUCK_HUD_WARN` | 餐车分离倒计时小图标 | `atlas_ui_hud` | `56×56` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_ALERT` / `ui_icon` / `29` / `+0px` | `2` | 两辆小餐车向左右分开的警示图标 |
 | `TEX_UI_CH3_TILT_HUD_WARN` | 海盗船倾斜倒计时船舵图标 | `atlas_ui_hud` | `56×56` | `(0.5, 0.5)` | `L09_Diegetic_UI_And_HUD` | `SG_ALERT` / `ui_icon` / `29` / `+0px` | `2` | 左右摇晃的木质船舵预警图标 |

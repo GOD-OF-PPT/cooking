@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《老板来一卷》(Boss, One Wrap!) 主界面最终定稿与方案归档</title>
+  <style>
+    :root {
+      --bg: #181411;
+      --panel: #241E19;
+      --border: #3E332A;
+      --ink: #F4EDE0;
+      --muted: #B2A592;
+      --accent: #BA5A3C;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 24px 64px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+    }
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0; }
+    button {
+      background: var(--panel);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFF;
+      font-weight: 600;
+    }
+    /* Hero Final Section */
+    .hero {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 28px;
+      background: var(--panel);
+      border: 2px solid var(--accent);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 36px;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      .hero { grid-template-columns: 1fr; }
+    }
+    .hero-info h2 { margin: 8px 0 10px; font-size: 24px; }
+    .hero-info p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 14px; }
+    .hero-specs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .spec-box {
+      background: #1C1713;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .spec-box strong { display: block; color: #E8C78B; margin-bottom: 4px; }
+    .section-title { font-size: 16px; margin: 0 0 14px; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card.locked { border-color: var(--accent); }
+    .phone {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid #2F261F;
+      background: #0D0C0B;
+      cursor: zoom-in;
+    }
+    .phone img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .capsule {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 24%;
+      height: 5.1%;
+      min-height: 24px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.48);
+      border: 1.5px dashed #34D399;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      color: #FFF;
+      font-size: 10px;
+      pointer-events: none;
+    }
+    .homebar {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 34%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+    .hidden { display: none !important; }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: #332922;
+      color: #E8C78B;
+      font-weight: 600;
+    }
+    .tag.final { background: var(--accent); color: #FFF; }
+    .meta h3 { margin: 4px 0; font-size: 14px; }
+    .meta p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 99;
+    }
+    .modal img {
+      max-height: 92vh;
+      max-width: 92vw;
+      border-radius: 14px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>《老板来一卷》 (Boss, One Wrap!) — 主界面最终定稿</h1>
+        <p class="sub">定格毛毡黏土微缩手工风（零塑料哑光物理质感） · 9:16 竖屏真机比例 · 点击任意设计稿全屏放大</p>
+      </div>
+      <button id="btnSafe" class="active">微信胶囊安全区：开</button>
+    </header>
+
+    <section class="hero">
+      <div class="phone" onclick="openModal('../docs/art/main-ui-final-boss-one-wrap.jpg')">
+        <img src="../docs/art/main-ui-final-boss-one-wrap.jpg" alt="《老板来一卷》最终定稿主界面" />
+        <div class="capsule safe-el"><span>•••</span><span>◎</span></div>
+        <div class="homebar safe-el"></div>
+      </div>
+      <div class="hero-info">
+        <span class="tag final">FINAL LOCKED · 最终选定定稿</span>
+        <h2>《老板来一卷》定格毛毡黏土微缩主界面</h2>
+        <p>采用实拍微距定格动画质感：深胡桃木桌面与亚麻餐垫承载轻木微缩烤肉摊盒、针刺羊毛毡主厨与红毡帽老头、素烧陶土砖台基与红白条纹亚麻布棚；顶部牛皮纸麻绳吊牌与麻布红虚线缝边招牌《老板来一卷》100% 避让微信小游戏右上角胶囊。</p>
+        <div class="hero-specs">
+          <div class="spec-box"><strong>正式名称</strong>《老板来一卷》 (Boss, One Wrap!)</div>
+          <div class="spec-box"><strong>锁死材质铁律</strong>针刺羊毛毡 + 素烧陶土 + 轻木 + 缝线麻布（零塑料高光）</div>
+          <div class="spec-box"><strong>交互热区矩阵</strong>主 CTA「开灶营业 1-1」+ 三列补丁「升级工坊 / 2P联机 / 无尽巴扎」</div>
+          <div class="spec-box"><strong>资产同步状态</strong>已烘焙入 `assets/atlases/atlas_ui_hud.webp` (`TEX_UI_SPLASH_BG_DIORAMA`)</div>
+        </div>
+      </div>
+    </section>
+
+    <h3 class="section-title">v2 五风格探索稿归档（参考留存）</h3>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div id="modal" class="modal hidden" onclick="this.classList.add('hidden')">
+    <img id="modalImg" src="" alt="Full Preview" />
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        locked: true,
+        badge: "方案 2 · 已选定并更名定稿",
+        title: "定格毛毡黏土微缩（老板来一卷）",
+        img: "../docs/art/main-ui-final-boss-one-wrap.jpg",
+        desc: "最终锁定方案：针刺羊毛毡、素烧陶土砖、原木木盒与缝线麻布标牌。"
+      },
+      {
+        locked: false,
+        badge: "备选归档 · 方案 1",
+        title: "绘本水彩与赭墨美食手账",
+        img: "../docs/art/main-ui-options/v2-01-watercolor-journal.jpg",
+        desc: "冷压水彩棉纸 + 赭墨手绘插画 + 朱砂木刻印章。"
+      },
+      {
+        locked: false,
+        badge: "备选归档 · 方案 3",
+        title: "现代高清 16-bit 像素夜市",
+        img: "../docs/art/main-ui-options/v2-03-hd-pixel-bazaar.jpg",
+        desc: "高清点阵像素巴扎夜市与阶梯像素街机底栏。"
+      },
+      {
+        locked: false,
+        badge: "备选归档 · 方案 4",
+        title: "Risograph 孔版四色印刷海报",
+        img: "../docs/art/main-ui-options/v2-04-risograph-poster.jpg",
+        desc: "四色大豆油墨套印 + 瑞士网格 + 齿孔餐券按钮。"
+      },
+      {
+        locked: false,
+        badge: "备选归档 · 方案 5",
+        title: "欧漫清线与本戴网点封面",
+        img: "../docs/art/main-ui-options/v2-05-inked-comic.jpg",
+        desc: "复古新闻纸 + 蘸水笔清线 + 炸锅飞土豆与小偷偷钱喜剧叙事。"
+      }
+    ];
+
+    let showSafe = true;
+    const grid = document.getElementById("grid");
+    const btnSafe = document.getElementById("btnSafe");
+    const modal = document.getElementById("modal");
+    const modalImg = document.getElementById("modalImg");
+
+    function render() {
+      document.querySelectorAll(".hero .safe-el").forEach(el => {
+        el.classList.toggle("hidden", !showSafe);
+      });
+      grid.innerHTML = ITEMS.map((it) => `
+        <article class="card ${it.locked ? "locked" : ""}">
+          <div class="phone" onclick="openModal('${it.img}')">
+            <img src="${it.img}" alt="${it.title}" />
+            <div class="capsule ${showSafe ? "" : "hidden"}"><span>•••</span><span>◎</span></div>
+            <div class="homebar ${showSafe ? "" : "hidden"}"></div>
+          </div>
+          <div class="meta">
+            <span class="tag ${it.locked ? "final" : ""}">${it.badge}</span>
+            <h3>${it.title}</h3>
+            <p>${it.desc}</p>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    window.openModal = (src) => {
+      modalImg.src = src;
+      modal.classList.remove("hidden");
+    };
+
+    btnSafe.addEventListener("click", () => {
+      showSafe = !showSafe;
+      btnSafe.classList.toggle("active", showSafe);
+      btnSafe.textContent = `微信胶囊安全区：${showSafe ? "开" : "关"}`;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
