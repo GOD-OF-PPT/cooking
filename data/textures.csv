@@ -99,6 +99,7 @@ TEX_CRATE_TOP_CHEESE,冷藏箱切达芝士块顶层,02_STATIONS_UPGRADES,Crates,
 TEX_CRATE_TOP_SAUCE,酱料补给箱瓶组顶层,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,76,56,0.5,0.5,L06_Kitchen_YSorted_Entities,SG_CRATE,dynamic_slice,22,40,1,白酱/石榴红/辣酱三色补充瓶整齐立于箱中
 TEX_CRATE_TOP_MEAT_BLOCK,生烤肉补给冷冻箱顶层,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,76,56,0.5,0.5,L06_Kitchen_YSorted_Entities,SG_CRATE,dynamic_slice,22,40,1,穿好腌制五花肉片的备用烤肉柱补充块
 TEX_CRATE_TOP_SPICE_LENTIL,扁豆香料袋箱顶层,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,76,56,0.5,0.5,L06_Kitchen_YSorted_Entities,SG_CRATE,dynamic_slice,22,40,1,敞口麻布袋内橙红色扁豆与藏红花香料
+TEX_CRATE_TOP_KIBBEH,克比生肉丸冷藏箱顶层,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,76,56,0.5,0.5,L06_Kitchen_YSorted_Entities,SG_CRATE,dynamic_slice,22,40,1,冷藏箱内整齐码放的橄榄形生克比碎麦肉丸坯顶层
 TEX_CRATE_GLOW_NEEDED,原料箱缺料引导呼吸金框,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,108,108,0.5,0.82,L06_Kitchen_YSorted_Entities,SG_CRATE,vfx_add,30,12,4,下区缺料时在该原料箱外围呼吸脉冲的暖金指引框
 TEX_CRATE_FROST_COLD_BASE,冷藏食材箱蓝白冰柜底壳,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,96,94,0.5,0.85,L06_Kitchen_YSorted_Entities,SG_CRATE,static_bake,10,0,1,芝士与冷饮专用白色保冷箱外壳，带冰花标牌
 TEX_CRATE_RAT_NIBBLE_MARK,鼠窃警报箱盖咬痕贴花,02_STATIONS_UPGRADES,Crates,atlas_kitchen_common,72,48,0.5,0.5,L06_Kitchen_YSorted_Entities,SG_CRATE,dynamic_slice,28,42,1,被老鼠盯上时箱沿闪现的爪印警示贴花
@@ -235,6 +236,7 @@ TEX_GIM_VOLCANO_HEAT_SHIMMER,火山高温热浪折射微纹,03_GIMMICKS_HAZARDS,
 TEX_WB_SLAB_WOOD_BASE,下区前景胡桃木质案板底板,04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,750,394,0.5,0.0,L08_Foreground_Workbench_Tray,SG_WB_BASE,static_bake,0,0,1,温润手绘橡木纹前景操作台板，顶边带立体木沿与阴影接缝
 TEX_WB_BOTTOM_SAFE_SKIRT,底部Home条防误触装饰木裙边,04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,750,48,0.5,1.0,L08_Foreground_Workbench_Tray,SG_WB_BASE,static_bake,2,0,1,贴合全面屏底部的34px+深色雕花木裙，视觉隔离系统手势区
 TEX_WB_ROLLING_MAT,中央卷饼硅胶木质主操作垫,04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,252,212,0.5,0.5,L08_Foreground_Workbench_Tray,SG_WB_BASE,static_bake,5,0,1,浅米色带微缩网格刻线的240x200核心叠料卷饼工作垫
+TEX_WB_WRAP_STAGING_SLOT,下区卷饼压烤回流与待套袋双暂存槽,04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,148,164,0.5,0.5,L08_Foreground_Workbench_Tray,SG_WB_BASE,static_bake,6,0,1,卷饼垫与纸袋堆之间的双工位待套袋/压烤回流暂存槽，防止覆盖正在铺料的饼皮
 TEX_WB_BIN_STD,标准不锈钢案板配料槽,04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,104,104,0.5,0.5,L08_Foreground_Workbench_Tray,SG_WB_BIN,static_bake,8,0,1,圆角不锈钢凹槽容器，用于盛放烤肉/黄瓜/番茄/芝士/薯条
 TEX_WB_BIN_UPGRADED_LV1,顺手快加配料槽Lv1(UPG_TOP_01),04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,108,108,0.5,0.5,L08_Foreground_Workbench_Tray,SG_WB_BIN,static_bake,8,0,1,加宽倾角铜边配料槽，自带快抓勺视觉提示
 TEX_WB_BIN_UPGRADED_LV2,磁悬浮极速配料槽Lv2(UPG_TOP_02),04_FOOD_WORKBENCH_STACK,Workbench_Base,atlas_workbench_food,112,112,0.5,0.5,L08_Foreground_Workbench_Tray,SG_WB_BIN,static_bake,8,0,1,发光蓝金科技边大容量极速料槽，点击零延迟喷料

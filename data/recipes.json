@@ -1,10 +1,14 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "ingredients": [
     {
       "id": "ING_MEAT",
       "name_cn": "沙威玛烤肉",
       "station_source": "ST_SPIT",
+      "refill_crate": "CRATE_MEAT",
+      "spit_cone_capacity": 18,
+      "onboarding_cone_capacity": 36,
+      "reload_time_sec": 1.2,
       "throwable_raw": true,
       "process_time_sec": 1.8,
       "pass_refill_amount": 3,
@@ -12,6 +16,8 @@
       "textures": {
         "raw": "TEX_ING_RAW_MEAT_BLOCK",
         "processed": "TEX_ING_SHAVED_MEAT_BOWL",
+        "spit_empty": "TEX_ST_SPIT_SKEWER_BARE",
+        "restock_prompt": "TEX_ST_SPIT_RESTOCK_PROMPT",
         "tray_full": "TEX_WB_FILL_MEAT_FULL",
         "tray_low": "TEX_WB_FILL_MEAT_LOW",
         "wrap_layer": "TEX_WRAP_L03_MEAT_1X",
@@ -29,13 +35,14 @@
       "textures": {
         "raw": "TEX_ING_RAW_TORTILLA_PACK",
         "tray_full": "TEX_WB_TORTILLA_STACK",
-        "wrap_layer": "TEX_WRAP_L01_TORTILLA_OPEN"
+        "wrap_layer": "TEX_WRAP_L01_TORTILLA_OPEN",
+        "staging_slot": "TEX_WB_WRAP_STAGING_SLOT"
       }
     },
     {
       "id": "ING_PICKLE",
       "name_cn": "酸黄瓜片",
-      "station_source": "CRATE_PICKLE",
+      "station_source": "CRATE_CONDIMENT",
       "throwable_raw": true,
       "process_time_sec": 0.0,
       "pass_refill_amount": 6,
@@ -51,7 +58,7 @@
     {
       "id": "ING_MAYO",
       "name_cn": "蒜香白酱",
-      "station_source": "CRATE_SAUCE",
+      "station_source": "CRATE_CONDIMENT",
       "throwable_raw": false,
       "process_time_sec": 0.0,
       "pass_refill_amount": 8,
@@ -118,7 +125,7 @@
     {
       "id": "ING_POMEGRANATE",
       "name_cn": "石榴糖浆",
-      "station_source": "CRATE_SAUCE",
+      "station_source": "CRATE_CONDIMENT",
       "throwable_raw": false,
       "process_time_sec": 0.0,
       "pass_refill_amount": 8,
@@ -134,7 +141,7 @@
     {
       "id": "ING_HARISSA",
       "name_cn": "火山哈里萨辣酱",
-      "station_source": "CRATE_SAUCE",
+      "station_source": "CRATE_CONDIMENT",
       "throwable_raw": false,
       "process_time_sec": 0.0,
       "pass_refill_amount": 8,
@@ -149,7 +156,7 @@
     {
       "id": "ING_ORANGE_JUICE",
       "name_cn": "冰镇盒装橙汁",
-      "station_source": "ST_DRINK",
+      "station_source": "ST_JUICE_COOLER",
       "throwable_raw": false,
       "process_time_sec": 0.0,
       "pass_refill_amount": 4,
@@ -162,7 +169,7 @@
     {
       "id": "ING_COLA",
       "name_cn": "现打冰爽可乐",
-      "station_source": "ST_DRINK",
+      "station_source": "ST_COLA_FOUNTAIN",
       "throwable_raw": false,
       "fill_time_sec": 2.8,
       "tray_capacity": 3,
@@ -176,30 +183,50 @@
       }
     },
     {
-      "id": "ING_KIBBEH_BASBOUSA",
-      "name_cn": "克比肉丸与巴斯布萨甜点",
-      "station_source": "ST_SNACK",
-      "throwable_raw": false,
+      "id": "ING_KIBBEH",
+      "name_cn": "香脆炸克比肉丸",
+      "station_source": "CRATE_KIBBEH",
+      "throwable_raw": true,
       "cook_time_sec": 3.5,
+      "burn_grace_sec": 3.5,
       "pass_refill_amount": 4,
       "tray_capacity": 6,
       "textures": {
-        "kibbeh_raw": "TEX_ING_RAW_KIBBEH",
-        "kibbeh_cooked": "TEX_ING_COOKED_KIBBEH",
-        "kibbeh_burned": "TEX_ING_BURNED_KIBBEH",
-        "kibbeh_plated": "TEX_CONT_KIBBEH_PLATED",
-        "basbousa_piece": "TEX_ING_BASBOUSA_PIECE",
-        "basbousa_plated": "TEX_CONT_BASBOUSA_PLATED"
+        "raw": "TEX_ING_RAW_KIBBEH",
+        "fryer_fill": "TEX_ST_FRYER_FILL_KIBBEH",
+        "cooked": "TEX_ING_COOKED_KIBBEH",
+        "burned": "TEX_ING_BURNED_KIBBEH",
+        "plated": "TEX_CONT_KIBBEH_PLATED"
+      }
+    },
+    {
+      "id": "ING_BASBOUSA",
+      "name_cn": "蜜糖巴斯布萨甜点",
+      "station_source": "ST_SNACK_WARMER",
+      "throwable_raw": false,
+      "regen_time_sec": 8.0,
+      "pass_refill_amount": 3,
+      "tray_capacity": 6,
+      "textures": {
+        "piece": "TEX_ING_BASBOUSA_PIECE",
+        "plated": "TEX_CONT_BASBOUSA_PLATED",
+        "tray_full": "TEX_WB_FILL_BASBOUSA_FULL",
+        "tray_low": "TEX_WB_FILL_BASBOUSA_LOW"
       }
     },
     {
       "id": "ING_LENTIL_SOUP",
       "name_cn": "皇家香料扁豆热汤",
-      "station_source": "ST_SOUP_POT",
+      "station_source": "CRATE_LENTIL",
+      "pot_ingredients": [
+        "ING_LENTIL_SOUP",
+        "ING_TOMATO_ONION"
+      ],
       "throwable_raw": true,
       "cook_time_sec": 8.0,
       "burn_grace_sec": 4.5,
       "wash_time_sec": 1.8,
+      "bowl_pool_size": 3,
       "servings_per_pot": 3,
       "textures": {
         "raw_spice": "TEX_ING_LENTIL_SPICE_BAG",
@@ -529,7 +556,7 @@
       "base_price": 28,
       "max_speed_tip": 8,
       "ingredients": [
-        "ING_KIBBEH_BASBOUSA"
+        "ING_KIBBEH"
       ],
       "order_icon": "TEX_ICON_R13_CRISPY_KIBBEH",
       "stack_textures": [
@@ -547,7 +574,7 @@
       "rescue_tip_gold": 12,
       "max_speed_tip": 6,
       "ingredients": [
-        "ING_KIBBEH_BASBOUSA"
+        "ING_BASBOUSA"
       ],
       "order_icon": "TEX_ICON_R14_SWEET_BASBOUSA",
       "stack_textures": [

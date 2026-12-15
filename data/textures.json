@@ -6,7 +6,7 @@
     "height": 1334,
     "scale": "@2x"
   },
-  "total_textures": 601,
+  "total_textures": 603,
   "atlases": [
     "atlas_ch1_street",
     "atlas_ch2_truck",
@@ -2018,6 +2018,26 @@
       "z_offset_px": 40,
       "frames": 1,
       "visual_spec": "敞口麻布袋内橙红色扁豆与藏红花香料"
+    },
+    {
+      "id": "TEX_CRATE_TOP_KIBBEH",
+      "name_cn": "克比生肉丸冷藏箱顶层",
+      "category": "02_STATIONS_UPGRADES",
+      "subcategory": "Crates",
+      "atlas": "atlas_kitchen_common",
+      "width": 76,
+      "height": 56,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "render_layer": "L06_Kitchen_YSorted_Entities",
+      "stack_group": "SG_CRATE",
+      "stack_role": "dynamic_slice",
+      "stack_order": 22,
+      "z_offset_px": 40,
+      "frames": 1,
+      "visual_spec": "冷藏箱内整齐码放的橄榄形生克比碎麦肉丸坯顶层"
     },
     {
       "id": "TEX_CRATE_GLOW_NEEDED",
@@ -4738,6 +4758,26 @@
       "z_offset_px": 0,
       "frames": 1,
       "visual_spec": "浅米色带微缩网格刻线的240x200核心叠料卷饼工作垫"
+    },
+    {
+      "id": "TEX_WB_WRAP_STAGING_SLOT",
+      "name_cn": "下区卷饼压烤回流与待套袋双暂存槽",
+      "category": "04_FOOD_WORKBENCH_STACK",
+      "subcategory": "Workbench_Base",
+      "atlas": "atlas_workbench_food",
+      "width": 148,
+      "height": 164,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "render_layer": "L08_Foreground_Workbench_Tray",
+      "stack_group": "SG_WB_BASE",
+      "stack_role": "static_bake",
+      "stack_order": 6,
+      "z_offset_px": 0,
+      "frames": 1,
+      "visual_spec": "卷饼垫与纸袋堆之间的双工位待套袋/压烤回流暂存槽，防止覆盖正在铺料的饼皮"
     },
     {
       "id": "TEX_WB_BIN_STD",

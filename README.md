@@ -35,9 +35,10 @@
 | [docs/gameplay/02-interaction-and-controls.md](docs/gameplay/02-interaction-and-controls.md) | 交互规范 | H5 触控热区、点击寻路+虚拟摇杆双操控模式、抛投物理规则、案板微操手势、全实体 FSM 状态机与容错反馈矩阵 |
 | [docs/gameplay/03-systems-recipes-and-upgrades.md](docs/gameplay/03-systems-recipes-and-upgrades.md) | 系统数值 | 12 种食材状态流转、14 道菜谱+动态定制修饰符、7 分支 28 节点升级树与陷阱解法、8 类 NPC 与老头 AI 行为树、经济星级公式 |
 | [docs/gameplay/04-complete-level-designs.md](docs/gameplay/04-complete-level-designs.md) | 关卡手册 | 4 大主题章节 × 5 关 = **20 关完整主线设计**（逐关 ASCII 网格地图、机关时序、三阶段波次、星级分数线）+ 无尽/双人模式 |
+| [docs/gameplay/05-gameplay-completeness-and-logic-audit.md](docs/gameplay/05-gameplay-completeness-and-logic-audit.md) | 逻辑审计 | 7 大维度玩法完整性与合理性深度审计报告（多态 BFS 可达性、工位-菜谱双射闭合、分裂消防安全、单点消歧与 20 关经济模拟证明） |
 | [docs/art/01-art-direction-and-mobile-h5-specs.md](docs/art/01-art-direction-and-mobile-h5-specs.md) | 美术规范 | 参考视觉拆解、4 大主题色板与材质规则、手机 H5 安全区/微信胶囊避让、9 张图集规划、Draw Call 与显存/包体红线 |
 | [docs/art/02-miniature-scene-stacking-spec.md](docs/art/02-miniature-scene-stacking-spec.md) | 堆叠架构 | 38° 轴测数学投影、10 层渲染栈、Y-Sorting+局部 Z 切片排序公式、烤肉柱/炸锅切片拆解、14 层卷饼与容器遮罩、静态烘焙优化 |
-| [docs/art/03-full-texture-enumeration.md](docs/art/03-full-texture-enumeration.md) | 全量贴图 | **601 张独立贴图资产（1,044 帧）全量明细表**（无任何省略），完整标注 ID、中文名、尺寸、锚点、渲染层、堆叠顺序、Z 偏移、帧数与图集归属 |
+| [docs/art/03-full-texture-enumeration.md](docs/art/03-full-texture-enumeration.md) | 全量贴图 | **603 张独立贴图资产（1,046 帧）全量明细表**（无任何省略），完整标注 ID、中文名、尺寸、锚点、渲染层、堆叠顺序、Z 偏移、帧数与图集归属 |
 | [data/textures.json](data/textures.json) / [data/textures.csv](data/textures.csv) | 美术清单 | 与文档 1:1 对应的机器可读贴图资产 JSON 与排期 CSV |
 | [data/recipes.json](data/recipes.json) | 菜谱配置 | 15 项菜谱/定制模块、食材状态链与堆叠贴图 ID 映射 |
 | [data/upgrades.json](data/upgrades.json) | 升级配置 | 7 大分支 28 个升级节点的金币、前置、机制增量与贴图替换映射 |
@@ -68,10 +69,10 @@ python3 scripts/verify_specs.py
 ```
 
 校验覆盖：
-1. 检查全部 9 篇核心 Markdown 文档非空且不含 `TODO` / `TBD` / `待补充` / `其余同上` 等截断占位符；
-2. 检查 `data/textures.json` 含 `>= 480` 条合法贴图资产，且与 `data/textures.csv`、`docs/art/03-full-texture-enumeration.md` 100% 同步；
-3. 检查 `recipes.json`、`upgrades.json`、`npcs.json`、`levels.json` 中引用的每一条 `texture_id` 均存在于 `textures.json`；
-4. 检查全部 20 关主线关卡的网格边界、工位不重叠性、配方引用合法性以及星级阈值严格递增（`0 < star1 < star2 < star3`）。
+1. 检查全部 10 篇核心 Markdown 文档非空且不含 `TODO` / `TBD` / `待补充` / `其余同上` 等截断占位符；
+2. 检查 `data/textures.json` 含 `>= 600` 条合法贴图资产，且与 `data/textures.csv`、`docs/art/03-full-texture-enumeration.md` 100% 同步；
+3. 检查 `recipes.json`、`upgrades.json`、`npcs.json`、`levels.json` 及文档中引用的每一条 `texture_id` 均存在于 `textures.json`；
+4. 检查全部 20 关主线 + 2P 联机地图的 **菜谱-工位双射闭合**（零缺失工位、零闲置工位）、**多态 BFS 正交可达性**（常态 / 裂隙与浮桥沉没分裂态 / 海盗船左右倾斜态 / 火山传送门互换态）、**分岛传菜与消防安全闭合**、**卷饼位掩码唯一性**、**28 节点升级 DAG 无环性**，以及 **20 关经济模拟三星可达性（`0.65 <= star3 / 理论满分 <= 0.86`）**。
 
 ---
 

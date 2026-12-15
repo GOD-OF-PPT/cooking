@@ -1,6 +1,6 @@
 # 《胡闹沙威玛：微缩厨房》全量贴图资产枚举总表
 
-> 本文档对本项目全量 **601** 项独立贴图资产（合计 **1044** 帧美术切图，零省略、无占位）进行逐条枚举，与机器可读清单 [data/textures.json](../../data/textures.json) 及排期表 [data/textures.csv](../../data/textures.csv) 保持 **100% 严格同步**。所有像素尺寸均基于竖屏 `@2x`（`750 × 1334`）基准画布。
+> 本文档对本项目全量 **603** 项独立贴图资产（合计 **1046** 帧美术切图，零省略、无占位）进行逐条枚举，与机器可读清单 [data/textures.json](../../data/textures.json) 及排期表 [data/textures.csv](../../data/textures.csv) 保持 **100% 严格同步**。所有像素尺寸均基于竖屏 `@2x`（`750 × 1334`）基准画布。
 
 ## 资产统计总览
 
@@ -8,14 +8,14 @@
 | 类别代码 | 类别说明 | 独立贴图数 |
 | :--- | :--- | :---: |
 | `01_DIORAMA_ENV` | 微缩场景底座、切面墙体、街景与地砖（4大章节全量） | `76` |
-| `02_STATIONS_UPGRADES` | 厨房工位、器具与 28 项升级立体切片（Volumetric Slices） | `123` |
+| `02_STATIONS_UPGRADES` | 厨房工位、器具与 28 项升级立体切片（Volumetric Slices） | `124` |
 | `03_GIMMICKS_HAZARDS` | 4 大主题动态机关、安保与环境交互贴图 | `48` |
-| `04_FOOD_WORKBENCH_STACK` | 食材多态、14 层卷饼堆叠、容器三明治与前景案板 | `111` |
+| `04_FOOD_WORKBENCH_STACK` | 食材多态、14 层卷饼堆叠、容器三明治与前景案板 | `112` |
 | `05_CHARACTERS_NPCS` | 主副厨、老头帮工、偷菜鼠与 8 类顾客模块化纸娃娃 | `92` |
 | `06_ECONOMY_PROPS` | 金币堆、纸币、小费连击与经济结算道具 | `18` |
 | `07_VFX_LIGHTING` | 烹饪、起火灭火、抛投瞄准与环境氛围特效（VFX） | `38` |
 | `08_UI_HUD_MENUS` | 悬浮气泡、15 道菜谱图标、双操控按钮、工坊与地图 UI | `95` |
-| **合计** | **全量零遗漏贴图清单** | **`601`** |
+| **合计** | **全量零遗漏贴图清单** | **`603`** |
 
 ### 按 H5 图集（Texture Atlas）分布
 | 图集名称 | 资产数量 | 加载策略 |
@@ -25,10 +25,10 @@
 | `atlas_ch3_pirate` | `32` | 第 3 章分包懒加载 |
 | `atlas_ch4_volcano` | `32` | 第 4 章分包懒加载 |
 | `atlas_characters_npcs` | `92` | 首包常驻 |
-| `atlas_kitchen_common` | `124` | 首包常驻 |
+| `atlas_kitchen_common` | `125` | 首包常驻 |
 | `atlas_ui_hud` | `95` | 首包常驻 |
 | `atlas_vfx_props` | `59` | 首包常驻 |
-| `atlas_workbench_food` | `111` | 首包常驻 |
+| `atlas_workbench_food` | `112` | 首包常驻 |
 
 ### 字段口径说明
 - **尺寸（@2x）**：画布宽高 `W×H` 像素；序列帧资产指单帧等宽画布尺寸。
@@ -118,7 +118,7 @@
 | `TEX_CH4_FLOATING_SPARKS` | 第4章上升火山火星粒子 | `atlas_ch4_volcano` | `256×256` | `(0.5, 0.5)` | `L07_World_VFX_Lighting` | `SG_CH4_VFX` / `vfx_add` / `22` / `+0px` | `4` | 4帧徐徐飘升的金橙火星粒子薄层 |
 | `TEX_CH4_SULTAN_BANNER` | 第4章苏丹御赐金星挂毯 | `atlas_ch4_volcano` | `84×72` | `(0.5, 0.5)` | `L04_Diorama_Back_Walls` | `SG_CH4_WALL` / `static_bake` / `16` / `+0px` | `1` | 4-5终局大宴专属后墙金丝星月挂毯 |
 
-## 二、 厨房工位、器具与 28 项升级立体切片（Volumetric Slices）（共 123 项）
+## 二、 厨房工位、器具与 28 项升级立体切片（Volumetric Slices）（共 124 项）
 
 | 贴图 ID | 中文名称 | 所属图集 | 尺寸(@2x) | 锚点 | 渲染层 | 堆叠组 / 角色 / 序 / Z偏 | 帧数 | 美术绘制与堆叠细节要求 |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- | :---: | :--- |
@@ -146,6 +146,7 @@
 | `TEX_CRATE_TOP_SAUCE` | 酱料补给箱瓶组顶层 | `atlas_kitchen_common` | `76×56` | `(0.5, 0.5)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `dynamic_slice` / `22` / `+40px` | `1` | 白酱/石榴红/辣酱三色补充瓶整齐立于箱中 |
 | `TEX_CRATE_TOP_MEAT_BLOCK` | 生烤肉补给冷冻箱顶层 | `atlas_kitchen_common` | `76×56` | `(0.5, 0.5)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `dynamic_slice` / `22` / `+40px` | `1` | 穿好腌制五花肉片的备用烤肉柱补充块 |
 | `TEX_CRATE_TOP_SPICE_LENTIL` | 扁豆香料袋箱顶层 | `atlas_kitchen_common` | `76×56` | `(0.5, 0.5)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `dynamic_slice` / `22` / `+40px` | `1` | 敞口麻布袋内橙红色扁豆与藏红花香料 |
+| `TEX_CRATE_TOP_KIBBEH` | 克比生肉丸冷藏箱顶层 | `atlas_kitchen_common` | `76×56` | `(0.5, 0.5)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `dynamic_slice` / `22` / `+40px` | `1` | 冷藏箱内整齐码放的橄榄形生克比碎麦肉丸坯顶层 |
 | `TEX_CRATE_GLOW_NEEDED` | 原料箱缺料引导呼吸金框 | `atlas_kitchen_common` | `108×108` | `(0.5, 0.82)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `vfx_add` / `30` / `+12px` | `4` | 下区缺料时在该原料箱外围呼吸脉冲的暖金指引框 |
 | `TEX_CRATE_FROST_COLD_BASE` | 冷藏食材箱蓝白冰柜底壳 | `atlas_kitchen_common` | `96×94` | `(0.5, 0.85)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `static_bake` / `10` / `+0px` | `1` | 芝士与冷饮专用白色保冷箱外壳，带冰花标牌 |
 | `TEX_CRATE_RAT_NIBBLE_MARK` | 鼠窃警报箱盖咬痕贴花 | `atlas_kitchen_common` | `72×48` | `(0.5, 0.5)` | `L06_Kitchen_YSorted_Entities` | `SG_CRATE` / `dynamic_slice` / `28` / `+42px` | `1` | 被老鼠盯上时箱沿闪现的爪印警示贴花 |
@@ -299,13 +300,14 @@
 | `TEX_GIM_MAGIC_CARPET_BRIDGE` | 定时往返悬浮魔毯桥 | `atlas_ch4_volcano` | `92×72` | `(0.5, 0.5)` | `L02_Floor_Grid_And_Decals` | `SG_PORTAL` / `dynamic_slice` / `9` / `+8px` | `2` | 飘浮在岩浆深渊上周期往返的紫金流苏飞毯 |
 | `TEX_GIM_VOLCANO_HEAT_SHIMMER` | 火山高温热浪折射微纹 | `atlas_ch4_volcano` | `128×96` | `(0.5, 0.5)` | `L07_World_VFX_Lighting` | `SG_LAVA_GRATE` / `vfx_add` / `12` / `+0px` | `4` | 极微透明上升热浪弧线，烘托终章炙热氛围 |
 
-## 四、 食材多态、14 层卷饼堆叠、容器三明治与前景案板（共 111 项）
+## 四、 食材多态、14 层卷饼堆叠、容器三明治与前景案板（共 112 项）
 
 | 贴图 ID | 中文名称 | 所属图集 | 尺寸(@2x) | 锚点 | 渲染层 | 堆叠组 / 角色 / 序 / Z偏 | 帧数 | 美术绘制与堆叠细节要求 |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- | :---: | :--- |
 | `TEX_WB_SLAB_WOOD_BASE` | 下区前景胡桃木质案板底板 | `atlas_workbench_food` | `750×394` | `(0.5, 0.0)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BASE` / `static_bake` / `0` / `+0px` | `1` | 温润手绘橡木纹前景操作台板，顶边带立体木沿与阴影接缝 |
 | `TEX_WB_BOTTOM_SAFE_SKIRT` | 底部Home条防误触装饰木裙边 | `atlas_workbench_food` | `750×48` | `(0.5, 1.0)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BASE` / `static_bake` / `2` / `+0px` | `1` | 贴合全面屏底部的34px+深色雕花木裙，视觉隔离系统手势区 |
 | `TEX_WB_ROLLING_MAT` | 中央卷饼硅胶木质主操作垫 | `atlas_workbench_food` | `252×212` | `(0.5, 0.5)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BASE` / `static_bake` / `5` / `+0px` | `1` | 浅米色带微缩网格刻线的240x200核心叠料卷饼工作垫 |
+| `TEX_WB_WRAP_STAGING_SLOT` | 下区卷饼压烤回流与待套袋双暂存槽 | `atlas_workbench_food` | `148×164` | `(0.5, 0.5)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BASE` / `static_bake` / `6` / `+0px` | `1` | 卷饼垫与纸袋堆之间的双工位待套袋/压烤回流暂存槽，防止覆盖正在铺料的饼皮 |
 | `TEX_WB_BIN_STD` | 标准不锈钢案板配料槽 | `atlas_workbench_food` | `104×104` | `(0.5, 0.5)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BIN` / `static_bake` / `8` / `+0px` | `1` | 圆角不锈钢凹槽容器，用于盛放烤肉/黄瓜/番茄/芝士/薯条 |
 | `TEX_WB_BIN_UPGRADED_LV1` | 顺手快加配料槽Lv1(UPG_TOP_01) | `atlas_workbench_food` | `108×108` | `(0.5, 0.5)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BIN` / `static_bake` / `8` / `+0px` | `1` | 加宽倾角铜边配料槽，自带快抓勺视觉提示 |
 | `TEX_WB_BIN_UPGRADED_LV2` | 磁悬浮极速配料槽Lv2(UPG_TOP_02) | `atlas_workbench_food` | `112×112` | `(0.5, 0.5)` | `L08_Foreground_Workbench_Tray` | `SG_WB_BIN` / `static_bake` / `8` / `+0px` | `1` | 发光蓝金科技边大容量极速料槽，点击零延迟喷料 |

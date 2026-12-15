@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "total_nodes": 28,
   "total_gold_cost": 92000,
   "upgrades": [
@@ -32,7 +32,7 @@
       "cost": 4800,
       "prereq": "UPG_MEAT_02",
       "workload_rating": 0,
-      "delta": "肉槽 < 4 份时全自动削肉并直补下区，永不断肉",
+      "delta": "肉槽 < 4 份时全自动削肉并直补下区，肉柱耗尽 2.0s 自动换新免搬 J",
       "texture_id": "TEX_SPIT_CUTTER_AUTO_LV3",
       "tab_icon": "TEX_UI_TAB_MEAT"
     },
@@ -65,7 +65,7 @@
       "cost": 2800,
       "prereq": "UPG_WRAP_02",
       "workload_rating": 0,
-      "delta": "单击纸袋堆自动飞套至卷饼，省去精准拖拽",
+      "delta": "单击纸袋堆自动飞套至卷饼/暂存槽，省去精准拖拽",
       "texture_id": "TEX_WB_PACKER_SEMI",
       "tab_icon": "TEX_UI_TAB_WRAP"
     },
@@ -76,7 +76,7 @@
       "cost": 5200,
       "prereq": "UPG_WRAP_03",
       "workload_rating": 0,
-      "delta": "卷起瞬间自动套袋并送入快取出餐位",
+      "delta": "卷起或压烤回流暂存槽瞬间自动套袋进入快取出餐位",
       "texture_id": "TEX_WB_PACKER_AUTO",
       "tab_icon": "TEX_UI_TAB_WRAP"
     },
@@ -105,12 +105,12 @@
     {
       "id": "UPG_TOP_03",
       "branch": "UPG_TOPPING",
-      "name_cn": "石榴糖浆精选瓶",
+      "name_cn": "特酿石榴糖浆精选瓶",
       "cost": 1100,
       "prereq": "LEVEL_1-3",
       "workload_rating": 2,
       "toggleable_menu": true,
-      "delta": "提前解锁高溢价石榴酱订单（54币，+40%溢价），需划动淋酱",
+      "delta": "可在 1-4~2-2 案板提前开启高价石榴卷刷金（可开关），且全期石榴卷永久溢价 +15%",
       "texture_id": "TEX_WB_SAUCE_POMEGRANATE",
       "tab_icon": "TEX_UI_TAB_TOPPING"
     },
@@ -121,7 +121,7 @@
       "cost": 3400,
       "prereq": "UPG_TOP_03",
       "workload_rating": 0,
-      "delta": "石榴糖浆改为单点瞬喷且免补货",
+      "delta": "石榴糖浆改为单点瞬喷且永不耗尽免补货",
       "texture_id": "TEX_WB_SAUCE_POM_NOZZLE",
       "tab_icon": "TEX_UI_TAB_TOPPING"
     },
@@ -133,19 +133,19 @@
       "prereq": "LEVEL_2-5",
       "workload_rating": 1,
       "toggleable_menu": true,
-      "delta": "定制订单享 1.45× 客单价溢价，聚焦顾客忌口料槽在案板自动标红防误点",
+      "delta": "定制订单享 1.45× 客单价溢价（可局前开关提前刷金），聚焦顾客忌口料槽在案板自动标红防误点",
       "texture_id": "TEX_WB_CUSTOM_SCANNER",
       "tab_icon": "TEX_UI_TAB_TOPPING"
     },
     {
       "id": "UPG_GRILL_01",
       "branch": "UPG_GRILL",
-      "name_cn": "铸铁压烤盘 Lv1",
+      "name_cn": "精铸高导热压烤盘 Lv1",
       "cost": 450,
-      "prereq": "LEVEL_1-3",
-      "workload_rating": 3,
+      "prereq": "LEVEL_1-4",
+      "workload_rating": 1,
       "toggleable_menu": true,
-      "delta": "解锁焦香压烤卷（58币，+45%溢价），烤4.5s，宽限3.5s后起火预警",
+      "delta": "压烤提速 4.5s->3.6s + 全压烤卷永久金脆溢价 +20%（可开关高频压烤刷金模式）",
       "texture_id": "TEX_ST_GRILL_BODY_LV1",
       "tab_icon": "TEX_UI_TAB_GRILL"
     },
@@ -156,7 +156,7 @@
       "cost": 2800,
       "prereq": "UPG_GRILL_01",
       "workload_rating": 0,
-      "delta": "双槽并行压烤，烤时 4.5s->3.2s，防焦宽限延至 8.5s",
+      "delta": "双槽并行压烤，烤时 3.6s->3.0s，防焦宽限延至 8.5s",
       "texture_id": "TEX_ST_GRILL_BODY_LV2",
       "tab_icon": "TEX_UI_TAB_GRILL"
     },
@@ -167,18 +167,18 @@
       "cost": 5400,
       "prereq": "UPG_GRILL_02",
       "workload_rating": 0,
-      "delta": "烤熟 2.2s 自动弹出回送案板，彻底免疫烤焦起火",
+      "delta": "烤熟 2.2s 自动弹出回送案板双暂存槽，彻底免疫烤焦起火",
       "texture_id": "TEX_ST_GRILL_BODY_LV3",
       "tab_icon": "TEX_UI_TAB_GRILL"
     },
     {
       "id": "UPG_SNACK_01",
       "branch": "UPG_GRILL",
-      "name_cn": "克比与巴斯布萨保温台",
+      "name_cn": "克比与巴斯布萨恒温柜",
       "cost": 2200,
       "prereq": "LEVEL_2-2",
-      "workload_rating": 1,
-      "delta": "解锁双中东副食加购，开局自带 6 份巴斯布萨随时急救急躁顾客",
+      "workload_rating": 0,
+      "delta": "开场直接在案板预置 4 块急救巴斯布萨（第2章即可救急）；第3章起预置 6 巴斯布萨 + 4 克比且 B 台温热提速 8s->5s",
       "texture_id": "TEX_ST_SNACK_WARMER",
       "tab_icon": "TEX_UI_TAB_GRILL"
     },
@@ -211,7 +211,7 @@
       "cost": 4800,
       "prereq": "UPG_FRY_02",
       "workload_rating": 0,
-      "delta": "油炸 5.0s->3.0s，双油篮并行 + 下区一键秒装薯条盒",
+      "delta": "油炸 5.0s->3.0s（克比 3.5s->2.1s），双油篮并行 + 下区一键秒装薯条盒",
       "texture_id": "TEX_ST_FRYER_BODY_LV2",
       "tab_icon": "TEX_UI_TAB_FRYER"
     },
@@ -222,7 +222,7 @@
       "cost": 7200,
       "prereq": "UPG_FRY_03",
       "workload_rating": 0,
-      "delta": "熟透自动提篮控油直供下区薯条桶，彻底免疫炸锅起火",
+      "delta": "熟透自动提篮控油直供下区薯条/克比槽，彻底免疫炸锅起火",
       "texture_id": "TEX_ST_FRYER_BODY_LV3",
       "tab_icon": "TEX_UI_TAB_FRYER"
     },
@@ -233,18 +233,18 @@
       "cost": 350,
       "prereq": "LEVEL_1-2",
       "workload_rating": 0,
-      "delta": "橙汁下区库存上限 4->8 盒，快速提升翻台客单价",
+      "delta": "橙汁单次搬运 4->6 盒、下区库存上限 8->12 盒，快速提升翻台客单价",
       "texture_id": "TEX_ST_DRINK_ORANGE_RACK",
       "tab_icon": "TEX_UI_TAB_DRINK"
     },
     {
       "id": "UPG_DRK_02",
       "branch": "UPG_DRINK",
-      "name_cn": "现打碳酸饮料机",
+      "name_cn": "加压速打碳酸阀",
       "cost": 1050,
-      "prereq": "LEVEL_2-1",
-      "workload_rating": 1,
-      "delta": "解锁高毛利冰可乐（24币），手放空杯接满 2.8s",
+      "prereq": "LEVEL_3-1",
+      "workload_rating": 0,
+      "delta": "匹配第3章可乐机：接满提速 2.8s->1.8s，每杯附赠 +6 金币冰爽气泡小费",
       "texture_id": "TEX_ST_DRINK_FOUNTAIN_LV1",
       "tab_icon": "TEX_UI_TAB_DRINK"
     },
@@ -266,7 +266,7 @@
       "cost": 6400,
       "prereq": "LEVEL_3-4",
       "workload_rating": 0,
-      "delta": "扁豆汤熬煮 8.0s->4.5s、防焦宽限翻倍、洗脏碗 1.8s->0.7s",
+      "delta": "扁豆汤熬煮 8.0s->4.5s、汤锅防焦宽限翻倍、洗脏碗 1.8s->0.7s",
       "texture_id": "TEX_ST_SOUP_TURBO",
       "tab_icon": "TEX_UI_TAB_DRINK"
     },
@@ -277,7 +277,7 @@
       "cost": 2400,
       "prereq": "LEVEL_1-2",
       "workload_rating": 0,
-      "delta": "老头升至Lv3 AI：自动补全配料/饼皮/橙汁+主动扑灭近处起火+移速+30%",
+      "delta": "老头升至Lv3 AI：自动补全 K/T/q、自动换空烤肉柱、主动扑灭同岛初起火点+移速+30%",
       "texture_id": "TEX_NPC_OLDMAN_HAT_GOLD",
       "tab_icon": "TEX_UI_TAB_STAFF"
     },
@@ -299,7 +299,7 @@
       "cost": 7600,
       "prereq": "UPG_SEC_01",
       "workload_rating": 0,
-      "delta": "永久免疫小偷潜入 + 柜台金币 0.4s 自动磁吸全额入账绝不漏收",
+      "delta": "永久免疫小偷潜入（触线秒击飞直落+15赏金） + 柜台金币 0.4s 自动磁吸全额入账绝不漏收",
       "texture_id": "TEX_PROP_AUTOCASH_VACUUM",
       "tab_icon": "TEX_UI_TAB_STAFF"
     },
@@ -310,7 +310,7 @@
       "cost": 9000,
       "prereq": "LEVEL_3-5",
       "workload_rating": 0,
-      "delta": "升级全店鎏金微缩墙面；全场顾客耐心 +25%、基础小费 +15%",
+      "delta": "升级全店鎏金微缩墙面；全场顾客耐心 +25%、全订单基础小费 +15%",
       "texture_id": "TEX_DIORAMA_WALL_LUXURY",
       "tab_icon": "TEX_UI_TAB_STAFF"
     }
