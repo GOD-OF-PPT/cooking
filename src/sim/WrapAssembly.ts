@@ -1,4 +1,4 @@
-import { WrapBit, type OrderItemSpec, type WrapState } from './types';
+import { WrapBit, type CustomerSlotState, type OrderItemSpec, type WrapState } from './types';
 
 let nextWrapId = 1;
 
@@ -140,5 +140,83 @@ export function evaluateWrapDelivery(
   return {
     verdict: 'rejected',
     reason: strictCustomer ? '美食评委/特使只接受 100% 精准出品！' : '配料与订单不符！',
+  };
+}
+
+export interface WrapCustomerMatchPreview {
+  /** Waiting customers whose order is a 100% exact match for this wrap (gold stitched border!). */
+  exactSlots: number[];
+  /** Waiting customers whose order can still become an exact match as more toppings are added. */
+  inProgressSlots: number[];
+  /** Best priority slot to launch the wrap into on a 60px upward flick (exact > acceptable partial, lowest patience first). */
+  bestServeSlot: number | null;
+}
+
+export function computeExpectedOrderBitmask(order: OrderItemSpec): number {
+  let expected = order.requiredBitmask;
+  if (order.modifiers.includes('MOD_NO_PICKLE')) expected &= ~WrapBit.PICKLE;
+  if (order.modifiers.includes('MOD_NO_SAUCE')) expected &= ~WrapBit.MAYO;
+  if (order.modifiers.includes('MOD_DOUBLE_MEAT')) expected |= WrapBit.MEAT_1X | WrapBit.DOUBLE_MEAT;
+  return expected;
+}
+
+/**
+ * Evaluates live match preview between the wrap currently being assembled/rolled and all waiting customers.
+ * Powers BOTH the golden-stitched target glow on customer cards AND 60px flick-up parabolic auto-serve!
+ */
+export function findMatchingCustomerSlots(
+  customers: ReadonlyArray<CustomerSlotState | null>,
+  wrap: WrapState | null,
+): WrapCustomerMatchPreview {
+  const exactSlots: number[] = [];
+  const inProgressSlots: number[] = [];
+  if (!wrap || wrap.burned || wrap.bitmask === 0) {
+    return { exactSlots, inProgressSlots, bestServeSlot: null };
+  }
+
+  let bestExact: { slot: number; ratio: number } | null = null;
+  let bestPartial: { slot: number; ratio: number } | null = null;
+
+  const probeWrap: WrapState = {
+    ...wrap,
+    rolled: true,
+    packaged: true,
+  };
+
+  for (const cust of customers) {
+    if (!cust || cust.phase !== 'WAITING') continue;
+    const wrapOrder = cust.items.find((it) => it.kind === 'wrap' && !it.fulfilled);
+    if (!wrapOrder) continue;
+
+    const ratio = cust.patience / Math.max(1, cust.maxPatience);
+    const evalRes = evaluateWrapDelivery(probeWrap, wrapOrder, cust.strictAccuracy);
+    if (evalRes.verdict === 'perfect') {
+      exactSlots.push(cust.slotIndex);
+      if (!bestExact || ratio < bestExact.ratio) {
+        bestExact = { slot: cust.slotIndex, ratio };
+      }
+      continue;
+    }
+
+    if (evalRes.verdict === 'acceptable_partial') {
+      if (!bestPartial || ratio < bestPartial.ratio) {
+        bestPartial = { slot: cust.slotIndex, ratio };
+      }
+    }
+
+    // Check if still cleanly in progress (zero unwanted/forbidden bits added yet!)
+    if (!wrap.rolled) {
+      const expected = computeExpectedOrderBitmask(wrapOrder);
+      const extraBits = wrap.bitmask & ~expected;
+      if (extraBits === 0) {
+        inProgressSlots.push(cust.slotIndex);
+      }
+    }
+  }
+
+  return {
+    exactSlots,
+    inProgressSlots,
+    bestServeSlot: bestExact?.slot ?? bestPartial?.slot ?? null,
   };
 }

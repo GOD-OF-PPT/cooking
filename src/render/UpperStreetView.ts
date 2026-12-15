@@ -1,9 +1,14 @@
 import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
+import { findMatchingCustomerSlots } from '@sim/WrapAssembly';
 import { WrapBit, type CustomerSlotState, type OrderItemSpec, type StageState } from '@sim/types';
 import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
 import { drawCraftIcon } from '@ui/CraftIcons';
 import type { AtlasRegistry } from './AtlasRegistry';
+
+export const UPPER_TOP_Y = 84;
+export const UPPER_HEIGHT = 230;
+export const UPPER_BOTTOM_Y = UPPER_TOP_Y + UPPER_HEIGHT; // 314
 
 export interface UpperStreetCallbacks {
   onTapCustomerSlot: (slotIndex: number) => void;
@@ -30,13 +35,6 @@ const NPC_PORTRAIT_KEY: Record<string, string> = {
   NPC_BEGGAR: 'portrait_oldman',
 };
 
-const MOD_BADGE: Record<string, string> = {
-  MOD_NO_PICKLE: '去黄瓜',
-  MOD_NO_SAUCE: '免白酱',
-  MOD_DOUBLE_MEAT: '双倍肉',
-  MOD_EXTRA_CRISPY: '焦香压烤',
-};
-
 const MOD_BADGE_COMPACT: Record<string, string> = {
   MOD_NO_PICKLE: '-瓜',
   MOD_NO_SAUCE: '-酱',
@@ -45,13 +43,12 @@ const MOD_BADGE_COMPACT: Record<string, string> = {
 };
 
 /**
- * L05 Upper Street Bazaar Window (Y: 110..360):
- * - Real stop-motion macro studio photo backdrop (`bg_upper_street.webp`)
- * - Real needle-felted wool customer portraits (`portrait_*`) standing behind the balsa ledge
- * - Stitched cream-linen order cards with real clay food icons + explicit mini ingredient dots
- * - Real antique hand-stamped brass coin stacks (`prop_coins`) swipeable along the ledge
- * - Real needle-felted wool Coin Thief (`char_thief`) peeking at the corner
- * - ZERO OS emojis, ZERO blank peach circles!
+ * Seamless Upper Bazaar Service Window (Y: 84..314):
+ * - Directly fused atop the middle kitchen north wall (ZERO dead gap!)
+ * - 3–4 WIDE, legible stitched cream-linen customer cards (172–228px wide!)
+ * - BIG unmistakable 24–28px clay ingredient icons (read orders in 0.2s!)
+ * - Real-time warm golden stitched halo on customers matching the active wrap on your mat!
+ * - Full-width balsa sill coin-sweep strip (`Y: 274..314`) + 1-tap Thief & Beggar!
  */
 export class UpperStreetView {
   public readonly view = new Container();
@@ -62,13 +59,15 @@ export class UpperStreetView {
 
   private readonly customerLayer = new Container();
   private readonly patienceBarsLayer = new Graphics();
+  private readonly matchHaloLayer = new Graphics();
+  private readonly magnetOverlay = new Graphics();
   private readonly coinLayer = new Container();
   private readonly thiefContainer = new Container();
-  private readonly magnetOverlay = new Graphics();
 
   private highlightedSlot: number | null = null;
   private lastRenderDigest = '';
   private lastCustomersSnapshot: Array<CustomerSlotState | null> = [];
+  private animClock = 0;
 
   constructor(
     catalog: GameCatalog,
@@ -83,6 +82,7 @@ export class UpperStreetView {
     this.view.addChild(
       this.customerLayer,
       this.patienceBarsLayer,
+      this.matchHaloLayer,
       this.magnetOverlay,
       this.coinLayer,
       this.thiefContainer,
@@ -95,23 +95,23 @@ export class UpperStreetView {
     const bgTex = this.atlases.getCraftBackdrop('bg_upper_street');
     if (bgTex) {
       const sp = new Sprite(bgTex);
-      sp.position.set(0, 110);
+      sp.position.set(0, UPPER_TOP_Y);
       sp.width = 750;
-      sp.height = 250;
+      sp.height = UPPER_HEIGHT;
       this.view.addChild(sp);
     } else {
       const bg = new Graphics();
-      bg.rect(0, 110, 750, 250).fill({ color: 0x3b271c });
-      bg.rect(0, 312, 750, 48).fill({ color: 0xb78b5e });
+      bg.rect(0, UPPER_TOP_Y, 750, UPPER_HEIGHT).fill({ color: 0x3b271c });
+      bg.rect(0, UPPER_BOTTOM_Y - 40, 750, 40).fill({ color: 0xb78b5e });
       this.view.addChild(bg);
     }
 
-    // Persistent coin-sweep strip along the balsa counter ledge (Y: 315..363)
+    // Persistent balsa sill coin-sweep strip (Y: 274..316) with transparent hit fill
     const swipeHit = new Container();
     const swipeFill = new Graphics();
-    swipeFill.rect(0, 315, 750, 48).fill({ color: 0xffffff, alpha: 0.001 });
+    swipeFill.rect(0, 274, 750, 42).fill({ color: 0xffffff, alpha: 0.001 });
     swipeHit.addChild(swipeFill);
-    swipeHit.hitArea = new Rectangle(0, 315, 750, 48);
+    swipeHit.hitArea = new Rectangle(0, 274, 750, 42);
     swipeHit.eventMode = 'static';
     swipeHit.cursor = 'pointer';
     swipeHit.on('pointerdown', () => this.callbacks.onSwipeCoins());
@@ -122,12 +122,12 @@ export class UpperStreetView {
   }
 
   private bindPersistentCustomerHitLayer(): void {
-    // Placed ABOVE customerLayer & patienceBarsLayer (so taps always hit) and BELOW coinLayer & thiefContainer
+    // Above customerLayer & patienceBarsLayer, below coinLayer & thiefContainer
     const hit = new Container();
     const hitFill = new Graphics();
-    hitFill.rect(0, 125, 750, 190).fill({ color: 0xffffff, alpha: 0.001 });
+    hitFill.rect(0, 88, 750, 186).fill({ color: 0xffffff, alpha: 0.001 });
     hit.addChild(hitFill);
-    hit.hitArea = new Rectangle(0, 125, 750, 190);
+    hit.hitArea = new Rectangle(0, 88, 750, 186);
     hit.eventMode = 'static';
     hit.cursor = 'pointer';
     hit.on('pointerdown', (ev) => {
@@ -149,7 +149,7 @@ export class UpperStreetView {
   }
 
   private buildThiefWidget(): void {
-    this.thiefContainer.position.set(674, 252);
+    this.thiefContainer.position.set(674, 214);
     this.thiefContainer.visible = false;
     this.thiefContainer.eventMode = 'static';
     this.thiefContainer.cursor = 'pointer';
@@ -157,10 +157,10 @@ export class UpperStreetView {
 
     const badge = new Graphics();
     badge
-      .roundRect(-58, -62, 116, 124, 14)
+      .roundRect(-58, -60, 116, 120, 14)
       .fill({ color: CRAFT_PALETTE.linen })
       .stroke({ color: 0xb91c1c, width: 3.5 });
-    drawDashedRect(badge, -52, -56, 104, 112, 0xb91c1c, 6, 4, 1.4);
+    drawDashedRect(badge, -52, -54, 104, 108, 0xb91c1c, 6, 4, 1.4);
     this.thiefContainer.addChild(badge);
 
     const thiefTex = this.atlases.getCraftSprite('portrait_thief');
@@ -168,8 +168,8 @@ export class UpperStreetView {
       const sp = new Sprite(thiefTex);
       sp.anchor.set(0.5);
       sp.position.set(0, -12);
-      sp.width = 76;
-      sp.height = 76;
+      sp.width = 74;
+      sp.height = 74;
       this.thiefContainer.addChild(sp);
     }
 
@@ -183,21 +183,32 @@ export class UpperStreetView {
       },
     });
     lbl.anchor.set(0.5);
-    lbl.position.set(0, 42);
+    lbl.position.set(0, 40);
     this.thiefContainer.addChild(lbl);
   }
 
-  public getCustomerSlotBounds(slotCount: number, slotIndex: number): { x: number; y: number; w: number; h: number } {
-    const w = Math.floor(710 / Math.max(1, slotCount));
-    const x = 20 + slotIndex * w;
-    return { x, y: 142, w: w - 10, h: 168 };
+  public getCustomerSlotBounds(
+    slotCount: number,
+    slotIndex: number,
+  ): { x: number; y: number; w: number; h: number } {
+    const count = Math.max(1, slotCount);
+    const padX = 14;
+    const gap = 10;
+    const cardW = Math.floor((750 - padX * 2 - gap * (count - 1)) / count);
+    const x = padX + slotIndex * (cardW + gap);
+    return { x, y: 98, w: cardW, h: 174 };
+  }
+
+  public getCustomerCardCenter(slotCount: number, slotIndex: number): { x: number; y: number } {
+    const b = this.getCustomerSlotBounds(slotCount, slotIndex);
+    return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   }
 
   public findSlotAtScreenPos(slotCount: number, sx: number, sy: number): number | null {
-    if (sy < 110 || sy > 370) return null;
+    if (sy < 84 || sy > 320) return null;
     for (let i = 0; i < slotCount; i++) {
       const b = this.getCustomerSlotBounds(slotCount, i);
-      if (sx >= b.x - 14 && sx <= b.x + b.w + 14) return i;
+      if (sx >= b.x - 10 && sx <= b.x + b.w + 10) return i;
     }
     return null;
   }
@@ -214,27 +225,57 @@ export class UpperStreetView {
       .stroke({ color: 0xfde047, width: 4 });
   }
 
-  public sync(state: StageState): void {
+  public sync(state: StageState, dt = 0.016): void {
+    this.animClock += dt;
     this.lastCustomersSnapshot = state.customers;
 
     this.thiefContainer.visible = state.thief.active;
     if (state.thief.active) {
-      this.thiefContainer.y = 252 + Math.sin(state.elapsedSec * 14) * 5;
+      this.thiefContainer.y = 214 + Math.sin(state.elapsedSec * 14) * 5;
     }
 
-    // Smooth patience bars drawn in-place without rebuilding customer cards
-    this.patienceBarsLayer.clear();
     const slotCount = state.customers.length;
+
+    // 1. Live golden stitched target glow for customers matching the active wrap (or staging wrap!)
+    const activeWrap =
+      state.workbench.activeWrap ??
+      state.workbench.stagingSlots[0] ??
+      state.workbench.stagingSlots[1];
+    const match = findMatchingCustomerSlots(state.customers, activeWrap);
+
+    this.matchHaloLayer.clear();
+    const pulse = 0.65 + 0.35 * Math.sin(this.animClock * 8);
+    for (const sIdx of match.exactSlots) {
+      const b = this.getCustomerSlotBounds(slotCount, sIdx);
+      const isPrimary = sIdx === match.bestServeSlot;
+      this.matchHaloLayer
+        .roundRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10, 15)
+        .stroke({
+          color: 0xf5c542,
+          width: isPrimary ? 5 : 3.5,
+          alpha: isPrimary ? pulse : 0.6,
+        });
+    }
+    for (const sIdx of match.inProgressSlots) {
+      if (match.exactSlots.includes(sIdx)) continue;
+      const b = this.getCustomerSlotBounds(slotCount, sIdx);
+      this.matchHaloLayer
+        .roundRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 14)
+        .stroke({ color: 0xf4e3b2, width: 2.5, alpha: 0.55 });
+    }
+
+    // 2. Smooth patience bars drawn in-place
+    this.patienceBarsLayer.clear();
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
       if (!cust) continue;
       const b = this.getCustomerSlotBounds(slotCount, i);
       const ratio = Math.max(0, Math.min(1, cust.patience / Math.max(1, cust.maxPatience)));
-      const barW = b.w - 76;
+      const barW = b.w - 72;
       const barColor = ratio > 0.5 ? 0x5d7a4f : ratio > 0.2 ? 0xc98b2c : 0xb91c1c;
-      this.patienceBarsLayer.roundRect(b.x + 66, b.y + 34, barW, 10, 5).fill({ color: 0xd4c7af });
+      this.patienceBarsLayer.roundRect(b.x + 62, b.y + 34, barW, 10, 5).fill({ color: 0xd4c7af });
       this.patienceBarsLayer
-        .roundRect(b.x + 66, b.y + 34, Math.max(4, barW * ratio), 10, 5)
+        .roundRect(b.x + 62, b.y + 34, Math.max(4, barW * ratio), 10, 5)
         .fill({ color: barColor });
     }
 
@@ -248,7 +289,8 @@ export class UpperStreetView {
             : '_',
         )
         .join('|') +
-      `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}`;
+      `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}` +
+      `@${match.bestServeSlot ?? -1}:${activeWrap?.rolled ? 1 : 0}`;
 
     if (digest === this.lastRenderDigest) return;
     this.lastRenderDigest = digest;
@@ -259,14 +301,16 @@ export class UpperStreetView {
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
       if (!cust) continue;
-      this.renderCustomerCard(cust, slotCount);
+      const isGoldenTarget =
+        match.bestServeSlot === i && Boolean(activeWrap && activeWrap.rolled && !activeWrap.burned);
+      this.renderCustomerCard(cust, slotCount, isGoldenTarget);
     }
 
-    // Render real antique hand-stamped brass coin stacks (`prop_coins`) on the balsa wood counter ledge!
+    // 3. Real antique hand-stamped brass coin stacks (`prop_coins`) sitting on the balsa sill (Y: 292)
     const coinTex = this.atlases.getCraftSprite('prop_coins');
     for (const pile of state.coinPiles) {
       const cx = Math.round(74 + pile.xRatio * 602);
-      const cy = 326;
+      const cy = 290;
       const pNode = new Container();
       pNode.position.set(cx, cy);
       pNode.eventMode = 'static';
@@ -276,14 +320,14 @@ export class UpperStreetView {
       if (coinTex) {
         const sp = new Sprite(coinTex);
         sp.anchor.set(0.5);
-        sp.width = 56;
-        sp.height = 56;
+        sp.width = 52;
+        sp.height = 52;
         pNode.addChild(sp);
       }
 
       const tag = new Graphics();
       tag
-        .roundRect(-24, -4, 48, 22, 6)
+        .roundRect(-24, -2, 48, 22, 6)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.espresso, width: 1.8 });
       pNode.addChild(tag);
@@ -298,7 +342,7 @@ export class UpperStreetView {
         },
       });
       amt.anchor.set(0.5);
-      amt.position.set(0, 7);
+      amt.position.set(0, 9);
       pNode.addChild(amt);
       this.coinLayer.addChild(pNode);
     }
@@ -342,7 +386,11 @@ export class UpperStreetView {
     return out;
   }
 
-  private renderCustomerCard(cust: CustomerSlotState, slotCount: number): void {
+  private renderCustomerCard(
+    cust: CustomerSlotState,
+    slotCount: number,
+    isGoldenTarget: boolean,
+  ): void {
     const b = this.getCustomerSlotBounds(slotCount, cust.slotIndex);
     const card = new Container();
     card.position.set(b.x, b.y);
@@ -350,11 +398,12 @@ export class UpperStreetView {
     const isBeggarFlee = cust.phase === 'BEGGAR_FLEEING';
     const bgColor = isBeggarFlee
       ? 0xf6e3a8
-      : cust.isSultan
-        ? 0xf4e6c4
-        : CRAFT_PALETTE.linen;
+      : isGoldenTarget
+        ? 0xfcf2d6
+        : cust.isSultan
+          ? 0xf4e6c4
+          : CRAFT_PALETTE.linen;
 
-    // Warm stitched kraft & linen order card
     const shadow = new Graphics();
     shadow.roundRect(2, 5, b.w, b.h, 12).fill({ color: 0x160d08, alpha: 0.42 });
     card.addChild(shadow);
@@ -364,25 +413,30 @@ export class UpperStreetView {
       .roundRect(0, 0, b.w, b.h, 12)
       .fill({ color: bgColor })
       .stroke({
-        color: isBeggarFlee ? 0xb45309 : cust.isSultan ? 0x8b4513 : CRAFT_PALETTE.kraftEdge,
-        width: isBeggarFlee ? 3 : 2.2,
+        color: isBeggarFlee
+          ? 0xb45309
+          : isGoldenTarget
+            ? 0xd49622
+            : cust.isSultan
+              ? 0x8b4513
+              : CRAFT_PALETTE.kraftEdge,
+        width: isBeggarFlee || isGoldenTarget ? 3 : 2.2,
       });
     drawDashedRect(frame, 5, 5, b.w - 10, b.h - 10, CRAFT_PALETTE.stitchRed, 6, 4, 1.2);
     card.addChild(frame);
 
-    // Real Needle-Felted Wool Character Bust Portrait!
+    // Needle-felted wool customer portrait
     const portraitKey = NPC_PORTRAIT_KEY[cust.npcId] ?? 'portrait_cust_regular';
     const pTex = this.atlases.getCraftSprite(portraitKey);
     if (pTex) {
       const sp = new Sprite(pTex);
       sp.anchor.set(0.5);
-      sp.position.set(34, 32);
-      sp.width = 52;
-      sp.height = 52;
+      sp.position.set(32, 31);
+      sp.width = 50;
+      sp.height = 50;
       card.addChild(sp);
     }
 
-    // Crisp full non-truncated Chinese customer label (ZERO emoji)
     const shortName = NPC_SHORT_NAME[cust.npcId] ?? cust.nameCn.slice(0, 3);
     const moodTag =
       cust.expression === 'ANGRY'
@@ -391,22 +445,27 @@ export class UpperStreetView {
           ? ' 催'
           : cust.expression === 'HEART_EYES'
             ? ' 赞'
-            : '';
+            : isGoldenTarget
+              ? ' 匹配!'
+              : '';
 
     const nameTxt = new Text({
       text: `${shortName}${moodTag}`,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: slotCount >= 5 ? 14 : 15,
+        fontSize: 15,
         fontWeight: '900',
-        fill: cust.expression === 'ANGRY' ? 0xb91c1c : CRAFT_PALETTE.espresso,
+        fill:
+          cust.expression === 'ANGRY'
+            ? 0xb91c1c
+            : isGoldenTarget
+              ? 0xb45309
+              : CRAFT_PALETTE.espresso,
       },
     });
-    nameTxt.position.set(66, 11);
-    const maxNameW = Math.max(46, b.w - 74);
-    if (nameTxt.width > maxNameW) {
-      nameTxt.scale.set(maxNameW / nameTxt.width);
-    }
+    nameTxt.position.set(62, 10);
+    const maxNameW = Math.max(50, b.w - 70);
+    if (nameTxt.width > maxNameW) nameTxt.scale.set(maxNameW / nameTxt.width);
     card.addChild(nameTxt);
 
     if (isBeggarFlee) {
@@ -421,18 +480,20 @@ export class UpperStreetView {
         },
       });
       bonkTxt.anchor.set(0.5);
-      bonkTxt.position.set(b.w / 2, 110);
+      bonkTxt.position.set(b.w / 2, 114);
       card.addChild(bonkTxt);
       this.customerLayer.addChild(card);
       return;
     }
 
-    // Order rows: real clay dish sprite + mini clay ingredient recipe dots so player knows EXACTLY what to add!
+    // Order rows: LARGE unmistakable 24-28px clay ingredient icons so player reads recipes in 0.2s!
+    const singleOrder = cust.items.length === 1;
     cust.items.forEach((it, idx) => {
-      const y = 56 + idx * 52;
+      const rowH = singleOrder ? 104 : 52;
+      const y = singleOrder ? 56 : 54 + idx * 56;
       const rowBg = new Graphics();
       rowBg
-        .roundRect(9, y, b.w - 18, 46, 8)
+        .roundRect(9, y, b.w - 18, rowH, 9)
         .fill({ color: it.fulfilled ? 0xdfe9d7 : CRAFT_PALETTE.linenLight })
         .stroke({ color: it.fulfilled ? CRAFT_PALETTE.sage : CRAFT_PALETTE.kraft, width: 1.5 });
       card.addChild(rowBg);
@@ -441,15 +502,16 @@ export class UpperStreetView {
       if (mainTex) {
         const sp = new Sprite(mainTex);
         sp.anchor.set(0.5);
-        sp.position.set(27, y + 23);
-        sp.width = 34;
-        sp.height = 34;
+        const mainDim = singleOrder ? 42 : 34;
+        sp.position.set(singleOrder ? 32 : 28, singleOrder ? y + 28 : y + rowH / 2);
+        sp.width = mainDim;
+        sp.height = mainDim;
         card.addChild(sp);
       }
 
       if (it.fulfilled) {
         const chk = new Graphics();
-        drawCraftIcon(chk, 'check', b.w - 28, y + 23, 20, CRAFT_PALETTE.sage);
+        drawCraftIcon(chk, 'check', b.w - 26, y + rowH / 2, 20, CRAFT_PALETTE.sage);
         card.addChild(chk);
       }
 
@@ -472,49 +534,72 @@ export class UpperStreetView {
         .replace('香料扁豆热汤', '扁豆热汤');
 
       const ingIcons = this.getWrapIngredientIcons(it);
-      const modMap = slotCount >= 5 ? MOD_BADGE_COMPACT : MOD_BADGE;
       const modTokens = [
-        it.requiresGrill && !it.modifiers.includes('MOD_EXTRA_CRISPY')
-          ? slotCount >= 5
-            ? '烤'
-            : '需压烤'
-          : '',
-        ...it.modifiers.map((m) => modMap[m] ?? ''),
+        it.requiresGrill && !it.modifiers.includes('MOD_EXTRA_CRISPY') ? '烤' : '',
+        ...it.modifiers.map((m) => MOD_BADGE_COMPACT[m] ?? ''),
       ].filter(Boolean);
-      const modStr = Array.from(new Set(modTokens)).join(slotCount >= 5 ? '' : '·');
+      const modStr = Array.from(new Set(modTokens)).join('');
 
       const itemTxt = new Text({
         text: modStr ? `${cleanName}(${modStr})` : cleanName,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: slotCount >= 5 ? 11 : 13,
-          fontWeight: '800',
+          fontSize: singleOrder ? 15 : 13,
+          fontWeight: '900',
           fill: it.fulfilled ? CRAFT_PALETTE.sage : CRAFT_PALETTE.espresso,
         },
       });
-      itemTxt.position.set(46, ingIcons.length > 0 ? y + 4 : y + 14);
-      const maxLabelW = Math.max(52, b.w - (it.fulfilled ? 72 : 56));
+      const textX = singleOrder ? 56 : 48;
+      itemTxt.position.set(
+        textX,
+        singleOrder ? y + 16 : ingIcons.length > 0 ? y + 4 : y + 16,
+      );
+      const maxLabelW = Math.max(54, b.w - textX - (it.fulfilled ? 34 : 16));
       if (itemTxt.width > maxLabelW) {
         itemTxt.scale.set(maxLabelW / itemTxt.width);
       }
       card.addChild(itemTxt);
 
-      // Mini clay ingredient dots right beneath wrap name so recipe is 100% self-explanatory!
+      // BIG crystal-clear clay ingredient icons (28-32px on single orders, 22-24px on dual orders!)
       if (ingIcons.length > 0) {
-        const shown = ingIcons.slice(0, 6);
-        const availIconW = Math.max(52, b.w - (it.fulfilled ? 74 : 58));
-        const iconStep = Math.min(slotCount >= 5 ? 16 : 21, Math.floor(availIconW / Math.max(1, shown.length)));
-        const iconSize = Math.max(13, iconStep - 2);
-        shown.forEach((iconKey, kIdx) => {
-          const iTex = this.atlases.getCraftSprite(iconKey);
-          if (!iTex) return;
-          const isp = new Sprite(iTex);
-          isp.anchor.set(0.5);
-          isp.position.set(46 + iconSize / 2 + kIdx * iconStep, y + 32);
-          isp.width = iconSize;
-          isp.height = iconSize;
-          card.addChild(isp);
-        });
+        const shown = ingIcons.slice(0, 5);
+        if (singleOrder) {
+          const availW = b.w - 30;
+          const iconStep = Math.min(36, Math.floor(availW / Math.max(1, shown.length)));
+          const iconSize = Math.max(24, iconStep - 4);
+          const totalW = shown.length * iconStep - (iconStep - iconSize);
+          const startX = Math.round((b.w - totalW) / 2 + iconSize / 2);
+          shown.forEach((iconKey, kIdx) => {
+            const iTex = this.atlases.getCraftSprite(iconKey);
+            if (!iTex) return;
+            const dotBg = new Graphics();
+            dotBg
+              .circle(startX + kIdx * iconStep, y + 74, iconSize / 2 + 3)
+              .fill({ color: CRAFT_PALETTE.linen })
+              .stroke({ color: CRAFT_PALETTE.kraft, width: 1.2 });
+            card.addChild(dotBg);
+            const isp = new Sprite(iTex);
+            isp.anchor.set(0.5);
+            isp.position.set(startX + kIdx * iconStep, y + 74);
+            isp.width = iconSize;
+            isp.height = iconSize;
+            card.addChild(isp);
+          });
+        } else {
+          const availW = Math.max(58, b.w - (it.fulfilled ? 78 : 60));
+          const iconStep = Math.min(25, Math.floor(availW / Math.max(1, shown.length)));
+          const iconSize = Math.max(18, iconStep - 2);
+          shown.forEach((iconKey, kIdx) => {
+            const iTex = this.atlases.getCraftSprite(iconKey);
+            if (!iTex) return;
+            const isp = new Sprite(iTex);
+            isp.anchor.set(0.5);
+            isp.position.set(48 + iconSize / 2 + kIdx * iconStep, y + 36);
+            isp.width = iconSize;
+            isp.height = iconSize;
+            card.addChild(isp);
+          });
+        }
       }
     });
 

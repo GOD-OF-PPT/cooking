@@ -72,6 +72,18 @@ export const RAW_THROWABLE_KINDS: ReadonlySet<CarryItemKind> = new Set<CarryItem
 
 export type FacingDir = 'S' | 'N' | 'E' | 'W';
 
+export interface QueuedTask {
+  kind: 'TAP_STATION' | 'AUTO_EXTINGUISH' | 'AUTO_REFILL_TRAY' | 'WALK_TILE';
+  x: number;
+  y: number;
+  tray?: keyof WorkbenchTrays;
+  label: string;
+  /** Internal sub-step for multi-hop tasks (e.g., grab extinguisher -> put out fire -> return rack) */
+  phase?: 'FETCH_TOOL' | 'EXECUTE' | 'RETURN_TOOL';
+  toolX?: number;
+  toolY?: number;
+}
+
 export interface ActorState {
   id: 'P1' | 'AI_OR_P2';
   isControlledByPlayer: boolean;
@@ -82,6 +94,7 @@ export interface ActorState {
   facing: FacingDir;
   path: Array<{ x: number; y: number }>;
   pendingInteractTarget: { x: number; y: number } | null;
+  taskQueue: QueuedTask[];
   holding: CarryItem | null;
   dashCooldown: number;
   dashTimer: number;
@@ -394,18 +407,22 @@ export interface StageState {
 
 export type SimCommand =
   | { type: 'TAP_TILE'; x: number; y: number; actorId?: 'P1' | 'AI_OR_P2' }
+  | { type: 'KITCHEN_SMART_DISPATCH'; x: number; y: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'DOUBLE_TAP_DASH'; dirX: number; dirY: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'JOYSTICK_MOVE'; dx: number; dy: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'ACTION_BUTTON'; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'THROW_RAW'; targetX: number; targetY: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'SWAP_CONTROLLED_ACTOR' }
   | { type: 'WB_TAP_TRAY'; tray: keyof WorkbenchTrays }
+  | { type: 'WB_REFILL_EMPTY_TRAY'; tray: keyof WorkbenchTrays }
   | { type: 'WB_SWIPE_ROLL' }
   | { type: 'WB_PACKAGE_WRAP'; slotIndex?: -1 | 0 | 1 }
   | { type: 'WB_SEND_WRAP_TO_GRILL'; slotIndex?: -1 | 0 | 1 }
   | { type: 'WB_FEED_WRAP_TO_OLDMAN'; slotIndex?: -1 | 0 | 1 }
   | { type: 'WB_SERVE_WRAP'; customerSlot: number; wrapSource: 'active' | 'staging0' | 'staging1' }
+  | { type: 'WB_AUTO_SERVE_WRAP'; wrapSource?: 'active' | 'staging0' | 'staging1' }
   | { type: 'WB_SERVE_SIDE'; customerSlot: number; side: 'fries' | 'orange_juice' | 'cola' | 'kibbeh' | 'basbousa' | 'soup' }
+  | { type: 'WB_AUTO_SERVE_SIDE'; side: 'fries' | 'orange_juice' | 'cola' | 'kibbeh' | 'basbousa' | 'soup' }
   | { type: 'UPPER_SWIPE_COINS'; coinId?: number }
   | { type: 'UPPER_BONK_BEGGAR'; customerSlot: number }
   | { type: 'UPPER_WHACK_THIEF' }
@@ -419,6 +436,8 @@ export type SimEvent =
   | { type: 'HAPTIC'; kind: 'light' | 'medium' | 'heavy' }
   | { type: 'FLOATING_TEXT'; zone: 'upper' | 'middle' | 'lower'; x: number; y: number; text: string; color: number }
   | { type: 'EMPTY_TRAY_HINT'; tray: keyof WorkbenchTrays; sourceType: string }
+  | { type: 'FLY_SERVE'; spriteKey: string; fromX: number; fromY: number; customerSlot: number }
+  | { type: 'FLY_RESTOCK'; spriteKey: string; fromGridX: number; fromGridY: number; tray: keyof WorkbenchTrays }
   | { type: 'DELIVERY_REJECTED'; customerSlot: number; reason: string }
   | { type: 'ALERT_STATE'; anyOvercookOrFire: boolean }
   | { type: 'STAGE_FINISHED'; outcome: StageOutcome };

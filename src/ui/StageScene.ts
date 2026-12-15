@@ -9,9 +9,9 @@ import { gridToScreen } from '@render/StaticStageBaker';
 import { UpperStreetView } from '@render/UpperStreetView';
 import { VfxLayerView } from '@render/VfxLayerView';
 import { DESIGN_WIDTH } from '@render/ViewportScaler';
-import { WorkbenchView } from '@render/WorkbenchView';
+import { WorkbenchView, type DragPayload } from '@render/WorkbenchView';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
-import { computeActiveWorkbenchScope, type SideServeKind } from '@sim/WorkbenchVisibility';
+import type { SideServeKind } from '@sim/WorkbenchVisibility';
 import type { StageOutcome } from '@sim/types';
 import {
   CRAFT_FONT,
@@ -29,10 +29,6 @@ export interface StageSceneCallbacks {
   onReplay: (config: StageConfig) => void;
 }
 
-type DragPayload =
-  | { kind: 'wrap'; source: 'active' | 'staging0' | 'staging1' }
-  | { kind: 'side'; side: SideServeKind };
-
 const DRAG_SPRITE_MAP: Record<SideServeKind, string> = {
   fries: 'food_fries',
   orange_juice: 'food_orange_juice',
@@ -43,7 +39,11 @@ const DRAG_SPRITE_MAP: Record<SideServeKind, string> = {
 };
 
 /**
- * Complete Zero-Plastic, Zero-Emoji 3-Zone Playable Battle Scene for 《老板来一卷》.
+ * Unified Zero-Switch, Zero-Joystick, Zero-Border 9:16 Stop-Motion Battle Scene for 《老板来一卷》.
+ * - Top (Y: 0..84): Slim walnut HUD bar (zero WeChat capsule overlap!)
+ * - Upper (Y: 84..314): Bazaar service window, 3–4 wide clear customer cards with live golden match glow, brass coin sill
+ * - Middle (Y: 314..848): Full-width dollhouse kitchen with 1-tap smart dispatch, 3-step stitched queue, 1-tap auto-extinguish & swipe-dash
+ * - Bottom (Y: 848..1334): Big ceramic topping bowls (tap empty = auto-dispatch refill!), tap-mat pita slap, 60px parabolic flick-to-serve & 1-tap side dishes
  */
 export class StageScene {
   public readonly view = new Container();
@@ -62,7 +62,6 @@ export class StageScene {
   private readonly vfxView: VfxLayerView;
 
   private readonly hudLayer = new Container();
-  private readonly controlsOverlay = new Container();
   private readonly tutorialBanner = new Container();
   private readonly dragGhostLayer = new Container();
   private readonly modalLayer = new Container();
@@ -70,11 +69,7 @@ export class StageScene {
   private scoreText!: Text;
   private timerText!: Text;
   private comboText!: Text;
-  private modeToggleLabel!: Text;
-  private modeToggleIcon!: Graphics;
   private tutorialText!: Text;
-  private swapChefBtn!: Container;
-  private joystickLayer!: Container;
 
   private activeDrag: DragPayload | null = null;
   private dragGhostSprite: Sprite | null = null;
@@ -104,7 +99,8 @@ export class StageScene {
 
     this.upperView = new UpperStreetView(catalog, atlases, {
       onTapCustomerSlot: (slotIdx) => this.handleQuickTapCustomer(slotIdx),
-      onBonkBeggar: (slotIdx) => this.sim.dispatch({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
+      onBonkBeggar: (slotIdx) =>
+        this.sim.dispatch({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
       onSwipeCoins: (coinId) => this.sim.dispatch({ type: 'UPPER_SWIPE_COINS', coinId }),
       onWhackThief: () => this.sim.dispatch({ type: 'UPPER_WHACK_THIEF' }),
     });
@@ -121,35 +117,34 @@ export class StageScene {
       this.sim.levelSpec?.theme_textures ?? null,
       hasTruckSplit,
       {
-        onTapTile: (gx, gy) => this.sim.dispatch({ type: 'TAP_TILE', x: gx, y: gy }),
-        onDoubleTapDash: (gx, gy) => {
-          const actor = this.sim.state.actors[this.sim.state.activeControlledId];
-          this.sim.dispatch({
-            type: 'DOUBLE_TAP_DASH',
-            dirX: gx - actor.x,
-            dirY: gy - actor.y,
-          });
-        },
+        onSmartDispatch: (gx, gy) =>
+          this.sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: gx, y: gy }),
+        onSwipeDash: (dirX, dirY) =>
+          this.sim.dispatch({ type: 'DOUBLE_TAP_DASH', dirX, dirY }),
         onThrowRaw: (gx, gy) =>
           this.sim.dispatch({ type: 'THROW_RAW', targetX: gx, targetY: gy }),
       },
     );
 
-    const wbScope = computeActiveWorkbenchScope(
+    this.workbenchView = new WorkbenchView(
       catalog,
+      atlases,
       this.sim.unlockedRecipes,
       this.sim.mods,
+      {
+        onTapTray: (tray) => this.sim.dispatch({ type: 'WB_TAP_TRAY', tray }),
+        onSwipeRoll: () => this.sim.dispatch({ type: 'WB_SWIPE_ROLL' }),
+        onAutoServeWrap: (wrapSource) =>
+          this.sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource }),
+        onAutoServeSide: (side) =>
+          this.sim.dispatch({ type: 'WB_AUTO_SERVE_SIDE', side }),
+        onSendToGrill: (slotIndex) =>
+          this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
+        onFeedOldMan: (slotIndex) =>
+          this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
+        onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
+      },
     );
-
-    this.workbenchView = new WorkbenchView(atlases, wbScope, {
-      onTapTray: (tray) => this.sim.dispatch({ type: 'WB_TAP_TRAY', tray }),
-      onSwipeRoll: () => this.sim.dispatch({ type: 'WB_SWIPE_ROLL' }),
-      onSendToGrill: (slotIndex) =>
-        this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
-      onFeedToOldMan: (slotIndex) =>
-        this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
-      onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
-    });
 
     this.vfxView = new VfxLayerView();
 
@@ -158,7 +153,6 @@ export class StageScene {
       this.upperView.view,
       this.workbenchView.view,
       this.vfxView.view,
-      this.controlsOverlay,
       this.hudLayer,
       this.tutorialBanner,
       this.dragGhostLayer,
@@ -166,10 +160,10 @@ export class StageScene {
     );
 
     this.buildTopHud();
-    this.buildControlsOverlay();
     this.buildTutorialBanner();
     this.bindGlobalDrag();
 
+    // Desktop keyboard accessibility (WASD/Arrows + Space + Shift dash)
     this.handleKeyDown = (e: KeyboardEvent) => {
       if (
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(
@@ -217,9 +211,9 @@ export class StageScene {
     const bg = new Graphics();
     bg.roundRect(0, 0, w, h, 10)
       .fill({ color: fill })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.5 });
-    drawDashedRect(bg, 5, 5, w - 10, h - 10, CRAFT_PALETTE.stitchRed, 5, 4, 1.3);
-    drawCraftIcon(bg, iconKind, w / 2, h / 2, 26, CRAFT_PALETTE.espresso);
+      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+    drawDashedRect(bg, 4, 4, w - 8, h - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.2);
+    drawCraftIcon(bg, iconKind, w / 2, h / 2, 24, CRAFT_PALETTE.espresso);
     root.addChild(bg);
     root.eventMode = 'static';
     root.cursor = 'pointer';
@@ -227,184 +221,82 @@ export class StageScene {
     return root;
   }
 
+  /** Ultra-slim 84px Walnut HUD (strictly avoiding WeChat top-right capsule X: 550..750). */
   private buildTopHud(): void {
     const bar = new Graphics();
-    bar.rect(0, 0, DESIGN_WIDTH, 110).fill({ color: CRAFT_PALETTE.walnutMid });
-    bar.moveTo(0, 110).lineTo(DESIGN_WIDTH, 110).stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
+    bar.rect(0, 0, DESIGN_WIDTH, 84).fill({ color: CRAFT_PALETTE.walnutMid });
+    bar.moveTo(0, 84).lineTo(DESIGN_WIDTH, 84).stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
     this.hudLayer.addChild(bar);
 
-    // Zero-emoji hand-inked craft HUD controls (strictly left of WeChat top-right capsule!)
     this.hudLayer.addChild(
-      this.buildIconPatchButton(14, 24, 56, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(14, 15, 52, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
     );
     this.hudLayer.addChild(
-      this.buildIconPatchButton(78, 24, 56, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(74, 15, 52, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
     );
 
-    const modeBtn = new Container();
-    modeBtn.position.set(142, 24);
-    const mBg = new Graphics();
-    mBg
-      .roundRect(0, 0, 82, 54, 10)
-      .fill({ color: CRAFT_PALETTE.linen })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.5 });
-    drawDashedRect(mBg, 5, 5, 72, 44, CRAFT_PALETTE.stitchRed, 5, 4, 1.2);
-    this.modeToggleIcon = new Graphics();
-    drawCraftIcon(
-      this.modeToggleIcon,
-      this.sim.state.controlMode === 'tap_to_move' ? 'tap' : 'stick',
-      22,
-      27,
-      20,
-      CRAFT_PALETTE.espresso,
-    );
-    this.modeToggleLabel = new Text({
-      text: this.sim.state.controlMode === 'tap_to_move' ? '点走' : '摇杆',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
-    });
-    this.modeToggleLabel.anchor.set(0, 0.5);
-    this.modeToggleLabel.position.set(36, 27);
-    modeBtn.addChild(mBg, this.modeToggleIcon, this.modeToggleLabel);
-    modeBtn.eventMode = 'static';
-    modeBtn.cursor = 'pointer';
-    modeBtn.on('pointertap', () => {
-      const next =
-        this.sim.state.controlMode === 'tap_to_move' ? 'virtual_joystick' : 'tap_to_move';
-      this.sim.dispatch({ type: 'SET_CONTROL_MODE', mode: next });
-      this.saveStore.updateSettings({ control_mode: next });
-      this.modeToggleLabel.text = next === 'tap_to_move' ? '点走' : '摇杆';
-      this.modeToggleIcon.clear();
-      drawCraftIcon(
-        this.modeToggleIcon,
-        next === 'tap_to_move' ? 'tap' : 'stick',
-        22,
-        27,
-        20,
-        CRAFT_PALETTE.espresso,
-      );
-      this.joystickLayer.visible = next === 'virtual_joystick';
-      this.audio.playSfx('SFX_UI_TOGGLE');
-    });
-    this.hudLayer.addChild(modeBtn);
-
-    // Stitched kraft score/clock plaque (X: 232..538)
+    // Wide stitched linen score + timer plaque (X: 136..540)
     const infoCard = new Graphics();
     infoCard
-      .roundRect(232, 18, 306, 72, 10)
+      .roundRect(136, 13, 404, 58, 10)
       .fill({ color: CRAFT_PALETTE.linen })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.5 });
-    drawDashedRect(infoCard, 237, 23, 296, 62, CRAFT_PALETTE.stitchRed, 6, 4, 1.2);
-    drawCraftIcon(infoCard, 'coin', 256, 36, 20, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 256, 68, 19, CRAFT_PALETTE.terracottaDark);
+      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
+    drawDashedRect(infoCard, 141, 18, 394, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+    drawCraftIcon(infoCard, 'coin', 162, 42, 22, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 376, 42, 20, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
-      text: '0  ·  目标 300',
-      style: { fontFamily: CRAFT_FONT, fontSize: 19, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+      text: '0 / 300',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 20,
+        fontWeight: '900',
+        fill: CRAFT_PALETTE.espresso,
+      },
     });
-    this.scoreText.position.set(272, 24);
-    this.hudLayer.addChild(this.scoreText);
+    this.scoreText.anchor.set(0, 0.5);
+    this.scoreText.position.set(182, 42);
 
     this.timerText = new Text({
       text: '02:30',
-      style: { fontFamily: CRAFT_FONT, fontSize: 19, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 20,
+        fontWeight: '900',
+        fill: CRAFT_PALETTE.terracottaDark,
+      },
     });
-    this.timerText.position.set(272, 56);
-    this.hudLayer.addChild(this.timerText);
+    this.timerText.anchor.set(0, 0.5);
+    this.timerText.position.set(394, 42);
 
     this.comboText = new Text({
       text: '',
-      style: { fontFamily: CRAFT_FONT, fontSize: 18, fontWeight: '900', fill: 0xb45309 },
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 16,
+        fontWeight: '900',
+        fill: CRAFT_PALETTE.terracotta,
+      },
     });
-    this.comboText.position.set(418, 56);
-    this.hudLayer.addChild(this.comboText);
-  }
+    this.comboText.anchor.set(1, 0.5);
+    this.comboText.position.set(526, 42);
 
-  private buildControlsOverlay(): void {
-    this.swapChefBtn = createCraftButton({
-      label: '切人',
-      width: 88,
-      height: 48,
-      variant: 'cork',
-      fontSize: 18,
-      onTap: () => this.sim.dispatch({ type: 'SWAP_CONTROLLED_ACTOR' }),
-    });
-    this.swapChefBtn.position.set(648, 374);
-    this.swapChefBtn.visible =
-      this.sim.state.mode === 'campaign' && this.sim.state.actors.AI_OR_P2.x >= 0;
-    this.controlsOverlay.addChild(this.swapChefBtn);
-
-    this.joystickLayer = new Container();
-    this.joystickLayer.visible = this.sim.state.controlMode === 'virtual_joystick';
-
-    const stickBase = new Graphics();
-    stickBase
-      .circle(96, 845, 58)
-      .fill({ color: CRAFT_PALETTE.linen, alpha: 0.35 })
-      .stroke({ color: CRAFT_PALETTE.linenLight, width: 3, alpha: 0.7 });
-    const stickKnob = new Graphics();
-    stickKnob.circle(0, 0, 26).fill({ color: CRAFT_PALETTE.terracotta, alpha: 0.88 });
-    stickKnob.position.set(96, 845);
-
-    stickBase.eventMode = 'static';
-    let sticking = false;
-    stickBase.on('pointerdown', (ev) => {
-      sticking = true;
-      this.updateJoystick(ev.global.x, ev.global.y, stickKnob);
-    });
-    stickBase.on('globalpointermove', (ev) => {
-      if (!sticking) return;
-      this.updateJoystick(ev.global.x, ev.global.y, stickKnob);
-    });
-    const endStick = () => {
-      if (!sticking) return;
-      sticking = false;
-      stickKnob.position.set(96, 845);
-      this.sim.dispatch({ type: 'JOYSTICK_MOVE', dx: 0, dy: 0 });
-    };
-    stickBase.on('pointerup', endStick);
-    stickBase.on('pointerupoutside', endStick);
-
-    const actionBtn = createCraftButton({
-      label: '交互',
-      width: 92,
-      height: 60,
-      variant: 'terracotta',
-      fontSize: 20,
-      onTap: () => this.sim.dispatch({ type: 'ACTION_BUTTON' }),
-    });
-    actionBtn.position.set(642, 814);
-
-    this.joystickLayer.addChild(stickBase, stickKnob, actionBtn);
-    this.controlsOverlay.addChild(this.joystickLayer);
-  }
-
-  private updateJoystick(gx: number, gy: number, knob: Graphics): void {
-    const local = this.view.toLocal({ x: gx, y: gy });
-    const dx = local.x - 96;
-    const dy = local.y - 845;
-    const dist = Math.hypot(dx, dy);
-    const maxR = 46;
-    const clamped = Math.min(dist, maxR);
-    const nx = dist > 0.01 ? dx / dist : 0;
-    const ny = dist > 0.01 ? dy / dist : 0;
-    knob.position.set(96 + nx * clamped, 845 + ny * clamped);
-    this.sim.dispatch({ type: 'JOYSTICK_MOVE', dx: nx, dy: ny });
+    this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
 
   private buildTutorialBanner(): void {
-    this.tutorialBanner.position.set(16, 892);
-    this.tutorialBanner.eventMode = 'none';
+    this.tutorialBanner.position.set(16, 804);
     const bg = new Graphics();
-    bg.roundRect(0, 0, 718, 42, 10)
-      .fill({ color: 0x231710, alpha: 0.9 })
-      .stroke({ color: CRAFT_PALETTE.kraft, width: 2 });
+    bg.roundRect(0, 0, 718, 38, 10)
+      .fill({ color: 0x231710, alpha: 0.92 })
+      .stroke({ color: CRAFT_PALETTE.kraft, width: 1.8 });
     this.tutorialText = new Text({
       text: '',
-      style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '800', fill: CRAFT_PALETTE.linenLight },
+      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '800', fill: CRAFT_PALETTE.linenLight },
     });
     this.tutorialText.anchor.set(0.5);
-    this.tutorialText.position.set(359, 21);
+    this.tutorialText.position.set(359, 19);
     this.tutorialBanner.addChild(bg, this.tutorialText);
     this.tutorialBanner.visible = false;
   }
@@ -451,11 +343,11 @@ export class StageScene {
 
       const local = this.view.toLocal(ev.global);
       const dropY = local.y - 48;
-      if (dropY < 410) {
+      if (dropY < 380) {
         const slot = this.upperView.findSlotAtScreenPos(
           this.sim.state.customers.length,
           local.x,
-          Math.max(150, dropY),
+          Math.max(120, dropY),
         );
         if (slot !== null) {
           if (payload.kind === 'wrap') {
@@ -521,6 +413,7 @@ export class StageScene {
 
     this.sim.tick(dt);
     const events = this.sim.drainEvents();
+    const st = this.sim.state;
 
     for (const ev of events) {
       switch (ev.type) {
@@ -541,14 +434,42 @@ export class StageScene {
           this.vfxView.spawnFloatingText(sx, sy, ev.text, ev.color);
           break;
         }
-        case 'EMPTY_TRAY_HINT':
+        case 'EMPTY_TRAY_HINT': {
+          const bowlPos = this.workbenchView.getTrayScreenCenter(ev.tray);
           this.workbenchView.flashEmptyTray(ev.tray);
-          this.dioramaView.flashSourceHint(ev.sourceType);
-          this.vfxView.spawnFloatingText(375, 916, '料槽空了！点中区高亮工位补货', 0xfca5a5);
+          this.dioramaView.flashSourceHint(ev.sourceType, bowlPos.x);
           break;
-        case 'DELIVERY_REJECTED':
-          this.vfxView.spawnFloatingText(110 + ev.customerSlot * 175, 220, ev.reason, 0xfca5a5);
+        }
+        case 'FLY_SERVE': {
+          const target = this.upperView.getCustomerCardCenter(st.customers.length, ev.customerSlot);
+          this.vfxView.spawnFlyingSprite(
+            this.atlases.getCraftSprite(ev.spriteKey),
+            ev.fromX,
+            ev.fromY,
+            target.x,
+            target.y,
+            { size: 78, arcHeight: 110, duration: 0.34, burstColor: 0xfde047 },
+          );
           break;
+        }
+        case 'FLY_RESTOCK': {
+          const src = gridToScreen(this.dioramaView.proj, ev.fromGridX, ev.fromGridY);
+          const dst = this.workbenchView.getTrayScreenCenter(ev.tray);
+          this.vfxView.spawnFlyingSprite(
+            this.atlases.getCraftSprite(ev.spriteKey),
+            src.x,
+            src.y,
+            dst.x,
+            dst.y,
+            { size: 58, arcHeight: 75, duration: 0.32, burstColor: 0x86efac },
+          );
+          break;
+        }
+        case 'DELIVERY_REJECTED': {
+          const target = this.upperView.getCustomerCardCenter(st.customers.length, ev.customerSlot);
+          this.vfxView.spawnFloatingText(target.x, target.y, ev.reason, 0xfca5a5);
+          break;
+        }
         case 'ALERT_STATE':
           this.anyAlertActive = ev.anyOvercookOrFire;
           this.audio.setAlertDucking(ev.anyOvercookOrFire);
@@ -562,20 +483,19 @@ export class StageScene {
       }
     }
 
-    const st = this.sim.state;
     const starTarget = this.sim.levelSpec?.stars.star1 ?? 300;
     this.scoreText.text =
       st.mode === 'endless'
-        ? `${st.score}  ·  口碑 ${st.endlessHearts}/${st.endlessMaxHearts}`
-        : `${st.score}  ·  目标 ${starTarget}`;
+        ? `${st.score} · 心${st.endlessHearts}/${st.endlessMaxHearts}`
+        : `${st.score} / ${starTarget}`;
 
     const mins = Math.floor(st.remainingSec / 60);
     const secs = Math.floor(st.remainingSec % 60);
     this.timerText.text =
       st.mode === 'endless'
-        ? `第 ${st.endlessWave} 波`
+        ? `第${st.endlessWave}波`
         : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    this.comboText.text = st.combo >= 2 ? `连击 x${st.combo}` : '';
+    this.comboText.text = st.combo >= 2 ? `x${st.combo}` : '';
 
     if (st.activeTutorial) {
       this.tutorialBanner.visible = true;
@@ -584,7 +504,7 @@ export class StageScene {
       this.tutorialBanner.visible = false;
     }
 
-    this.upperView.sync(st);
+    this.upperView.sync(st, dt);
     this.dioramaView.sync(st, dt);
     this.workbenchView.sync(st, dt);
     this.vfxView.update(st, this.anyAlertActive, dt);
@@ -691,7 +611,10 @@ export class StageScene {
 
     const starStr = `${'★'.repeat(outcome.stars)}${'☆'.repeat(3 - outcome.stars)}`;
     const shell = createCraftModal({
-      title: outcome.stars >= 1 || this.sim.state.mode === 'endless' ? `打烊结算 · ${starStr}` : '打烊结算 · 再接再厉',
+      title:
+        outcome.stars >= 1 || this.sim.state.mode === 'endless'
+          ? `打烊结算 · ${starStr}`
+          : '打烊结算 · 再接再厉',
       subtitle: `${this.sim.state.levelId}《${this.sim.state.title}》`,
       width: 650,
       height: 760,

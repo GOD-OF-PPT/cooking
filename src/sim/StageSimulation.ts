@@ -7,22 +7,36 @@ import {
   tickCustomersAndThief,
 } from './CustomerDirector';
 import { tickGimmicks, tryPortalWarp } from './GimmickEngine';
-import { canStandOn, findGridPath, findPathToAdjacent, getStationAt, tileKey } from './GridNav';
+import {
+  canStandOn,
+  computeReachableIsland,
+  findGridPath,
+  findPathToAdjacent,
+  getStationAt,
+  tileKey,
+} from './GridNav';
 import { grantOldManSnackBuff, tickOldManAI } from './OldManAI';
 import {
   depositCarryIntoPass,
   interactWithStation,
+  TRAY_MAX,
   TRAY_SOURCE_STATION,
   tickStations,
 } from './StationFSM';
 import { computeUpgradeModifiers } from './UpgradeEngine';
-import { addIngredientToWrap, createFreshWrap, evaluateWrapDelivery } from './WrapAssembly';
+import {
+  addIngredientToWrap,
+  createFreshWrap,
+  evaluateWrapDelivery,
+  findMatchingCustomerSlots,
+} from './WrapAssembly';
 import { computeActiveWorkbenchScope } from './WorkbenchVisibility';
 import {
   RAW_THROWABLE_KINDS,
   WrapBit,
   type ActorState,
   type OrderItemSpec,
+  type QueuedTask,
   type SimCommand,
   type SimEvent,
   type StageMode,
@@ -87,6 +101,7 @@ function createActor(
     facing: 'S',
     path: [],
     pendingInteractTarget: null,
+    taskQueue: [],
     holding: null,
     dashCooldown: 0,
     dashTimer: 0,
@@ -268,7 +283,7 @@ export class StageSimulation {
     this.spawnP1 = sp1;
     this.spawnP2 = sp2;
 
-    const slotCount = mode === 'coop_2p' ? 5 : 4;
+    const slotCount = levelId === '1-1' ? 3 : 4;
     const wbScope = computeActiveWorkbenchScope(catalog, unlockedRecipes, this.mods);
     const hasWrapTray = (k: keyof WorkbenchTrays) => wbScope.wrapTrays.includes(k);
     const hasSide = (s: 'fries' | 'orange_juice' | 'cola' | 'kibbeh' | 'basbousa' | 'soup') =>
@@ -388,6 +403,7 @@ export class StageSimulation {
     if (st.paused || st.outcome) return;
 
     const actorId = cmd.type === 'TAP_TILE' ||
+      cmd.type === 'KITCHEN_SMART_DISPATCH' ||
       cmd.type === 'DOUBLE_TAP_DASH' ||
       cmd.type === 'JOYSTICK_MOVE' ||
       cmd.type === 'ACTION_BUTTON' ||
@@ -399,6 +415,9 @@ export class StageSimulation {
     switch (cmd.type) {
       case 'TAP_TILE':
         this.handleTapTile(actor, cmd.x, cmd.y);
+        break;
+      case 'KITCHEN_SMART_DISPATCH':
+        this.handleSmartKitchenDispatch(cmd.x, cmd.y, cmd.actorId);
         break;
       case 'DOUBLE_TAP_DASH':
         this.handleDash(actor, cmd.dirX, cmd.dirY);
@@ -418,6 +437,9 @@ export class StageSimulation {
       case 'WB_TAP_TRAY':
         this.handleWorkbenchTapTray(cmd.tray);
         break;
+      case 'WB_REFILL_EMPTY_TRAY':
+        this.handleRefillEmptyTray(cmd.tray);
+        break;
       case 'WB_SWIPE_ROLL':
         this.handleWorkbenchSwipeRoll();
         break;
@@ -433,8 +455,14 @@ export class StageSimulation {
       case 'WB_SERVE_WRAP':
         this.handleServeWrap(cmd.customerSlot, cmd.wrapSource);
         break;
+      case 'WB_AUTO_SERVE_WRAP':
+        this.handleAutoServeWrap(cmd.wrapSource ?? 'active');
+        break;
       case 'WB_SERVE_SIDE':
         this.handleServeSide(cmd.customerSlot, cmd.side);
+        break;
+      case 'WB_AUTO_SERVE_SIDE':
+        this.handleAutoServeSide(cmd.side);
         break;
       case 'UPPER_SWIPE_COINS':
         this.handleSwipeCoins(cmd.coinId);
@@ -555,6 +583,7 @@ export class StageSimulation {
         actor.y = sp.y;
         actor.path = [];
         actor.pendingInteractTarget = null;
+        actor.taskQueue = [];
       }
       return;
     }
@@ -563,8 +592,8 @@ export class StageSimulation {
 
     const baseSpeed =
       actor.id === 'P1'
-        ? 4.2
-        : 3.4 * this.mods.oldManSpeedMult * (actor.speedBuffTimer > 0 ? 1.3 : 1.0);
+        ? 4.6
+        : 3.6 * this.mods.oldManSpeedMult * (actor.speedBuffTimer > 0 ? 1.3 : 1.0);
 
     // Dash impulse
     if (actor.dashTimer > 0) {
@@ -575,7 +604,7 @@ export class StageSimulation {
       return;
     }
 
-    // Path-following (Mode A & AI)
+    // Path-following (Point-to-Task Conductor, Queued Tasks & AI)
     if (actor.path.length > 0) {
       const next = actor.path[0]!;
       const dx = next.x - actor.x;
@@ -597,16 +626,26 @@ export class StageSimulation {
       }
       actor.walkCycle += dt * 10;
 
-      // Arrived at path end -> execute pending station interaction!
-      if (actor.path.length === 0 && actor.pendingInteractTarget) {
-        const tgt = actor.pendingInteractTarget;
-        actor.pendingInteractTarget = null;
-        const st = getStationAt(this.state, tgt.x, tgt.y);
-        if (st) {
-          this.faceToward(actor, st.x, st.y);
-          interactWithStation(this.state, actor, st, this.mods, this.eventQueue);
+      // Arrived at path end -> execute active queued task OR pending station interaction!
+      if (actor.path.length === 0) {
+        if (actor.taskQueue.length > 0) {
+          this.completeActiveQueuedTask(actor);
+        } else if (actor.pendingInteractTarget) {
+          const tgt = actor.pendingInteractTarget;
+          actor.pendingInteractTarget = null;
+          const st = getStationAt(this.state, tgt.x, tgt.y);
+          if (st) {
+            this.faceToward(actor, st.x, st.y);
+            interactWithStation(this.state, actor, st, this.mods, this.eventQueue);
+          }
         }
       }
+      return;
+    }
+
+    // If idle with queued tasks remaining, start the next queued task automatically!
+    if (actor.taskQueue.length > 0) {
+      this.startHeadQueuedTask(actor);
       return;
     }
 
@@ -663,6 +702,7 @@ export class StageSimulation {
       const manhattan = Math.abs(Math.round(actor.x) - st.x) + Math.abs(Math.round(actor.y) - st.y);
       if (manhattan <= 1) {
         actor.path = [];
+        actor.taskQueue = [];
         actor.pendingInteractTarget = null;
         this.faceToward(actor, st.x, st.y);
         interactWithStation(this.state, actor, st, this.mods, this.eventQueue);
@@ -679,6 +719,7 @@ export class StageSimulation {
       );
       if (path) {
         actor.path = path;
+        actor.taskQueue = [];
         actor.pendingInteractTarget = { x: st.x, y: st.y };
       }
       return;
@@ -696,8 +737,768 @@ export class StageSimulation {
     );
     if (path) {
       actor.path = path;
+      actor.taskQueue = [];
       actor.pendingInteractTarget = null;
     }
+  }
+
+  private getStationShortLabel(st: StationRuntime): string {
+    switch (st.type) {
+      case 'SPIT':
+        return '切肉';
+      case 'FRYER':
+        return '炸锅';
+      case 'CHOP':
+        return '切菜';
+      case 'SINK':
+        return '洗碗';
+      case 'SOUP_POT':
+        return '煮汤';
+      case 'SODA_MACHINE':
+        return '可乐';
+      case 'GRILL':
+        return '压烤';
+      case 'EXTINGUISHER':
+        return '灭火';
+      case 'PASS':
+        return '传菜';
+      case 'CRATE_TORTILLA':
+        return '面饼';
+      case 'CRATE_CONDIMENT':
+        return '配料';
+      case 'FRIDGE_JUICE':
+        return '橙汁';
+      case 'WARMER_BASBOUSA':
+        return '甜点';
+      default:
+        return '备料';
+    }
+  }
+
+  /**
+   * Picks the reachable actor for a kitchen target tile:
+   * prefers P1 (or requested actorId); if isolated on another island in split-truck / pirate / volcano maps,
+   * automatically dispatches Red-Fez Old Man (AI_OR_P2) on that island!
+   */
+  private chooseActorForTarget(
+    tx: number,
+    ty: number,
+    isStation: boolean,
+    preferredId?: 'P1' | 'AI_OR_P2',
+  ): ActorState | null {
+    const order: Array<'P1' | 'AI_OR_P2'> =
+      preferredId === 'AI_OR_P2' ? ['AI_OR_P2', 'P1'] : ['P1', 'AI_OR_P2'];
+
+    for (const id of order) {
+      const a = this.state.actors[id];
+      if (a.x < 0 || a.y < 0 || a.respawnTimer > 0) continue;
+      if (this.state.mode === 'coop_2p' && preferredId && id !== preferredId) continue;
+      const p = isStation
+        ? findPathToAdjacent(this.state, this.asciiMap, this.hasTruckSplit, a.x, a.y, tx, ty)
+        : findGridPath(this.state, this.asciiMap, this.hasTruckSplit, a.x, a.y, tx, ty);
+      if (p) return a;
+    }
+    return null;
+  }
+
+  private findReachableStation(
+    actor: ActorState,
+    pred: (s: StationRuntime) => boolean,
+  ): StationRuntime | null {
+    const island = computeReachableIsland(
+      this.state,
+      this.asciiMap,
+      this.hasTruckSplit,
+      actor.x,
+      actor.y,
+    );
+    let best: StationRuntime | null = null;
+    let bestDist = Infinity;
+    for (const st of this.state.stations.values()) {
+      if (!pred(st)) continue;
+      const adj =
+        island.has(tileKey(st.x + 1, st.y)) ||
+        island.has(tileKey(st.x - 1, st.y)) ||
+        island.has(tileKey(st.x, st.y + 1)) ||
+        island.has(tileKey(st.x, st.y - 1));
+      if (!adj) continue;
+      const d = Math.hypot(st.x - actor.x, st.y - actor.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = st;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Native Touch Point-to-Task Conductor:
+   * - Tap burning station -> 1-tap automatic extinguisher fetch + putout + char clear!
+   * - Tap any kitchen station -> queues up to 3 stitched tasks (`① → ② → ③`) & executes closed-loop restock!
+   * - Automatically dispatches Old Man on opposite island if P1 cannot reach across a chasm/split truck!
+   */
+  private handleSmartKitchenDispatch(
+    tx: number,
+    ty: number,
+    preferredId?: 'P1' | 'AI_OR_P2',
+  ): void {
+    // 1. Kick any rat near tap immediately
+    for (const rat of this.state.gimmicks.rats) {
+      if (Math.hypot(rat.x - tx, rat.y - ty) < 1.1) {
+        this.handleKickRat(rat.id);
+        return;
+      }
+    }
+
+    const st = getStationAt(this.state, tx, ty);
+    if (!st) {
+      const actor = this.chooseActorForTarget(tx, ty, false, preferredId);
+      if (!actor) return;
+      const path = findGridPath(
+        this.state,
+        this.asciiMap,
+        this.hasTruckSplit,
+        actor.x,
+        actor.y,
+        tx,
+        ty,
+      );
+      if (path) {
+        actor.taskQueue = [];
+        actor.pendingInteractTarget = null;
+        actor.path = path;
+      }
+      return;
+    }
+
+    const actor = this.chooseActorForTarget(st.x, st.y, true, preferredId);
+    if (!actor) {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: st.x,
+        y: st.y,
+        text: '暂时过不去！',
+        color: 0xfca5a5,
+      });
+      return;
+    }
+
+    // Priority 1: Burning station -> 1-tap Auto-Extinguish sequence placed at front of queue!
+    if (st.onFire || st.state === 'BURNED_ON_FIRE') {
+      const extTask: QueuedTask = {
+        kind: 'AUTO_EXTINGUISH',
+        x: st.x,
+        y: st.y,
+        label: '灭火',
+        phase: actor.holding?.kind === 'EXTINGUISHER' ? 'EXECUTE' : 'FETCH_TOOL',
+      };
+      // Replace any duplicate fire task on same tile and put at front
+      actor.taskQueue = [
+        extTask,
+        ...actor.taskQueue.filter((q) => !(q.kind === 'AUTO_EXTINGUISH' && q.x === st.x && q.y === st.y)),
+      ].slice(0, 3);
+      actor.path = [];
+      actor.pendingInteractTarget = null;
+      this.startHeadQueuedTask(actor);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
+      return;
+    }
+
+    // Deduplicate trailing task on same station
+    const alreadyQueued = actor.taskQueue.some((q) => q.x === st.x && q.y === st.y);
+    if (!alreadyQueued) {
+      const task: QueuedTask = {
+        kind: 'TAP_STATION',
+        x: st.x,
+        y: st.y,
+        label: this.getStationShortLabel(st),
+        phase: 'EXECUTE',
+      };
+      if (actor.taskQueue.length >= 3) {
+        actor.taskQueue[2] = task;
+      } else {
+        actor.taskQueue.push(task);
+      }
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+    }
+
+    if (actor.path.length === 0) {
+      this.startHeadQueuedTask(actor);
+    }
+  }
+
+  /**
+   * Tap-Empty-Bowl Auto-Refill Dispatch:
+   * Tapping any 0-stock ceramic bowl or empty side dish immediately routes the nearest reachable chef
+   * straight to the corresponding kitchen station AND highlights the station with a golden stitch link!
+   */
+  private handleRefillEmptyTray(tray: keyof WorkbenchTrays): void {
+    const sourceType = TRAY_SOURCE_STATION[tray];
+    this.eventQueue.push({
+      type: 'EMPTY_TRAY_HINT',
+      tray,
+      sourceType,
+    });
+
+    // Find best station for this tray across reachable actors (prioritize READY appliances first!)
+    const candidateTypes: string[] = [sourceType];
+    if (tray === 'fries') candidateTypes.push('CRATE_POTATO');
+    if (tray === 'tomatoOnion') candidateTypes.push('CRATE_VEG');
+    if (tray === 'cheese') candidateTypes.push('CRATE_CHEESE');
+    if (tray === 'kibbeh') candidateTypes.push('CRATE_KIBBEH');
+    if (tray === 'soup') candidateTypes.push('CRATE_LENTIL');
+
+    let targetStation: StationRuntime | null = null;
+    let targetActor: ActorState | null = null;
+
+    // Pass 1: Prefer READY/OVERCOOK_WARN stations producing this item
+    for (const st of this.state.stations.values()) {
+      if (st.type === sourceType && (st.state === 'READY' || st.state === 'OVERCOOK_WARN')) {
+        const a = this.chooseActorForTarget(st.x, st.y, true);
+        if (a) {
+          targetStation = st;
+          targetActor = a;
+          break;
+        }
+      }
+    }
+
+    // Pass 2: Any reachable primary source station (or fallback crate)
+    if (!targetStation) {
+      for (const tType of candidateTypes) {
+        for (const st of this.state.stations.values()) {
+          if (st.type !== tType) continue;
+          const a = this.chooseActorForTarget(st.x, st.y, true);
+          if (a) {
+            targetStation = st;
+            targetActor = a;
+            break;
+          }
+        }
+        if (targetStation) break;
+      }
+    }
+
+    if (!targetStation || !targetActor) {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 375,
+        y: 920,
+        text: '后厨暂时受阻，请先处理机关或火情！',
+        color: 0xfca5a5,
+      });
+      return;
+    }
+
+    const alreadyQueued = targetActor.taskQueue.some(
+      (q) => q.kind === 'AUTO_REFILL_TRAY' && q.tray === tray,
+    );
+    if (!alreadyQueued) {
+      const task: QueuedTask = {
+        kind: 'AUTO_REFILL_TRAY',
+        x: targetStation.x,
+        y: targetStation.y,
+        tray,
+        label: '补货',
+        phase: 'EXECUTE',
+      };
+      if (targetActor.taskQueue.length >= 3) {
+        targetActor.taskQueue[2] = task;
+      } else {
+        targetActor.taskQueue.push(task);
+      }
+    }
+
+    if (targetActor.path.length === 0) {
+      this.startHeadQueuedTask(targetActor);
+    }
+
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'middle',
+      x: targetStation.x,
+      y: targetStation.y,
+      text: `${targetActor.id === 'P1' ? '主厨' : '老头'}去补货！`,
+      color: 0xfde047,
+    });
+  }
+
+  private startHeadQueuedTask(actor: ActorState): void {
+    while (actor.taskQueue.length > 0) {
+      const task = actor.taskQueue[0]!;
+      let destX = task.x;
+      let destY = task.y;
+
+      if (task.kind === 'AUTO_EXTINGUISH') {
+        const fireSt = getStationAt(this.state, task.x, task.y);
+        if (!fireSt || (!fireSt.onFire && fireSt.state !== 'BURNED_ON_FIRE')) {
+          if (actor.holding?.kind === 'EXTINGUISHER') {
+            task.phase = 'RETURN_TOOL';
+          } else {
+            actor.taskQueue.shift();
+            continue;
+          }
+        }
+        if (task.phase === 'FETCH_TOOL') {
+          if (actor.holding?.kind === 'EXTINGUISHER') {
+            task.phase = 'EXECUTE';
+          } else {
+            const rack = this.findReachableStation(
+              actor,
+              (s) =>
+                (s.type === 'EXTINGUISHER' && s.hasExtinguisher) ||
+                s.item?.kind === 'EXTINGUISHER',
+            );
+            if (!rack) {
+              actor.taskQueue.shift();
+              this.eventQueue.push({
+                type: 'FLOATING_TEXT',
+                zone: 'middle',
+                x: task.x,
+                y: task.y,
+                text: '找不到可用灭火器！',
+                color: 0xfca5a5,
+              });
+              continue;
+            }
+            task.toolX = rack.x;
+            task.toolY = rack.y;
+            destX = rack.x;
+            destY = rack.y;
+          }
+        } else if (task.phase === 'RETURN_TOOL') {
+          const rack = this.findReachableStation(
+            actor,
+            (s) => s.type === 'EXTINGUISHER' && !s.hasExtinguisher,
+          );
+          if (!rack) {
+            actor.taskQueue.shift();
+            continue;
+          }
+          destX = rack.x;
+          destY = rack.y;
+        }
+      }
+
+      const path = findPathToAdjacent(
+        this.state,
+        this.asciiMap,
+        this.hasTruckSplit,
+        actor.x,
+        actor.y,
+        destX,
+        destY,
+      );
+      if (!path) {
+        actor.taskQueue.shift();
+        continue;
+      }
+      actor.pendingInteractTarget = { x: destX, y: destY };
+      if (path.length === 0) {
+        this.completeActiveQueuedTask(actor);
+        return;
+      }
+      actor.path = path;
+      return;
+    }
+  }
+
+  private emitTrayRestockFly(
+    st: StationRuntime,
+    tray: keyof WorkbenchTrays,
+    spriteKey: string,
+  ): void {
+    this.eventQueue.push({
+      type: 'FLY_RESTOCK',
+      spriteKey,
+      fromGridX: st.x,
+      fromGridY: st.y,
+      tray,
+    });
+  }
+
+  private depositTraySmart(
+    st: StationRuntime,
+    tray: keyof WorkbenchTrays,
+    amount: number,
+    spriteKey: string,
+    msg: string,
+  ): void {
+    const trays = this.state.workbench.trays;
+    trays[tray] = Math.min(TRAY_MAX[tray], trays[tray] + amount);
+    this.emitTrayRestockFly(st, tray, spriteKey);
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP' });
+    this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'middle',
+      x: st.x,
+      y: st.y,
+      text: msg,
+      color: 0x86efac,
+    });
+  }
+
+  /**
+   * Executes the head task in `actor.taskQueue` with smart closed-loop automation
+   * so one kitchen tap completes the chore and flies fresh food straight into the front bowls!
+   */
+  private completeActiveQueuedTask(actor: ActorState): void {
+    const task = actor.taskQueue[0];
+    if (!task) return;
+
+    // 1. Multi-hop 1-Tap Auto-Extinguish
+    if (task.kind === 'AUTO_EXTINGUISH') {
+      if (task.phase === 'FETCH_TOOL') {
+        const rack =
+          task.toolX !== undefined && task.toolY !== undefined
+            ? getStationAt(this.state, task.toolX, task.toolY)
+            : null;
+        if (rack) {
+          this.faceToward(actor, rack.x, rack.y);
+          if (rack.type === 'EXTINGUISHER' && rack.hasExtinguisher) {
+            rack.hasExtinguisher = false;
+            actor.holding = { kind: 'EXTINGUISHER' };
+          } else if (rack.item?.kind === 'EXTINGUISHER') {
+            actor.holding = rack.item;
+            rack.item = null;
+          }
+          this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_PATCH_TAP' });
+        }
+        task.phase = 'EXECUTE';
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+
+      if (task.phase === 'EXECUTE') {
+        const fireSt = getStationAt(this.state, task.x, task.y);
+        if (fireSt && (fireSt.onFire || fireSt.state === 'BURNED_ON_FIRE')) {
+          this.faceToward(actor, fireSt.x, fireSt.y);
+          fireSt.onFire = false;
+          fireSt.extinguishProgress = 0;
+          fireSt.fireSpreadTimer = 0;
+          fireSt.state = 'IDLE';
+          fireSt.item = null;
+          fireSt.progress = 0;
+          fireSt.overcookTimer = 0;
+          this.eventQueue.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+          this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+          this.eventQueue.push({
+            type: 'FLOATING_TEXT',
+            zone: 'middle',
+            x: fireSt.x,
+            y: fireSt.y,
+            text: '抢险灭火成功！',
+            color: 0x86efac,
+          });
+        }
+        task.phase = 'RETURN_TOOL';
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+
+      // RETURN_TOOL
+      const rack = this.findReachableStation(
+        actor,
+        (s) => s.type === 'EXTINGUISHER' && !s.hasExtinguisher,
+      );
+      if (rack && actor.holding?.kind === 'EXTINGUISHER') {
+        rack.hasExtinguisher = true;
+        actor.holding = null;
+      }
+      actor.taskQueue.shift();
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // 2. Smart Closed-Loop Station Execution (TAP_STATION / AUTO_REFILL_TRAY)
+    actor.taskQueue.shift();
+    const st = getStationAt(this.state, task.x, task.y);
+    if (!st) {
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+    this.faceToward(actor, st.x, st.y);
+
+    // Clear extinguished char immediately in 1 tap
+    if (st.state === 'EXTINGUISHED_CHAR') {
+      st.state = 'IDLE';
+      st.item = null;
+      st.progress = 0;
+      st.overcookTimer = 0;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Shawarma Spit: auto-reload if empty, otherwise shave full batch straight to foreground Meat bowl!
+    if (st.type === 'SPIT') {
+      if (st.spitPortions <= 0) {
+        st.spitPortions = st.spitMaxPortions;
+        st.spitShaveTaps = 0;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: '新肉柱上架！',
+          color: 0xfde047,
+        });
+      }
+      const taken = Math.min(st.spitPortions, this.mods.spitPortionsPerShave);
+      st.spitPortions = Math.max(0, st.spitPortions - taken);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
+      this.depositTraySmart(st, 'meat', Math.max(2, taken), 'food_meat', `补烤肉 +${Math.max(2, taken)}`);
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Direct Restock Crates & Warmers -> fly straight into foreground ceramic bowls!
+    if (st.type === 'CRATE_TORTILLA') {
+      this.depositTraySmart(st, 'tortilla', 6, 'food_tortilla', '补面饼 +6');
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+    if (st.type === 'CRATE_CONDIMENT') {
+      const trays = this.state.workbench.trays;
+      trays.pickle = Math.min(TRAY_MAX.pickle, trays.pickle + 6);
+      trays.mayo = Math.min(TRAY_MAX.mayo, trays.mayo + 8);
+      if (this.mods.pomegranateUnlocked || this.state.chapter >= 2) {
+        trays.pomegranate = Math.min(TRAY_MAX.pomegranate, trays.pomegranate + 8);
+      }
+      if (this.state.chapter >= 4 || this.state.mode === 'coop_2p') {
+        trays.harissa = Math.min(TRAY_MAX.harissa, trays.harissa + 8);
+      }
+      const flyTray = task.tray ?? 'pickle';
+      const flySprite =
+        flyTray === 'mayo'
+          ? 'food_mayo'
+          : flyTray === 'pomegranate'
+            ? 'food_pomegranate'
+            : flyTray === 'harissa'
+              ? 'food_harissa'
+              : 'food_pickle';
+      this.emitTrayRestockFly(st, flyTray, flySprite);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SAUCE_SQUIRT' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: st.x,
+        y: st.y,
+        text: '配料酱汁已补满！',
+        color: 0x86efac,
+      });
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+    if (st.type === 'FRIDGE_JUICE') {
+      this.depositTraySmart(st, 'orangeJuice', 4, 'food_orange_juice', '补橙汁 +4');
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+    if (st.type === 'WARMER_BASBOUSA') {
+      st.basbousaReadyCount = Math.max(0, st.basbousaReadyCount - 1);
+      this.depositTraySmart(st, 'basbousa', 3, 'food_basbousa', '补巴斯布萨 +3');
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Fryer: pull ready/overcooking fries/kibbeh straight to foreground tray; if idle start batch!
+    if (st.type === 'FRYER') {
+      if ((st.state === 'READY' || st.state === 'OVERCOOK_WARN') && st.item) {
+        const isKibbeh = st.item.kind === 'COOKED_KIBBEH';
+        st.item = null;
+        st.state = 'IDLE';
+        st.progress = 0;
+        st.overcookTimer = 0;
+        if (isKibbeh) {
+          this.depositTraySmart(st, 'kibbeh', 4, 'food_kibbeh', '炸克比出锅 +4');
+        } else {
+          this.depositTraySmart(st, 'fries', 4, 'food_fries', '脆薯条出锅 +4');
+        }
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+      if (st.state === 'IDLE' && !st.item) {
+        const makeKibbeh = task.tray === 'kibbeh';
+        st.item = { kind: makeKibbeh ? 'RAW_KIBBEH' : 'CHOPPED_POTATO' };
+        st.state = 'PROCESSING';
+        st.progress = 0;
+        st.overcookTimer = 0;
+        st.cookDuration = makeKibbeh
+          ? Math.max(2.2, this.mods.fryDuration * 0.7)
+          : this.mods.fryDuration;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_FRY_SIZZLE' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: makeKibbeh ? '下锅炸克比…' : '下锅炸薯条…',
+          color: 0xfde047,
+        });
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+    }
+
+    // Chop Board: pull ready chopped veg/cheese straight to foreground; if idle start chopping!
+    if (st.type === 'CHOP') {
+      if (st.state === 'READY' && st.item) {
+        const kind = st.item.kind;
+        st.item = null;
+        st.state = 'IDLE';
+        st.progress = 0;
+        if (kind === 'SLICED_CHEESE') {
+          this.depositTraySmart(st, 'cheese', 4, 'food_cheese', '芝士片补货 +4');
+        } else if (kind === 'CHOPPED_TOMATO_ONION') {
+          this.depositTraySmart(st, 'tomatoOnion', 4, 'food_tomato_onion', '鲜蔬丁补货 +4');
+        } else {
+          this.depositTraySmart(st, 'fries', 3, 'food_fries', '薯条备料 +3');
+        }
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+      if (st.state === 'IDLE' && !st.item) {
+        const wantCheese =
+          task.tray === 'cheese' ||
+          (task.tray !== 'tomatoOnion' &&
+            this.state.workbench.trays.cheese < this.state.workbench.trays.tomatoOnion);
+        st.item = { kind: wantCheese ? 'RAW_CHEESE' : 'RAW_TOMATO_ONION' };
+        st.state = 'PROCESSING';
+        st.progress = 0;
+        st.cookDuration = this.mods.chopDuration;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: wantCheese ? '切芝士片…' : '切番茄洋葱…',
+          color: 0xfde047,
+        });
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+    }
+
+    // Potato / Veg / Cheese / Kibbeh crates directly start or deliver smoothly!
+    if (st.type === 'CRATE_POTATO' || st.type === 'CRATE_KIBBEH') {
+      const fry = this.findReachableStation(actor, (s) => s.type === 'FRYER' && s.state === 'IDLE' && !s.item);
+      if (fry) {
+        actor.taskQueue.unshift({
+          kind: 'AUTO_REFILL_TRAY',
+          x: fry.x,
+          y: fry.y,
+          tray: st.type === 'CRATE_KIBBEH' ? 'kibbeh' : 'fries',
+          label: '下锅',
+          phase: 'EXECUTE',
+        });
+      }
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+    if (st.type === 'CRATE_VEG' || st.type === 'CRATE_CHEESE') {
+      const chop = this.findReachableStation(actor, (s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item);
+      if (chop) {
+        actor.taskQueue.unshift({
+          kind: 'AUTO_REFILL_TRAY',
+          x: chop.x,
+          y: chop.y,
+          tray: st.type === 'CRATE_CHEESE' ? 'cheese' : 'tomatoOnion',
+          label: '切菜',
+          phase: 'EXECUTE',
+        });
+      }
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Soda Machine: pull ready cola directly or start pouring!
+    if (st.type === 'SODA_MACHINE') {
+      if (st.state === 'READY') {
+        st.state = 'IDLE';
+        st.progress = 0;
+        st.item = null;
+        this.depositTraySmart(st, 'cola', 2, 'food_cola', '冰可乐就绪 +2');
+      } else if (st.state === 'IDLE') {
+        st.state = 'PROCESSING';
+        st.progress = 0;
+        st.cookDuration = this.mods.colaDuration;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_SODA_FIZZ' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: '现打冰可乐…',
+          color: 0x93c5fd,
+        });
+      }
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Soup Pot: ladle ready soup straight to tray, or start simmering!
+    if (st.type === 'SOUP_POT') {
+      if (st.state === 'READY' && st.soupServingsLeft > 0) {
+        st.soupServingsLeft -= 1;
+        if (st.soupServingsLeft <= 0) {
+          st.state = 'IDLE';
+          st.soupHasLentil = false;
+          st.soupHasVeg = false;
+          st.progress = 0;
+        }
+        this.depositTraySmart(st, 'soup', 1, 'st_soup_pot', '扁豆热汤出锅 +1');
+      } else if (st.state === 'IDLE') {
+        st.soupHasLentil = true;
+        st.soupHasVeg = true;
+        st.state = 'PROCESSING';
+        st.progress = 0;
+        st.cookDuration = 5.5;
+        st.soupServingsLeft = 3;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_SODA_FIZZ' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: '慢熬香料扁豆汤…',
+          color: 0xfde047,
+        });
+      }
+      this.startHeadQueuedTask(actor);
+      return;
+    }
+
+    // Sink: wash all dirty bowls in 1 smooth chore!
+    if (st.type === 'SINK') {
+      if (st.dirtyBowlsWaiting > 0) {
+        const washed = st.dirtyBowlsWaiting;
+        st.dirtyBowlsWaiting = 0;
+        st.cleanBowlsReady += washed;
+        st.washProgress = 0;
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_WATER_SPLASH' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: st.x,
+          y: st.y,
+          text: `洗净 ${washed} 只汤碗！`,
+          color: 0x93c5fd,
+        });
+        this.startHeadQueuedTask(actor);
+        return;
+      }
+    }
+
+    // Default fallback: standard station interaction (Pass, Grill, Counter, Trash, etc.)
+    interactWithStation(this.state, actor, st, this.mods, this.eventQueue);
+    this.startHeadQueuedTask(actor);
   }
 
   private handleDash(actor: ActorState, dirX: number, dirY: number): void {
@@ -893,6 +1694,7 @@ export class StageSimulation {
       if (wb.activeWrap) return;
       if (trays.tortilla <= 0) {
         this.emitEmptyTray(tray);
+        this.handleRefillEmptyTray(tray);
         return;
       }
       trays.tortilla -= 1;
@@ -901,8 +1703,21 @@ export class StageSimulation {
       return;
     }
 
-    // Auto-lay tortilla if player taps meat first and tortilla is in stock (smooth mobile ergonomics!)
-    if (!wb.activeWrap && tray === 'meat' && trays.tortilla > 0) {
+    // Check empty ingredient bowl BEFORE auto-laying tortilla so tapping a 0-stock bowl immediately dispatches refill!
+    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
+    if (!isInfiniteSauce && trays[tray] <= 0) {
+      this.emitEmptyTray(tray);
+      this.handleRefillEmptyTray(tray);
+      return;
+    }
+
+    // Auto-lay tortilla if player taps any ingredient bowl first and tortilla is in stock (silky mobile flow!)
+    if (!wb.activeWrap) {
+      if (trays.tortilla <= 0) {
+        this.emitEmptyTray('tortilla');
+        this.handleRefillEmptyTray('tortilla');
+        return;
+      }
       trays.tortilla -= 1;
       wb.activeWrap = createFreshWrap();
     }
@@ -922,12 +1737,6 @@ export class StageSimulation {
     };
     const bit = bitMap[tray];
     if (!bit) return;
-
-    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
-    if (!isInfiniteSauce && trays[tray] <= 0) {
-      this.emitEmptyTray(tray);
-      return;
-    }
 
     const res = addIngredientToWrap(wrap, bit);
     if (!res.changed) return;
@@ -1081,8 +1890,15 @@ export class StageSimulation {
       return;
     }
 
-    // Accepted!
+    // Accepted! Emit parabolic wrap flight arc straight into customer card!
     this.clearWrapFromSource(slotIdx);
+    this.eventQueue.push({
+      type: 'FLY_SERVE',
+      spriteKey: 'food_wrap_sleeved',
+      fromX: slotIdx === -1 ? 204 : 560,
+      fromY: slotIdx === -1 ? 1185 : 1270,
+      customerSlot,
+    });
     this.fulfillOrderItem(cust, wrapOrder, evalRes.verdict === 'perfect');
 
     if (
@@ -1093,6 +1909,33 @@ export class StageSimulation {
       this.state.workbench.trays.tortilla -= 1;
       this.state.workbench.activeWrap = createFreshWrap();
     }
+  }
+
+  /**
+   * 60px Upward Flick Auto-Serve:
+   * Launches rolled wrap along a parabolic arc straight to the best golden-highlighted matching customer!
+   */
+  private handleAutoServeWrap(wrapSource: 'active' | 'staging0' | 'staging1'): void {
+    const slotIdx: -1 | 0 | 1 =
+      wrapSource === 'active' ? -1 : wrapSource === 'staging0' ? 0 : 1;
+    const wrap = this.getWrapFromSource(slotIdx);
+    if (!wrap || !wrap.rolled || wrap.burned) return;
+
+    const match = findMatchingCustomerSlots(this.state.customers, wrap);
+    if (match.bestServeSlot !== null) {
+      this.handleServeWrap(match.bestServeSlot, wrapSource);
+      return;
+    }
+
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'lower',
+      x: 220,
+      y: 1120,
+      text: '暂无匹配客单（可压烤或点【喂老头】）',
+      color: 0xfca5a5,
+    });
   }
 
   private handleServeSide(
@@ -1110,15 +1953,24 @@ export class StageSimulation {
       basbousa: 'basbousa',
       soup: 'soup',
     };
+    const spriteMap: Record<typeof side, string> = {
+      fries: 'food_fries',
+      orange_juice: 'food_orange_juice',
+      cola: 'food_cola',
+      kibbeh: 'food_kibbeh',
+      basbousa: 'food_basbousa',
+      soup: 'st_soup_pot',
+    };
     const trayKey = trayMap[side];
     if (this.state.workbench.trays[trayKey] <= 0) {
       this.emitEmptyTray(trayKey);
+      this.handleRefillEmptyTray(trayKey);
       return;
     }
 
     const itemOrder = cust.items.find((it) => it.kind === side && !it.fulfilled);
     if (!itemOrder) {
-      // Special rule: dragging Basbousa to ANY waiting customer heals patience!
+      // Special rule: Basbousa heals patience on ANY waiting customer!
       if (side === 'basbousa') {
         this.handleFeedBasbousa(customerSlot);
         return;
@@ -1138,7 +1990,82 @@ export class StageSimulation {
       this.state.pendingBowlRespawns.push(3.0);
     }
 
+    this.eventQueue.push({
+      type: 'FLY_SERVE',
+      spriteKey: spriteMap[side],
+      fromX: 565,
+      fromY: 1170,
+      customerSlot,
+    });
     this.fulfillOrderItem(cust, itemOrder, true);
+  }
+
+  /**
+   * 1-Tap Side Dish Auto-Serve:
+   * - If stock === 0 -> immediately dispatches chef in kitchen to cook/refill!
+   * - If stock > 0 -> launches directly to the most urgent waiting customer who ordered it!
+   */
+  private handleAutoServeSide(
+    side: 'fries' | 'orange_juice' | 'cola' | 'kibbeh' | 'basbousa' | 'soup',
+  ): void {
+    const trayMap: Record<typeof side, keyof WorkbenchTrays> = {
+      fries: 'fries',
+      orange_juice: 'orangeJuice',
+      cola: 'cola',
+      kibbeh: 'kibbeh',
+      basbousa: 'basbousa',
+      soup: 'soup',
+    };
+    const trayKey = trayMap[side];
+    if (this.state.workbench.trays[trayKey] <= 0) {
+      this.emitEmptyTray(trayKey);
+      this.handleRefillEmptyTray(trayKey);
+      return;
+    }
+
+    let bestSlot: number | null = null;
+    let lowestRatio = Infinity;
+    for (const c of this.state.customers) {
+      if (!c || c.phase !== 'WAITING') continue;
+      if (c.items.some((it) => it.kind === side && !it.fulfilled)) {
+        const r = c.patience / Math.max(1, c.maxPatience);
+        if (r < lowestRatio) {
+          lowestRatio = r;
+          bestSlot = c.slotIndex;
+        }
+      }
+    }
+
+    if (bestSlot !== null) {
+      this.handleServeSide(bestSlot, side);
+      return;
+    }
+
+    // Basbousa fallback: rescue most impatient waiting customer!
+    if (side === 'basbousa') {
+      for (const c of this.state.customers) {
+        if (!c || c.phase !== 'WAITING') continue;
+        const r = c.patience / Math.max(1, c.maxPatience);
+        if (r < lowestRatio) {
+          lowestRatio = r;
+          bestSlot = c.slotIndex;
+        }
+      }
+      if (bestSlot !== null) {
+        this.handleFeedBasbousa(bestSlot);
+        return;
+      }
+    }
+
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'lower',
+      x: 565,
+      y: 1120,
+      text: '当前没有客人点这份副食',
+      color: 0xfde047,
+    });
   }
 
   private fulfillOrderItem(
@@ -1354,7 +2281,7 @@ export class StageSimulation {
         if (!wb.activeWrap) {
           st.activeTutorial = {
             id: 'tut_1_1_lay',
-            text: '① 点左侧【面饼皮】铺平，再加【烤肉】！',
+            text: '① 轻点左下深色卷饼布铺面饼（或直接点烤肉碗）！',
             targetZone: 'lower',
             gesture: 'tap',
             targetKey: 'tortilla',
@@ -1364,7 +2291,7 @@ export class StageSimulation {
         if ((wb.activeWrap.bitmask & WrapBit.MEAT_1X) === 0) {
           st.activeTutorial = {
             id: 'tut_1_1_meat',
-            text: '② 点击【烤肉槽】铺上喷香烤肉！',
+            text: '② 点击【烤肉】大瓷碗铺上喷香烤肉！',
             targetZone: 'lower',
             gesture: 'tap',
             targetKey: 'meat',
@@ -1374,7 +2301,7 @@ export class StageSimulation {
         if (!wb.activeWrap.rolled) {
           st.activeTutorial = {
             id: 'tut_1_1_roll',
-            text: '③ 在案板向上一滑（或点卷起按钮）卷起卷饼！',
+            text: '③ 在卷饼布向上轻划（或点【卷起】）包好卷饼！',
             targetZone: 'lower',
             gesture: 'swipe_up',
             targetKey: 'wrap_mat',
@@ -1383,9 +2310,9 @@ export class StageSimulation {
         }
         st.activeTutorial = {
           id: 'tut_1_1_serve',
-          text: '④ 把卷饼拖给上方第一位客人（或点客人头像快速上菜）！',
+          text: '④ 再轻划上推（或点上方金边客人）抛物线直出！',
           targetZone: 'upper',
-          gesture: 'drag',
+          gesture: 'swipe_up',
           targetKey: 'customer_0',
         };
         return;
@@ -1394,7 +2321,7 @@ export class StageSimulation {
       if (st.coinPiles.length > 0 && st.collectedGold === 0) {
         st.activeTutorial = {
           id: 'tut_1_1_coins',
-          text: '⑤ 横划/点击柜台金币收钱！打烊前漏收会作废哦',
+          text: '⑤ 横划或点击窗台黄铜金币全收！打烊前漏收会作废',
           targetZone: 'upper',
           gesture: 'swipe_horiz',
           targetKey: 'coins',
@@ -1405,7 +2332,7 @@ export class StageSimulation {
       if (wb.trays.meat <= 2) {
         st.activeTutorial = {
           id: 'tut_1_1_spit',
-          text: '肉快没啦！点中区烤肉柱 S 切肉，再点传菜口 P 补货！',
+          text: '烤肉快没了！直接点空【烤肉】碗或烤肉架，主厨自动切肉补货！',
           targetZone: 'middle',
           gesture: 'tap',
           targetKey: 'SPIT',
@@ -1414,12 +2341,12 @@ export class StageSimulation {
       }
     }
 
-    // Dynamic fire / beggar / thief contextual hints
+    // Dynamic fire / beggar / thief contextual hints (ZERO OS emojis!)
     for (const s of st.stations.values()) {
       if (s.onFire || s.state === 'BURNED_ON_FIRE') {
         st.activeTutorial = {
           id: 'tut_fire',
-          text: '🔥 起火了！点灭火器 E 拿取，再点起火灶台灭火！',
+          text: '灶台起火！直接点着火灶台，主厨自动取灭火器抢险！',
           targetZone: 'middle',
           gesture: 'tap',
           targetKey: 'EXTINGUISHER',
@@ -1430,7 +2357,7 @@ export class StageSimulation {
     if (st.thief.active) {
       st.activeTutorial = {
         id: 'tut_thief',
-        text: '🦝 小偷潜入窗角！连点小偷把他击飞！',
+        text: '小偷潜入窗角！连点窗角小偷把他击飞！',
         targetZone: 'upper',
         gesture: 'tap',
         targetKey: 'thief',

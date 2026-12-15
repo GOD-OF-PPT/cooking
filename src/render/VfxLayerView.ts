@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { StageState } from '@sim/types';
 import { CRAFT_FONT, CRAFT_PALETTE } from '@ui/CraftComponents';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './ViewportScaler';
@@ -18,17 +18,33 @@ interface BurstParticle {
   lifetime: number;
 }
 
+interface ParabolicSprite {
+  sprite: Sprite;
+  baseScaleX: number;
+  baseScaleY: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  arcHeight: number;
+  age: number;
+  duration: number;
+  spinRate: number;
+  burstColor: number;
+}
+
 /**
- * Isolated L07 VFX & Ambient Lighting Layer:
- * - Floating score/combo/warning callouts
- * - Extinguisher foam & coin sparkle bursts
- * - Sultan Fever golden vignette & Overcook red pulse border
- * - 3-2-1 Countdown & 00:00 metallic shutter closing animation
+ * Isolated L07 VFX & Parabolic Flight Layer:
+ * - Juicy parabolic clay wrap & side-dish launches (`FLY_SERVE` straight into customer card!)
+ * - Juicy parabolic kitchen-to-bowl restock arcs (`FLY_RESTOCK` from Spit/Fryer straight into ceramic bowls!)
+ * - Floating score/combo/warning callouts & tactile sparkle bursts
+ * - Sultan Fever golden vignette, Overcook red pulse border, 3-2-1 countdown & closing shutter
  */
 export class VfxLayerView {
   public readonly view = new Container();
 
   private readonly addLayer = new Container();
+  private readonly flightLayer = new Container();
   private readonly textLayer = new Container();
   private readonly borderOverlay = new Graphics();
   private readonly shutterOverlay = new Graphics();
@@ -37,11 +53,19 @@ export class VfxLayerView {
 
   private readonly labels: FloatingLabel[] = [];
   private readonly particles: BurstParticle[] = [];
+  private readonly flights: ParabolicSprite[] = [];
   private pulseClock = 0;
 
   constructor() {
     this.view.eventMode = 'none';
-    this.view.addChild(this.addLayer, this.borderOverlay, this.textLayer, this.shutterOverlay, this.countdownBanner);
+    this.view.addChild(
+      this.addLayer,
+      this.flightLayer,
+      this.borderOverlay,
+      this.textLayer,
+      this.shutterOverlay,
+      this.countdownBanner,
+    );
 
     const badge = new Graphics();
     badge
@@ -63,19 +87,56 @@ export class VfxLayerView {
     this.countdownBanner.visible = false;
   }
 
+  public spawnFlyingSprite(
+    tex: Texture | null,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    options?: { size?: number; arcHeight?: number; duration?: number; burstColor?: number },
+  ): void {
+    if (!tex) {
+      this.spawnBurst(toX, toY, options?.burstColor ?? 0xfde047, 8);
+      return;
+    }
+    const sp = new Sprite(tex);
+    sp.anchor.set(0.5);
+    const sz = options?.size ?? 72;
+    const baseScaleX = sz / Math.max(1, tex.width);
+    const baseScaleY = sz / Math.max(1, tex.height);
+    sp.scale.set(baseScaleX, baseScaleY);
+    sp.position.set(fromX, fromY);
+    this.flightLayer.addChild(sp);
+
+    this.flights.push({
+      sprite: sp,
+      baseScaleX,
+      baseScaleY,
+      fromX,
+      fromY,
+      toX,
+      toY,
+      arcHeight: options?.arcHeight ?? 110,
+      age: 0,
+      duration: options?.duration ?? 0.34,
+      spinRate: fromX <= toX ? 5.2 : -5.2,
+      burstColor: options?.burstColor ?? 0xfde047,
+    });
+  }
+
   public spawnFloatingText(x: number, y: number, message: string, color: number): void {
     const t = new Text({
       text: message,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 23,
+        fontSize: 22,
         fontWeight: '900',
         fill: color,
         stroke: { color: 0x231710, width: 4 },
       },
     });
     t.anchor.set(0.5);
-    t.position.set(Math.max(110, Math.min(DESIGN_WIDTH - 110, x)), y);
+    t.position.set(Math.max(120, Math.min(DESIGN_WIDTH - 120, x)), y);
     this.textLayer.addChild(t);
     this.labels.push({ text: t, vy: -52, age: 0, lifetime: 1.15 });
   }
@@ -93,7 +154,7 @@ export class VfxLayerView {
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 35,
         age: 0,
-        lifetime: 0.48,
+        lifetime: 0.46,
       });
     }
   }
@@ -101,7 +162,28 @@ export class VfxLayerView {
   public update(state: StageState, anyAlert: boolean, dt: number): void {
     this.pulseClock += dt;
 
-    // 1. Floating texts
+    // 1. Parabolic flying clay wraps & restock arcs
+    for (let i = this.flights.length - 1; i >= 0; i--) {
+      const f = this.flights[i]!;
+      f.age += dt;
+      const t = Math.min(1, f.age / Math.max(0.05, f.duration));
+      // Smooth ease-out arc
+      const ease = 1 - Math.pow(1 - t, 2);
+      const cx = f.fromX + (f.toX - f.fromX) * ease;
+      const cy = f.fromY + (f.toY - f.fromY) * ease - Math.sin(t * Math.PI) * f.arcHeight;
+      const pop = 1 + Math.sin(t * Math.PI) * 0.28;
+      f.sprite.position.set(cx, cy);
+      f.sprite.rotation = f.spinRate * f.age;
+      f.sprite.scale.set(f.baseScaleX * pop, f.baseScaleY * pop);
+      if (t >= 1) {
+        this.spawnBurst(f.toX, f.toY, f.burstColor, 9);
+        this.flightLayer.removeChild(f.sprite);
+        f.sprite.destroy();
+        this.flights.splice(i, 1);
+      }
+    }
+
+    // 2. Floating texts
     for (let i = this.labels.length - 1; i >= 0; i--) {
       const item = this.labels[i]!;
       item.age += dt;
@@ -114,7 +196,7 @@ export class VfxLayerView {
       }
     }
 
-    // 2. Particles
+    // 3. Particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.age += dt;
@@ -129,7 +211,7 @@ export class VfxLayerView {
       }
     }
 
-    // 3. Countdown banner
+    // 4. Countdown banner
     if (state.countdownTimer > 0) {
       this.countdownBanner.visible = true;
       const sec = Math.ceil(state.countdownTimer);
@@ -140,21 +222,24 @@ export class VfxLayerView {
       this.countdownBanner.visible = false;
     }
 
-    // 4. Urgent red border (last 10s / fire alert) or Sultan Fever golden border
+    // 5. Urgent red border (last 10s / fire alert) or Sultan Fever golden border
     this.borderOverlay.clear();
     if (state.feverTimer > 0) {
       const a = 0.25 + Math.sin(this.pulseClock * 8) * 0.12;
       this.borderOverlay
         .rect(6, 6, DESIGN_WIDTH - 12, DESIGN_HEIGHT - 12)
         .stroke({ color: 0xfde047, width: 12, alpha: a });
-    } else if (anyAlert || (state.mode !== 'endless' && state.remainingSec <= 10 && state.remainingSec > 0)) {
+    } else if (
+      anyAlert ||
+      (state.mode !== 'endless' && state.remainingSec <= 10 && state.remainingSec > 0)
+    ) {
       const a = 0.22 + Math.sin(this.pulseClock * 10) * 0.14;
       this.borderOverlay
         .rect(6, 6, DESIGN_WIDTH - 12, DESIGN_HEIGHT - 12)
         .stroke({ color: 0xef4444, width: 12, alpha: a });
     }
 
-    // 5. 00:00 metallic shutter slam overlay during buzzerSlowMoTimer
+    // 6. 00:00 metallic shutter slam overlay during buzzerSlowMoTimer
     this.shutterOverlay.clear();
     if (state.buzzerSlowMoTimer > 0) {
       const progress = 1 - state.buzzerSlowMoTimer / 0.5;

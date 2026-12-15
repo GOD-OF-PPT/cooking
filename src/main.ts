@@ -32,7 +32,7 @@ async function bootstrap(): Promise<void> {
 
   const params = new URLSearchParams(window.location.search);
   const debugEnabled = params.get('debug') === '1';
-  const safeAreaDefault = params.get('safearea') === '1' || debugEnabled;
+  const safeAreaDefault = params.get('safearea') === '1';
 
   // 1. Load strongly typed data catalog & persistent save store
   updateBootDom(0.1, '校验 6 份数据表');
@@ -148,23 +148,23 @@ async function bootstrap(): Promise<void> {
   app.stage.addChild(modals.layer);
   app.stage.addChild(safeAreaOverlay);
 
-  // 5. Optional ?debug=1 live telemetry pill placed cleanly in blank dark walnut gap
-  //    (below WeChat capsule y=84 and above the wooden signboard y=205, zero overlap with UI!)
+  // 5. Optional ?debug=1 compact telemetry pill tucked inside top-right WeChat capsule slot
+  //    (zero overlap with customer cards or gameplay!)
   let debugText: Text | null = null;
   if (debugEnabled) {
     const dbg = new Container();
-    dbg.position.set(272, 118);
+    dbg.position.set(554, 22);
     const dbgBg = new Graphics();
     dbgBg
-      .roundRect(0, 0, 458, 34, 8)
+      .roundRect(0, 0, 182, 40, 10)
       .fill({ color: 0x140c07, alpha: 0.78 })
       .stroke({ color: 0x5c4824, width: 1.5 });
     dbg.addChild(dbgBg);
     debugText = new Text({
-      text: 'FPS -- | 图集 6/9 | 资产库 603',
+      text: 'FPS -- · 6/9',
       style: { fontFamily: CRAFT_FONT, fontSize: 15, fill: 0xa7f3d0 },
     });
-    debugText.position.set(12, 8);
+    debugText.position.set(12, 10);
     dbg.addChild(debugText);
     app.stage.addChild(dbg);
   }
@@ -195,7 +195,7 @@ async function bootstrap(): Promise<void> {
       fpsFrames += 1;
       if (fpsAccum >= 0.5) {
         const fps = Math.round(fpsFrames / fpsAccum);
-        debugText.text = `FPS ${fps} | 图集 ${atlases.getLoadedAtlasNames().length}/9 (${atlases.getLoadedFrameCount()} 帧) | 资产 ${catalog.textures.total_textures}`;
+        debugText.text = `FPS ${fps} · 图集${atlases.getLoadedAtlasNames().length}/9`;
         fpsAccum = 0;
         fpsFrames = 0;
       }

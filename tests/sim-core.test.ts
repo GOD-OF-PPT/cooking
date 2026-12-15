@@ -3,7 +3,13 @@ import { loadGameCatalog } from '@data/loader';
 import { SaveStore } from '@data/saveStore';
 import { MemoryPlatformAdapter } from '@platform/WebPlatformAdapter';
 import { StageSimulation } from '@sim/StageSimulation';
-import { addIngredientToWrap, createFreshWrap, evaluateWrapDelivery, parseHexBitmask } from '@sim/WrapAssembly';
+import {
+  addIngredientToWrap,
+  createFreshWrap,
+  evaluateWrapDelivery,
+  findMatchingCustomerSlots,
+  parseHexBitmask,
+} from '@sim/WrapAssembly';
 import { computeActiveWorkbenchScope } from '@sim/WorkbenchVisibility';
 import { WrapBit, type OrderItemSpec } from '@sim/types';
 
@@ -300,5 +306,92 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
         }
       }
     }
+  });
+});
+
+describe('Unified Core Interaction Redesign — Smart Dispatch, Auto-Refill, 1-Tap Extinguish & Auto-Serve', () => {
+  it('tapping an empty 0-stock meat bowl automatically dispatches P1 to Spit and flies meat back into bowl', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 42,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+    sim.drainEvents();
+
+    // Drain meat bowl completely to 0 and tap it!
+    sim.state.workbench.trays.meat = 0;
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(sim.state.actors.P1.taskQueue.length).toBeGreaterThanOrEqual(1);
+
+    let sawFlyRestock = false;
+    for (let i = 0; i < 40; i++) {
+      sim.tick(0.1);
+      for (const ev of sim.drainEvents()) {
+        if (ev.type === 'FLY_RESTOCK' && ev.tray === 'meat') sawFlyRestock = true;
+      }
+    }
+    expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
+    expect(sawFlyRestock).toBe(true);
+  });
+
+  it('1-tap KITCHEN_SMART_DISPATCH on a burning fryer auto-fetches extinguisher, puts out fire & clears char', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 100,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    let fryer: { x: number; y: number } | null = null;
+    for (const st of sim.state.stations.values()) {
+      if (st.type === 'FRYER') {
+        st.onFire = true;
+        st.state = 'BURNED_ON_FIRE';
+        st.item = { kind: 'COOKED_FRIES' };
+        fryer = { x: st.x, y: st.y };
+        break;
+      }
+    }
+    expect(fryer).not.toBeNull();
+
+    // Single tap directly on the burning fryer!
+    sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: fryer!.x, y: fryer!.y });
+    expect(sim.state.actors.P1.taskQueue[0]?.kind).toBe('AUTO_EXTINGUISH');
+
+    // Run 5 seconds -> P1 walks to Extinguisher, sprints to Fryer, puts out fire, and returns extinguisher!
+    for (let i = 0; i < 50; i++) sim.tick(0.1);
+
+    const resolved = sim.state.stations.get(`${fryer!.x},${fryer!.y}`)!;
+    expect(resolved.onFire).toBe(false);
+    expect(resolved.state).toBe('IDLE');
+  });
+
+  it('computes live golden customer match preview and launches parabolic WB_AUTO_SERVE_WRAP + WB_AUTO_SERVE_SIDE', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 42,
+    });
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    sim.drainEvents();
+
+    // 1-1 guarantees 3 spacious customer slots
+    expect(sim.state.customers.length).toBe(3);
+
+    // Tap meat directly (auto-lays pita!), check golden match preview, roll & flick auto-serve!
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    const match = findMatchingCustomerSlots(sim.state.customers, sim.state.workbench.activeWrap);
+    expect(match.exactSlots.length).toBeGreaterThanOrEqual(1);
+    expect(match.bestServeSlot).not.toBeNull();
+
+    sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
+    const events = sim.drainEvents();
+    expect(sim.state.servedOrders).toBe(1);
+    expect(events.some((e) => e.type === 'FLY_SERVE' && e.spriteKey === 'food_wrap_sleeved')).toBe(true);
   });
 });

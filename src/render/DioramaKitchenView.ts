@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { LevelThemeTextures } from '@data/types';
 import {
+  RAW_THROWABLE_KINDS,
   type ActorState,
   type CarryItem,
   type StageState,
@@ -13,6 +14,8 @@ import {
   bakeStaticDiorama,
   computeBoardProjection,
   gridToScreen,
+  KITCHEN_HEIGHT,
+  KITCHEN_TOP_Y,
   screenToGrid,
   type BakedStageLayers,
   type BoardProjection,
@@ -70,17 +73,17 @@ const STATION_CRAFT_MAP: Record<string, { sprite: string; crateItem?: string; sh
 };
 
 export interface DioramaCallbacks {
-  onTapTile: (gx: number, gy: number) => void;
-  onDoubleTapDash: (dirX: number, dirY: number) => void;
+  onSmartDispatch: (gx: number, gy: number) => void;
+  onSwipeDash: (dirX: number, dirY: number) => void;
   onThrowRaw: (gx: number, gy: number) => void;
 }
 
 /**
- * Middle 2.5D Stop-Motion Miniature Diorama Kitchen (Y: 360..940):
- * - Real macro clay-tile wooden dollhouse floor (`bg_diorama_floor.webp`)
- * - Real balsa wood counter blocks & handcrafted clay/pewter kitchen stations (`st_*`)
- * - Real needle-felted wool Chef (`char_chef_main`) & Red-Fez Old Man (`char_oldman`) figurines
- * - Dirty-checked station updates for smooth frame pacing, ZERO OS emojis, ZERO neon plastic pills!
+ * Seamless Full-Width Stop-Motion Dollhouse Kitchen (Y: 314..848):
+ * - ZERO black margins, filling edge-to-edge right below the upper window sill!
+ * - Native Touch Point-to-Task Conductor: 1-tap queues up to 3 hand-stitched numbered tasks (`① → ② → ③`)
+ * - Short swipe on empty floor triggers instant Dash (or Throw when carrying raw ingredients!) — ZERO virtual joystick!
+ * - Bold stitched urgent action badges (`点我灭火!`, `快起锅!`, `出锅!`, `换肉柱!`)
  */
 export class DioramaKitchenView {
   public readonly view = new Container();
@@ -93,24 +96,29 @@ export class DioramaKitchenView {
 
   private readonly baked: BakedStageLayers;
   private readonly decalLayer = new Graphics();
+  private readonly queuePathLayer = new Graphics();
+  private readonly queueBadgeLayer = new Container();
   private readonly shadowLayer = new Graphics();
   private readonly ySortedLayer = new Container();
+  private readonly dynamicOverlayLayer = new Container();
   private readonly throwAimLine = new Graphics();
+  private readonly refillBeamLayer = new Graphics();
 
   private readonly stationNodes = new Map<string, Container>();
   private readonly stationDigests = new Map<string, string>();
   private readonly actorNodes: Record<'P1' | 'AI_OR_P2', Container>;
   private readonly actorCarrySprites: Record<'P1' | 'AI_OR_P2', Sprite>;
   private readonly actorMainSprites: Record<'P1' | 'AI_OR_P2', Sprite | null>;
-  private readonly dynamicOverlayLayer = new Container();
 
   private lastDynamicDigest = '';
   private lastDecalDigest = '';
+  private lastQueueDigest = '';
   private hintSourceType: string | null = null;
+  private hintFromX = 375;
   private hintTimer = 0;
   private animClock = 0;
 
-  private lastTapMs = 0;
+  private lastStateRef: StageState | null = null;
   private dragStart: { x: number; y: number } | null = null;
 
   constructor(
@@ -142,9 +150,12 @@ export class DioramaKitchenView {
     this.view.addChild(
       this.baked.container,
       this.decalLayer,
+      this.queuePathLayer,
       this.shadowLayer,
       this.ySortedLayer,
+      this.queueBadgeLayer,
       this.dynamicOverlayLayer,
+      this.refillBeamLayer,
       this.throwAimLine,
     );
 
@@ -159,24 +170,27 @@ export class DioramaKitchenView {
     this.bindInput();
   }
 
-  public flashSourceHint(sourceType: string): void {
+  public flashSourceHint(sourceType: string, fromScreenX = 375): void {
     this.hintSourceType = sourceType;
-    this.hintTimer = 2.6;
+    this.hintFromX = fromScreenX;
+    this.hintTimer = 2.4;
   }
 
   private bindInput(): void {
-    this.view.hitArea = new Rectangle(0, 360, 750, 580);
+    const hitFill = new Graphics();
+    hitFill.rect(0, KITCHEN_TOP_Y, 750, KITCHEN_HEIGHT).fill({ color: 0xffffff, alpha: 0.001 });
+    this.view.addChildAt(hitFill, 0);
+    this.view.hitArea = new Rectangle(0, KITCHEN_TOP_Y, 750, KITCHEN_HEIGHT);
     this.view.eventMode = 'static';
     this.view.cursor = 'pointer';
 
     const mapPointToCell = (sx: number, sy: number): { x: number; y: number } | null => {
       const exact = screenToGrid(this.proj, sx, sy);
       if (exact) return exact;
-      if (sy >= this.proj.originY - 46 && sy < this.proj.originY) {
-        const gx = Math.floor((sx - this.proj.originX) / this.proj.tileW);
-        if (gx >= 0 && gx < this.proj.cols) return { x: gx, y: 0 };
-      }
-      return null;
+      // Generous edge clamping so tapping tall appliances along perimeter NEVER misses!
+      const gx = Math.max(0, Math.min(this.proj.cols - 1, Math.floor((sx - this.proj.originX) / this.proj.tileW)));
+      const gy = Math.max(0, Math.min(this.proj.rows - 1, Math.floor((sy - this.proj.originY) / this.proj.tileH)));
+      return { x: gx, y: gy };
     };
 
     this.view.on('pointerdown', (ev) => {
@@ -189,12 +203,12 @@ export class DioramaKitchenView {
       const pos = this.view.toLocal(ev.global);
       const dist = Math.hypot(pos.x - this.dragStart.x, pos.y - this.dragStart.y);
       this.throwAimLine.clear();
-      if (dist >= 34) {
+      if (dist >= 38) {
         this.throwAimLine
           .moveTo(this.dragStart.x, this.dragStart.y)
           .lineTo(pos.x, pos.y)
           .stroke({ color: 0xfde047, width: 4, alpha: 0.85 });
-        this.throwAimLine.circle(pos.x, pos.y, 12).stroke({ color: 0xfde047, width: 3 });
+        this.throwAimLine.circle(pos.x, pos.y, 11).stroke({ color: 0xfde047, width: 3 });
       }
     });
 
@@ -204,22 +218,28 @@ export class DioramaKitchenView {
       const start = this.dragStart;
       this.dragStart = null;
 
-      if (start && Math.hypot(pos.x - start.x, pos.y - start.y) >= 34) {
-        const tgt = mapPointToCell(pos.x, pos.y);
-        if (tgt) this.callbacks.onThrowRaw(tgt.x, tgt.y);
-        return;
+      if (start) {
+        const dx = pos.x - start.x;
+        const dy = pos.y - start.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist >= 42) {
+          // Swipe with throwable raw item -> throw across gap; otherwise instant Swipe-Dash dodge!
+          const activeActor = this.lastStateRef
+            ? this.lastStateRef.actors[this.lastStateRef.activeControlledId]
+            : null;
+          if (activeActor?.holding && RAW_THROWABLE_KINDS.has(activeActor.holding.kind)) {
+            const tgt = mapPointToCell(pos.x, pos.y);
+            if (tgt) this.callbacks.onThrowRaw(tgt.x, tgt.y);
+          } else {
+            this.callbacks.onSwipeDash(dx, dy);
+          }
+          return;
+        }
       }
 
       const cell = mapPointToCell(pos.x, pos.y);
       if (!cell) return;
-
-      const now = performance.now();
-      if (now - this.lastTapMs < 260) {
-        this.callbacks.onDoubleTapDash(cell.x, cell.y);
-      } else {
-        this.callbacks.onTapTile(cell.x, cell.y);
-      }
-      this.lastTapMs = now;
+      this.callbacks.onSmartDispatch(cell.x, cell.y);
     });
 
     this.view.on('pointerupoutside', () => {
@@ -239,7 +259,6 @@ export class DioramaKitchenView {
     }
   }
 
-  /** Builds a real needle-felted wool figurine actor (char_chef_main / char_oldman) with soft studio shadow! */
   private createWoolActorNode(id: 'P1' | 'AI_OR_P2'): {
     root: Container;
     sprite: Sprite | null;
@@ -260,7 +279,7 @@ export class DioramaKitchenView {
     if (tex) {
       mainSprite = new Sprite(tex);
       mainSprite.anchor.set(0.5, 0.88);
-      const targetH = Math.round(92 * this.proj.scale);
+      const targetH = Math.round(92 * Math.min(1.12, this.proj.scale));
       const ratio = tex.width / Math.max(1, tex.height);
       mainSprite.height = targetH;
       mainSprite.width = Math.round(targetH * ratio);
@@ -268,18 +287,16 @@ export class DioramaKitchenView {
       root.addChild(mainSprite);
     }
 
-    // Real clay/wool carried prop sprite (re-ordered behind figurine when facing North!)
     const carry = new Sprite();
     carry.anchor.set(0.5);
     carry.visible = false;
     root.addChild(carry);
 
-    // Subtle matte antique-brass indicator triangle above controlled wool chef
     const marker = new Graphics();
     marker.label = 'marker';
-    const topY = -Math.round(78 * this.proj.scale);
+    const topY = -Math.round(78 * Math.min(1.12, this.proj.scale));
     marker
-      .poly([-9, topY - 12, 9, topY - 12, 0, topY])
+      .poly([-8, topY - 11, 8, topY - 11, 0, topY])
       .fill({ color: 0xe5b84f })
       .stroke({ color: CRAFT_PALETTE.espresso, width: 2 });
     root.addChild(marker);
@@ -288,6 +305,7 @@ export class DioramaKitchenView {
   }
 
   public sync(state: StageState, dt: number): void {
+    this.lastStateRef = state;
     this.animClock += dt;
     if (this.hintTimer > 0) {
       this.hintTimer = Math.max(0, this.hintTimer - dt);
@@ -306,6 +324,26 @@ export class DioramaKitchenView {
       this.drawFloorDecals(state);
     }
 
+    // Draw golden stitched refill link beam from tapped empty foreground bowl to kitchen station!
+    this.refillBeamLayer.clear();
+    if (this.hintSourceType && this.hintTimer > 0) {
+      let targetSt: StationRuntime | null = null;
+      for (const st of state.stations.values()) {
+        if (st.type === this.hintSourceType) {
+          targetSt = st;
+          break;
+        }
+      }
+      if (targetSt) {
+        const dst = gridToScreen(this.proj, targetSt.x, targetSt.y);
+        const alpha = Math.min(1, this.hintTimer / 0.6) * (0.65 + 0.35 * Math.sin(this.animClock * 10));
+        this.drawStitchedLine(this.refillBeamLayer, this.hintFromX, 856, dst.x, dst.y, 0xf5c542, 4, alpha);
+      }
+    }
+
+    // Draw hand-stitched dotted queue trail (`① → ② → ③`) for P1 & Old Man!
+    this.syncTaskQueueVisuals(state, splitPx);
+
     const pulsePhase = Math.floor(this.animClock * 6);
     for (const st of state.stations.values()) {
       const node = this.stationNodes.get(st.key);
@@ -317,7 +355,11 @@ export class DioramaKitchenView {
 
       const isHinted = this.hintSourceType === st.type;
       const needsAnimPulse =
-        st.state === 'OVERCOOK_WARN' || st.onFire || st.state === 'BURNED_ON_FIRE' || isHinted;
+        st.state === 'OVERCOOK_WARN' ||
+        st.state === 'READY' ||
+        st.onFire ||
+        st.state === 'BURNED_ON_FIRE' ||
+        isHinted;
       const digest = [
         st.x,
         st.y,
@@ -395,6 +437,81 @@ export class DioramaKitchenView {
     this.ySortedLayer.sortChildren();
   }
 
+  private drawStitchedLine(
+    g: Graphics,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: number,
+    width: number,
+    alpha: number,
+  ): void {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    if (dist < 4) return;
+    const step = 16;
+    const dash = 9;
+    const steps = Math.floor(dist / step);
+    const ux = (x1 - x0) / dist;
+    const uy = (y1 - y0) / dist;
+    for (let i = 0; i <= steps; i++) {
+      const s = i * step;
+      const e = Math.min(dist, s + dash);
+      g.moveTo(x0 + ux * s, y0 + uy * s)
+        .lineTo(x0 + ux * e, y0 + uy * e)
+        .stroke({ color, width, alpha, cap: 'round' });
+    }
+  }
+
+  private syncTaskQueueVisuals(state: StageState, splitPx: number): void {
+    const actors: ActorState[] = [state.actors.P1, state.actors.AI_OR_P2];
+    const qDigest = actors
+      .map(
+        (a) =>
+          `${a.id}:${Math.round(a.x * 4)},${Math.round(a.y * 4)}:${a.taskQueue
+            .map((t) => `${t.x},${t.y},${t.kind}`)
+            .join(';')}`,
+      )
+      .join('|');
+
+    if (qDigest === this.lastQueueDigest) return;
+    this.lastQueueDigest = qDigest;
+
+    this.queuePathLayer.clear();
+    this.queueBadgeLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    for (const actor of actors) {
+      if (actor.x < 0 || actor.taskQueue.length === 0) continue;
+      const lineColor = actor.id === 'P1' ? 0xfbf7ee : 0xf4b998;
+      let prev = gridToScreen(this.proj, actor.x, actor.y);
+      const aShift = this.hasTruckSplit ? (actor.x <= 2.5 ? -splitPx : actor.x >= 3.5 ? splitPx : 0) : 0;
+      prev = { x: prev.x + aShift, y: prev.y + 6 };
+
+      actor.taskQueue.forEach((task, idx) => {
+        const dstRaw = gridToScreen(this.proj, task.x, task.y);
+        const tShift = this.hasTruckSplit ? (task.x <= 2 ? -splitPx : task.x >= 4 ? splitPx : 0) : 0;
+        const dst = { x: dstRaw.x + tShift, y: dstRaw.y };
+        this.drawStitchedLine(this.queuePathLayer, prev.x, prev.y, dst.x, dst.y, lineColor, 3.5, 0.88);
+        prev = dst;
+
+        // Numbered cream craft pin (`1`, `2`, `3`) on queued station!
+        const pin = new Container();
+        pin.position.set(dst.x + this.proj.tileW * 0.28, dst.y - this.proj.tileH * 0.34);
+        const bg = new Graphics();
+        bg.circle(0, 0, 14)
+          .fill({ color: task.kind === 'AUTO_EXTINGUISH' ? 0xc24124 : CRAFT_PALETTE.terracotta })
+          .stroke({ color: CRAFT_PALETTE.linenLight, width: 2.2 });
+        const num = new Text({
+          text: `${idx + 1}`,
+          style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '900', fill: 0xfbf7ee },
+        });
+        num.anchor.set(0.5);
+        pin.addChild(bg, num);
+        this.queueBadgeLayer.addChild(pin);
+      });
+    }
+  }
+
   private drawFloorDecals(state: StageState): void {
     const g = this.decalLayer;
     g.clear();
@@ -416,16 +533,16 @@ export class DioramaKitchenView {
           g.rect(px + 2, py + 2, tileW - 4, tileH - 4).fill({ color: 0x93c5fd, alpha: 0.35 });
         } else if (ch === 'M') {
           for (let s = 0; s < 3; s++) {
-            g.rect(px + 8, py + 8 + s * 18, tileW - 16, 8).fill({ color: 0xf4ecdc, alpha: 0.55 });
+            g.rect(px + 8, py + 8 + s * 20, tileW - 16, 8).fill({ color: 0xf4ecdc, alpha: 0.55 });
           }
           if (state.gimmicks.crosswalkBlocked) {
-            g.circle(px + tileW / 2, py + tileH / 2, 16).fill({ color: 0xba5a3c, alpha: 0.78 });
+            g.circle(px + tileW / 2, py + tileH / 2, 18).fill({ color: 0xba5a3c, alpha: 0.78 });
           }
         } else if (ch === '=') {
           g.rect(px + 4, py + tileH / 2 - 4, tileW - 8, 8).fill({ color: 0x5c4a3a, alpha: 0.75 });
         } else if (ch === 'A' || ch === 'Q') {
           const col = ch === 'A' ? 0x2d8a8a : 0x7c4a9c;
-          const rad = 18 + Math.sin(this.animClock * 5) * 2.5;
+          const rad = 20 + Math.sin(this.animClock * 5) * 2.5;
           g.circle(px + tileW / 2, py + tileH / 2, rad)
             .fill({ color: col, alpha: 0.25 })
             .stroke({ color: col, width: 3 });
@@ -457,12 +574,12 @@ export class DioramaKitchenView {
     const isConveyor = st.type.startsWith('CONVEYOR');
     const cfg = STATION_CRAFT_MAP[st.type];
 
-    // 1. Soft studio contact shadow underneath every counter/appliance
+    // 1. Contact shadow
     const shadow = new Graphics();
-    shadow.ellipse(2, h * 0.28, w * 0.44, h * 0.28).fill({ color: 0x160d08, alpha: 0.35 });
+    shadow.ellipse(2, h * 0.28, w * 0.44, h * 0.26).fill({ color: 0x160d08, alpha: 0.34 });
     node.addChild(shadow);
 
-    // 2. Render REAL handcrafted balsa counter block underneath appliances, or conveyor track
+    // 2. Balsa counter block / conveyor track + handcrafted appliance sprite
     if (isConveyor) {
       const conv = new Graphics();
       conv
@@ -482,30 +599,28 @@ export class DioramaKitchenView {
         const baseSp = new Sprite(counterTex);
         baseSp.anchor.set(0.5, 0.56);
         baseSp.width = Math.round(w * 0.96);
-        baseSp.height = Math.round(h * 1.12);
+        baseSp.height = Math.round(h * 1.06);
         baseSp.y = 4;
         node.addChild(baseSp);
       }
 
-      // Pass Hatch gets a warm golden stitched linen runner mat on top of the balsa block
       if (st.type === 'PASS') {
         const runner = new Graphics();
         runner
-          .roundRect(-w * 0.38, -h * 0.36, w * 0.76, h * 0.52, 6)
+          .roundRect(-w * 0.38, -h * 0.34, w * 0.76, h * 0.5, 6)
           .fill({ color: 0xe6c882 })
           .stroke({ color: CRAFT_PALETTE.stitchRed, width: 1.8 });
-        drawDashedRect(runner, -w * 0.32, -h * 0.3, w * 0.64, h * 0.4, CRAFT_PALETTE.stitchRed, 5, 3, 1.2);
+        drawDashedRect(runner, -w * 0.32, -h * 0.28, w * 0.64, h * 0.38, CRAFT_PALETTE.stitchRed, 5, 3, 1.2);
         node.addChild(runner);
       }
 
-      // Main handcrafted clay/pewter appliance sprite sitting naturally on top!
       if (cfg && cfg.sprite !== 'st_counter_wood') {
         const spTex = this.atlases.getCraftSprite(cfg.sprite);
         if (spTex) {
           const sp = new Sprite(spTex);
           sp.anchor.set(0.5, 0.72);
-          const fit = st.type === 'SPIT' ? 1.15 : st.type === 'SINK' ? 1.02 : 0.92;
-          const maxDim = Math.round(w * fit);
+          const fit = st.type === 'SPIT' ? 1.12 : st.type === 'SINK' ? 1.0 : 0.9;
+          const maxDim = Math.round(Math.min(w, h * 1.12) * fit);
           const ratio = spTex.width / Math.max(1, spTex.height);
           if (ratio >= 1) {
             sp.width = maxDim;
@@ -514,11 +629,7 @@ export class DioramaKitchenView {
             sp.height = maxDim;
             sp.width = Math.round(maxDim * ratio);
           }
-          // Extinguisher hides when picked up!
-          if (st.type === 'EXTINGUISHER' && !st.hasExtinguisher) {
-            sp.alpha = 0.2;
-          }
-          // Spit narrows slightly as meat is carved down
+          if (st.type === 'EXTINGUISHER' && !st.hasExtinguisher) sp.alpha = 0.2;
           if (st.type === 'SPIT') {
             const meatRatio = st.spitPortions / Math.max(1, st.spitMaxPortions);
             sp.scale.x *= 0.78 + 0.22 * meatRatio;
@@ -528,23 +639,23 @@ export class DioramaKitchenView {
         }
       }
 
-      // Crate / Warmer shows the REAL clay ingredient sprite sitting neatly on top!
       if (cfg?.crateItem) {
         const itemTex = this.atlases.getCraftSprite(cfg.crateItem);
         if (itemTex) {
           const isp = new Sprite(itemTex);
           isp.anchor.set(0.5);
-          isp.width = Math.round(w * 0.56);
-          isp.height = Math.round(w * 0.56);
-          isp.y = -12;
+          const idim = Math.round(Math.min(w, h) * 0.58);
+          isp.width = idim;
+          isp.height = idim;
+          isp.y = -10;
           node.addChild(isp);
         }
       }
     }
 
-    // 3. Subtle stitched-linen mini pill ONLY for stations with live numeric status or Pass/Trash clarity
+    // 3. Compact stitched-linen status tag
     let pillText = '';
-    if (st.type === 'SPIT') pillText = `${st.spitPortions}`;
+    if (st.type === 'SPIT') pillText = st.spitPortions <= 0 ? '换肉柱!' : `肉 ${st.spitPortions}`;
     else if (st.type === 'PASS') pillText = '传菜';
     else if (st.type === 'TRASH') pillText = '清理';
     else if (st.type === 'SINK') pillText = `${st.cleanBowlsReady}/${st.dirtyBowlsWaiting}`;
@@ -552,97 +663,126 @@ export class DioramaKitchenView {
     else if (st.type === 'WARMER_BASBOUSA') pillText = `×${st.basbousaReadyCount}`;
 
     if (pillText) {
-      const pw = Math.max(36, pillText.length * 12 + 12);
+      const pw = Math.max(40, pillText.length * 11 + 12);
       const pill = new Graphics();
       pill
-        .roundRect(-pw / 2, h * 0.14, pw, 18, 5)
-        .fill({ color: CRAFT_PALETTE.linen, alpha: 0.94 })
+        .roundRect(-pw / 2, h * 0.16, pw, 19, 5)
+        .fill({ color: st.type === 'SPIT' && st.spitPortions <= 0 ? 0xf5b5a8 : CRAFT_PALETTE.linen, alpha: 0.95 })
         .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
       node.addChild(pill);
       const lbl = new Text({
         text: pillText,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: '900',
-          fill: CRAFT_PALETTE.espresso,
+          fill: st.type === 'SPIT' && st.spitPortions <= 0 ? 0xb91c1c : CRAFT_PALETTE.espresso,
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(0, h * 0.14 + 9);
+      lbl.position.set(0, h * 0.16 + 9.5);
       node.addChild(lbl);
     }
 
-    // 4. Item currently resting on counter / fryer / grill / chop / conveyor
+    // 4. Item currently resting on station
     if (st.item) {
       const iTex = this.atlases.getCraftSprite(CARRY_CRAFT_KEY[st.item.kind]);
       if (iTex) {
         const isp = new Sprite(iTex);
         isp.anchor.set(0.5);
-        isp.width = 36;
-        isp.height = 36;
+        isp.width = 38;
+        isp.height = 38;
         isp.position.set(0, -24);
         node.addChild(isp);
       }
     }
 
-    // 5. Matte progress bar (PROCESSING / READY)
-    if (st.state === 'PROCESSING' || st.state === 'READY') {
+    // 5. Matte progress bar (PROCESSING) & bold "出锅!" callout (READY)
+    if (st.state === 'PROCESSING') {
       const bar = new Graphics();
       bar
-        .roundRect(-24, -46, 48, 9, 4)
+        .roundRect(-26, -46, 52, 10, 4)
         .fill({ color: CRAFT_PALETTE.walnutDeep })
         .stroke({ color: CRAFT_PALETTE.kraft, width: 1.2 });
       bar
-        .roundRect(-22, -44, Math.max(4, 44 * st.progress), 5, 3)
-        .fill({ color: st.state === 'READY' ? CRAFT_PALETTE.sage : 0xd99b38 });
+        .roundRect(-24, -44, Math.max(4, 48 * st.progress), 6, 3)
+        .fill({ color: 0xd99b38 });
       node.addChild(bar);
+    } else if (st.state === 'READY') {
+      const bobY = -54 - Math.abs(Math.sin(this.animClock * 6)) * 4;
+      const readyG = new Graphics();
+      readyG
+        .roundRect(-28, bobY, 56, 22, 6)
+        .fill({ color: CRAFT_PALETTE.sage })
+        .stroke({ color: CRAFT_PALETTE.linenLight, width: 1.8 });
+      node.addChild(readyG);
+      const readyTxt = new Text({
+        text: '出锅!',
+        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0xfbf7ee },
+      });
+      readyTxt.anchor.set(0.5);
+      readyTxt.position.set(0, bobY + 11);
+      node.addChild(readyTxt);
     }
 
-    // 6. OvercookWarn / Roaring Fire / Extinguished Char (zero OS emojis!)
+    // 6. Urgent Crisis Callouts (`快起锅!`, `点我灭火!`, `点清炭`)
     if (st.state === 'OVERCOOK_WARN') {
       const pulse = Math.sin(this.animClock * 16) > 0;
       const badge = new Graphics();
       badge
-        .roundRect(-30, -58, 60, 22, 6)
+        .roundRect(-34, -60, 68, 24, 7)
         .fill({ color: pulse ? 0xd97706 : 0xb91c1c })
         .stroke({ color: CRAFT_PALETTE.linenLight, width: 2 });
       node.addChild(badge);
       const warn = new Text({
         text: '快起锅!',
-        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0xfbf7ee },
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfbf7ee },
       });
       warn.anchor.set(0.5);
-      warn.position.set(0, -47);
+      warn.position.set(0, -48);
       node.addChild(warn);
     } else if (st.onFire || st.state === 'BURNED_ON_FIRE') {
       const fireG = new Graphics();
       const s = 0.92 + Math.sin(this.animClock * 18) * 0.14;
-      drawCraftIcon(fireG, 'flame', 0, -28, Math.round(42 * s), CRAFT_PALETTE.espresso);
+      drawCraftIcon(fireG, 'flame', 0, -24, Math.round(42 * s), CRAFT_PALETTE.espresso);
       node.addChild(fireG);
+
+      const extBadge = new Graphics();
+      extBadge
+        .roundRect(-40, -64, 80, 24, 7)
+        .fill({ color: 0xb91c1c })
+        .stroke({ color: 0xfef3c7, width: 2 });
+      node.addChild(extBadge);
+      const extTxt = new Text({
+        text: '点我灭火!',
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfef3c7 },
+      });
+      extTxt.anchor.set(0.5);
+      extTxt.position.set(0, -52);
+      node.addChild(extTxt);
     } else if (st.state === 'EXTINGUISHED_CHAR') {
       const charG = new Graphics();
       charG
-        .roundRect(-26, -46, 52, 20, 5)
+        .roundRect(-28, -48, 56, 22, 6)
         .fill({ color: 0x26211e })
         .stroke({ color: CRAFT_PALETTE.kraft, width: 1.5 });
       node.addChild(charG);
       const charTxt = new Text({
         text: '点清炭',
-        style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: CRAFT_PALETTE.linen },
+        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.linen },
       });
       charTxt.anchor.set(0.5);
-      charTxt.position.set(0, -36);
+      charTxt.position.set(0, -37);
       node.addChild(charTxt);
     }
 
-    // 7. Golden linen pulse ring when player tapped an empty workbench tray
+    // 7. Golden pulse ring when linked from an empty foreground bowl
     if (this.hintSourceType && st.type === this.hintSourceType) {
       const ring = new Graphics();
       const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 12);
       ring
         .roundRect(-w * 0.48, -h * 0.5, w * 0.96, h, 10)
-        .stroke({ color: 0xf5c542, width: 4, alpha: 0.45 + pulse * 0.55 });
+        .stroke({ color: 0xf5c542, width: 4.5, alpha: 0.45 + pulse * 0.55 });
       node.addChild(ring);
     }
   }
@@ -666,7 +806,6 @@ export class DioramaKitchenView {
     node.position.set(p.x + truckShift, p.y - bob);
     node.zIndex = Math.round(p.y) * 100 + 50;
 
-    // Gentle wool tilt & horizontal facing flip
     const mainSp = this.actorMainSprites[id];
     if (mainSp) {
       const absSx = Math.abs(mainSp.scale.x);
@@ -674,7 +813,6 @@ export class DioramaKitchenView {
       mainSp.rotation = Math.sin(actor.walkCycle) * 0.04;
     }
 
-    // Carried prop sprite
     const carry = this.actorCarrySprites[id];
     if (actor.holding) {
       const cTex = this.atlases.getCraftSprite(CARRY_CRAFT_KEY[actor.holding.kind]);
