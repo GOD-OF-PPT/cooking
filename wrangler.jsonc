@@ -18,6 +18,20 @@
       "database_id": "1fa38153-0e21-449a-a615-93c87cc6fa79"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COOP_ROOMS",
+        "class_name": "CoopRoomDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["CoopRoomDurableObject"]
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

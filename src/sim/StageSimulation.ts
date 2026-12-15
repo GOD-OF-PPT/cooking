@@ -33,10 +33,17 @@ import {
   findMatchingCustomerSlots,
 } from './WrapAssembly';
 import { computeActiveWorkbenchScope } from './WorkbenchVisibility';
+import type { CoopNetworkSession } from '@net/CoopClient';
 import {
   RAW_THROWABLE_KINDS,
   WrapBit,
   type ActorState,
+  type CookLifecycleState,
+  type CounterCoinPile,
+  type CustomerSlotState,
+  type FlyingProjectile,
+  type GimmickRuntimeState,
+  type NearThumbBoostPrompt,
   type OrderItemSpec,
   type QueuedTask,
   type SimCommand,
@@ -45,7 +52,10 @@ import {
   type StageOutcome,
   type StageState,
   type StationRuntime,
+  type ThiefState,
+  type TutorialPrompt,
   type UpgradeModifiers,
+  type WorkbenchState,
   type WorkbenchTrays,
   type WrapState,
 } from './types';
@@ -56,6 +66,76 @@ export interface StageConfig {
   mode: StageMode;
   levelId?: string;
   seed?: number;
+  coopSession?: CoopNetworkSession;
+}
+
+export interface CoopStationSnapshot {
+  key: string;
+  x: number;
+  y: number;
+  state: CookLifecycleState;
+  progress: number;
+  cookDuration: number;
+  overcookTimer: number;
+  fireSpreadTimer: number;
+  extinguishProgress: number;
+  charClearProgress: number;
+  spitPortions: number;
+  spitShaveTaps: number;
+  spitReloadTimer: number;
+  item: StationRuntime['item'];
+  secondSlotItem: StationRuntime['secondSlotItem'];
+  secondSlotProgress: number;
+  secondSlotState: CookLifecycleState;
+  secondSlotOvercook: number;
+  soupHasLentil: boolean;
+  soupHasVeg: boolean;
+  soupServingsLeft: number;
+  dirtyBowlsWaiting: number;
+  cleanBowlsReady: number;
+  washProgress: number;
+  basbousaWarmTimer: number;
+  basbousaReadyCount: number;
+  hasExtinguisher: boolean;
+  onFire: boolean;
+  startedByBrigade?: boolean;
+  goldenBoosted?: boolean;
+}
+
+export interface CoopFullSnapshot {
+  countdownTimer: number;
+  elapsedSec: number;
+  remainingSec: number;
+  paused: boolean;
+  buzzerSlowMoTimer: number;
+  score: number;
+  collectedGold: number;
+  combo: number;
+  maxCombo: number;
+  servedOrders: number;
+  perfectOrders: number;
+  feverTimer: number;
+  hearthHeat: number;
+  hearthFeverTimer: number;
+  priorityRestockTray: keyof WorkbenchTrays | null;
+  priorityRestockTimer: number;
+  brigadeHustleTimer: number;
+  actors: {
+    P1: ActorState;
+    AI_OR_P2: ActorState;
+  };
+  stations: CoopStationSnapshot[];
+  projectiles: FlyingProjectile[];
+  workbench: WorkbenchState;
+  customers: Array<CustomerSlotState | null>;
+  coinPiles: CounterCoinPile[];
+  thief: ThiefState;
+  gimmicks: GimmickRuntimeState;
+  activeSpitShave: StageState['activeSpitShave'];
+  nearThumbPrompt: NearThumbBoostPrompt | null;
+  activeTutorial: TutorialPrompt | null;
+  coopPartnerDisconnected: boolean;
+  outcome: StageOutcome | null;
 }
 
 const STATION_TYPE_FROM_SYMBOL: Record<string, string> = {
@@ -2246,6 +2326,26 @@ export class StageSimulation {
         text: `收币 +${collected}`,
         color: 0xfde047,
       });
+
+      // Sweeping the last counter coin pile immediately foils an active Thief!
+      if (this.state.thief.active) {
+        if (this.state.coinPiles.length === 0) {
+          this.state.thief.active = false;
+          this.state.thief.targetCoinId = null;
+          this.state.thief.stunTimer = 9.0;
+          this.eventQueue.push({
+            type: 'FLOATING_TEXT',
+            zone: 'upper',
+            x: 190,
+            y: 220,
+            text: '抢先收币！小偷扑空溜走!',
+            color: 0x86efac,
+          });
+          this.updateNearThumbPrompt();
+        } else if (!this.state.coinPiles.some((p) => p.id === this.state.thief.targetCoinId)) {
+          this.state.thief.targetCoinId = this.state.coinPiles[0]!.id;
+        }
+      }
     }
   }
 
@@ -2280,20 +2380,30 @@ export class StageSimulation {
     th.hp -= 1;
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
-    if (th.hp <= 0) {
-      th.active = false;
-      th.stunTimer = 12.0;
-      this.state.collectedGold += 15;
-      this.state.score += 15;
+    if (th.hp > 0) {
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
         zone: 'upper',
-        x: 130,
-        y: 215,
-        text: '拍飞惯偷！赏金 +15',
-        color: 0x86efac,
+        x: 155,
+        y: 205,
+        text: `拍得好! 再点 ${th.hp} 下击飞!`,
+        color: 0xfde047,
       });
+      return;
     }
+    th.active = false;
+    th.targetCoinId = null;
+    th.stunTimer = 12.0;
+    this.state.collectedGold += 15;
+    this.state.score += 15;
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'upper',
+      x: 170,
+      y: 215,
+      text: '击飞摸金贼！赏金 +15 币!',
+      color: 0x86efac,
+    });
   }
 
   private handleFeedBasbousa(customerSlot: number): void {
@@ -2377,6 +2487,19 @@ export class StageSimulation {
         text: `顺手收币 +${collected}`,
         color: 0xfde047,
       });
+      if (this.state.thief.active && this.state.coinPiles.length === 0) {
+        this.state.thief.active = false;
+        this.state.thief.targetCoinId = null;
+        this.state.thief.stunTimer = 9.0;
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'upper',
+          x: 190,
+          y: 220,
+          text: '抢先收币！小偷扑空溜走!',
+          color: 0x86efac,
+        });
+      }
     }
   }
 
@@ -2457,6 +2580,16 @@ export class StageSimulation {
         };
         return;
       }
+    }
+
+    // Priority 1.5: Active Corner Thief threatening counter coins -> ergonomic Near-Thumb whack button!
+    if (st.thief.active) {
+      st.nearThumbPrompt = {
+        kind: 'WHACK_THIEF',
+        label: `拍飞摸金贼! (剩${st.thief.hp}下)`,
+        sublabel: '保住柜台金币 · 击退赏+15币',
+      };
+      return;
     }
 
     // Priority 2: Golden Sizzle Window (FRYER / CHOP / SODA / SOUP_POT READY or >= 68% processing!)
@@ -2551,6 +2684,13 @@ export class StageSimulation {
       this.handleSmartKitchenDispatch(s.x, s.y);
       this.addHearthHeat(15);
       this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      return;
+    }
+
+    if (prompt.kind === 'WHACK_THIEF') {
+      this.handleWhackThief();
+      this.addHearthHeat(10);
+      this.updateNearThumbPrompt();
       return;
     }
 
@@ -2658,6 +2798,31 @@ export class StageSimulation {
 
   private updateTutorialHint(): void {
     const st = this.state;
+
+    // High-priority crisis hints shown in ALL modes (campaign, endless, coop_2p)
+    for (const s of st.stations.values()) {
+      if (s.onFire || s.state === 'BURNED_ON_FIRE') {
+        st.activeTutorial = {
+          id: 'tut_fire',
+          text: '灶台起火！轻点陶碗上方【一键灭火抢险】大钮！',
+          targetZone: 'lower',
+          gesture: 'tap',
+          targetKey: 'EXTINGUISHER',
+        };
+        return;
+      }
+    }
+    if (st.thief.active) {
+      st.activeTutorial = {
+        id: 'tut_thief',
+        text: '发现摸金小偷！连点下方【拍飞摸金贼】大钮（或划收柜台金币）即可击退！',
+        targetZone: 'lower',
+        gesture: 'tap',
+        targetKey: 'thief',
+      };
+      return;
+    }
+
     if (st.mode !== 'campaign') {
       st.activeTutorial = null;
       return;
@@ -2708,30 +2873,6 @@ export class StageSimulation {
       }
     }
 
-    // Dynamic fire / thief contextual hints (ZERO OS emojis!)
-    for (const s of st.stations.values()) {
-      if (s.onFire || s.state === 'BURNED_ON_FIRE') {
-        st.activeTutorial = {
-          id: 'tut_fire',
-          text: '灶台起火！轻点陶碗上方【一键灭火抢险】大钮！',
-          targetZone: 'lower',
-          gesture: 'tap',
-          targetKey: 'EXTINGUISHER',
-        };
-        return;
-      }
-    }
-    if (st.thief.active) {
-      st.activeTutorial = {
-        id: 'tut_thief',
-        text: '小偷潜入窗角！连点窗角小偷把他击飞！',
-        targetZone: 'upper',
-        gesture: 'tap',
-        targetKey: 'thief',
-      };
-      return;
-    }
-
     st.activeTutorial = null;
   }
 
@@ -2766,6 +2907,218 @@ export class StageSimulation {
     };
     st.outcome = outcome;
     this.eventQueue.push({ type: 'STAGE_FINISHED', outcome });
+  }
+
+  /** Toggle Host-side AI fallback when the 2P Guest disconnects mid-match. */
+  public setCoopPartnerDisconnected(disconnected: boolean): void {
+    this.state.coopPartnerDisconnected = disconnected;
+  }
+
+  /** Full serializable 15Hz authoritative snapshot for real online 2P Co-op Host -> Guest sync. */
+  public exportCoopFullSnapshot(): CoopFullSnapshot {
+    const st = this.state;
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const cloneActor = (a: ActorState): ActorState => ({
+      ...a,
+      x: round2(a.x),
+      y: round2(a.y),
+      vx: round2(a.vx),
+      vy: round2(a.vy),
+      walkCycle: round2(a.walkCycle),
+      interactProgress: round2(a.interactProgress),
+      path: a.path.map((p) => ({ x: p.x, y: p.y })),
+      pendingInteractTarget: a.pendingInteractTarget ? { ...a.pendingInteractTarget } : null,
+      taskQueue: a.taskQueue.map((q) => ({ ...q })),
+      holding: a.holding
+        ? { kind: a.holding.kind, wrap: a.holding.wrap ? { ...a.holding.wrap } : undefined }
+        : null,
+    });
+
+    const stations: CoopStationSnapshot[] = [];
+    for (const s of st.stations.values()) {
+      stations.push({
+        key: s.key,
+        x: s.x,
+        y: s.y,
+        state: s.state,
+        progress: round2(s.progress),
+        cookDuration: round2(s.cookDuration),
+        overcookTimer: round2(s.overcookTimer),
+        fireSpreadTimer: round2(s.fireSpreadTimer),
+        extinguishProgress: round2(s.extinguishProgress),
+        charClearProgress: round2(s.charClearProgress),
+        spitPortions: s.spitPortions,
+        spitShaveTaps: s.spitShaveTaps,
+        spitReloadTimer: round2(s.spitReloadTimer),
+        item: s.item
+          ? { kind: s.item.kind, wrap: s.item.wrap ? { ...s.item.wrap } : undefined }
+          : null,
+        secondSlotItem: s.secondSlotItem
+          ? {
+              kind: s.secondSlotItem.kind,
+              wrap: s.secondSlotItem.wrap ? { ...s.secondSlotItem.wrap } : undefined,
+            }
+          : null,
+        secondSlotProgress: round2(s.secondSlotProgress),
+        secondSlotState: s.secondSlotState,
+        secondSlotOvercook: round2(s.secondSlotOvercook),
+        soupHasLentil: s.soupHasLentil,
+        soupHasVeg: s.soupHasVeg,
+        soupServingsLeft: s.soupServingsLeft,
+        dirtyBowlsWaiting: s.dirtyBowlsWaiting,
+        cleanBowlsReady: s.cleanBowlsReady,
+        washProgress: round2(s.washProgress),
+        basbousaWarmTimer: round2(s.basbousaWarmTimer),
+        basbousaReadyCount: s.basbousaReadyCount,
+        hasExtinguisher: s.hasExtinguisher,
+        onFire: s.onFire,
+        startedByBrigade: s.startedByBrigade,
+        goldenBoosted: s.goldenBoosted,
+      });
+    }
+
+    return {
+      countdownTimer: round2(st.countdownTimer),
+      elapsedSec: round2(st.elapsedSec),
+      remainingSec: round2(st.remainingSec),
+      paused: st.paused,
+      buzzerSlowMoTimer: round2(st.buzzerSlowMoTimer),
+      score: st.score,
+      collectedGold: st.collectedGold,
+      combo: st.combo,
+      maxCombo: st.maxCombo,
+      servedOrders: st.servedOrders,
+      perfectOrders: st.perfectOrders,
+      feverTimer: round2(st.feverTimer),
+      hearthHeat: Math.round(st.hearthHeat),
+      hearthFeverTimer: round2(st.hearthFeverTimer),
+      priorityRestockTray: st.priorityRestockTray,
+      priorityRestockTimer: round2(st.priorityRestockTimer),
+      brigadeHustleTimer: round2(st.brigadeHustleTimer),
+      actors: {
+        P1: cloneActor(st.actors.P1),
+        AI_OR_P2: cloneActor(st.actors.AI_OR_P2),
+      },
+      stations,
+      projectiles: st.projectiles.map((p) => ({
+        ...p,
+        elapsed: round2(p.elapsed),
+        item: { kind: p.item.kind, wrap: p.item.wrap ? { ...p.item.wrap } : undefined },
+      })),
+      workbench: {
+        trays: { ...st.workbench.trays },
+        freshTrays: { ...st.workbench.freshTrays },
+        activeWrap: st.workbench.activeWrap ? { ...st.workbench.activeWrap } : null,
+        stagingSlots: [
+          st.workbench.stagingSlots[0] ? { ...st.workbench.stagingSlots[0] } : null,
+          st.workbench.stagingSlots[1] ? { ...st.workbench.stagingSlots[1] } : null,
+        ],
+      },
+      customers: st.customers.map((c) =>
+        c
+          ? {
+              ...c,
+              patience: round2(c.patience),
+              phaseTimer: round2(c.phaseTimer),
+              lateralX: round2(c.lateralX),
+              patienceFreezeTimer: round2(c.patienceFreezeTimer),
+              items: c.items.map((it) => ({ ...it, modifiers: [...it.modifiers] })),
+            }
+          : null,
+      ),
+      coinPiles: st.coinPiles.map((p) => ({ ...p, age: round2(p.age) })),
+      thief: { ...st.thief, stealTimer: round2(st.thief.stealTimer), stunTimer: round2(st.thief.stunTimer) },
+      gimmicks: {
+        ...st.gimmicks,
+        rats: st.gimmicks.rats.map((r) => ({ ...r })),
+      },
+      activeSpitShave: st.activeSpitShave ? { ...st.activeSpitShave } : null,
+      nearThumbPrompt: st.nearThumbPrompt ? { ...st.nearThumbPrompt } : null,
+      activeTutorial: st.activeTutorial ? { ...st.activeTutorial } : null,
+      coopPartnerDisconnected: Boolean(st.coopPartnerDisconnected),
+      outcome: st.outcome ? { ...st.outcome } : null,
+    };
+  }
+
+  /** Applies Host authoritative snapshot onto a Guest simulation in real online 2P Co-op. */
+  public applyCoopFullSnapshot(snap: CoopFullSnapshot): void {
+    const st = this.state;
+    st.countdownTimer = snap.countdownTimer;
+    st.elapsedSec = snap.elapsedSec;
+    st.remainingSec = snap.remainingSec;
+    st.paused = snap.paused;
+    st.buzzerSlowMoTimer = snap.buzzerSlowMoTimer;
+    st.score = snap.score;
+    st.collectedGold = snap.collectedGold;
+    st.combo = snap.combo;
+    st.maxCombo = snap.maxCombo;
+    st.servedOrders = snap.servedOrders;
+    st.perfectOrders = snap.perfectOrders;
+    st.feverTimer = snap.feverTimer;
+    st.hearthHeat = snap.hearthHeat;
+    st.hearthFeverTimer = snap.hearthFeverTimer;
+    st.priorityRestockTray = snap.priorityRestockTray;
+    st.priorityRestockTimer = snap.priorityRestockTimer;
+    st.brigadeHustleTimer = snap.brigadeHustleTimer;
+    st.coopPartnerDisconnected = snap.coopPartnerDisconnected;
+
+    Object.assign(st.actors.P1, snap.actors.P1);
+    Object.assign(st.actors.AI_OR_P2, snap.actors.AI_OR_P2);
+    st.actors.P1.isControlledByPlayer = true;
+    st.actors.AI_OR_P2.isControlledByPlayer = true;
+
+    for (const sSnap of snap.stations) {
+      const target = st.stations.get(sSnap.key);
+      if (!target) continue;
+      target.x = sSnap.x;
+      target.y = sSnap.y;
+      target.state = sSnap.state;
+      target.progress = sSnap.progress;
+      target.cookDuration = sSnap.cookDuration;
+      target.overcookTimer = sSnap.overcookTimer;
+      target.fireSpreadTimer = sSnap.fireSpreadTimer;
+      target.extinguishProgress = sSnap.extinguishProgress;
+      target.charClearProgress = sSnap.charClearProgress;
+      target.spitPortions = sSnap.spitPortions;
+      target.spitShaveTaps = sSnap.spitShaveTaps;
+      target.spitReloadTimer = sSnap.spitReloadTimer;
+      target.item = sSnap.item;
+      target.secondSlotItem = sSnap.secondSlotItem;
+      target.secondSlotProgress = sSnap.secondSlotProgress;
+      target.secondSlotState = sSnap.secondSlotState;
+      target.secondSlotOvercook = sSnap.secondSlotOvercook;
+      target.soupHasLentil = sSnap.soupHasLentil;
+      target.soupHasVeg = sSnap.soupHasVeg;
+      target.soupServingsLeft = sSnap.soupServingsLeft;
+      target.dirtyBowlsWaiting = sSnap.dirtyBowlsWaiting;
+      target.cleanBowlsReady = sSnap.cleanBowlsReady;
+      target.washProgress = sSnap.washProgress;
+      target.basbousaWarmTimer = sSnap.basbousaWarmTimer;
+      target.basbousaReadyCount = sSnap.basbousaReadyCount;
+      target.hasExtinguisher = sSnap.hasExtinguisher;
+      target.onFire = sSnap.onFire;
+      target.startedByBrigade = sSnap.startedByBrigade;
+      target.goldenBoosted = sSnap.goldenBoosted;
+    }
+
+    st.projectiles = snap.projectiles;
+    st.workbench = {
+      trays: { ...snap.workbench.trays },
+      freshTrays: { ...snap.workbench.freshTrays },
+      activeWrap: snap.workbench.activeWrap ? { ...snap.workbench.activeWrap } : null,
+      stagingSlots: [
+        snap.workbench.stagingSlots[0] ? { ...snap.workbench.stagingSlots[0] } : null,
+        snap.workbench.stagingSlots[1] ? { ...snap.workbench.stagingSlots[1] } : null,
+      ],
+    };
+    st.customers = snap.customers;
+    st.coinPiles = snap.coinPiles;
+    st.thief = { ...snap.thief };
+    st.gimmicks = { ...snap.gimmicks, rats: [...snap.gimmicks.rats] };
+    st.activeSpitShave = snap.activeSpitShave ? { ...snap.activeSpitShave } : null;
+    st.nearThumbPrompt = snap.nearThumbPrompt ? { ...snap.nearThumbPrompt } : null;
+    st.activeTutorial = snap.activeTutorial ? { ...snap.activeTutorial } : null;
+    st.outcome = snap.outcome ? { ...snap.outcome } : null;
   }
 
   /** Compact serializable snapshot for M5 2P Co-op 20Hz WebSocket broadcast. */

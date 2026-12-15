@@ -93,7 +93,7 @@ export function tickAutonomousBrigade(
   dt: number,
   events: SimEvent[],
 ): void {
-  if (state.mode === 'coop_2p') return;
+  if (state.mode === 'coop_2p' && !state.coopPartnerDisconnected) return;
 
   const oldMan = state.actors.AI_OR_P2;
   if (oldMan.speedBuffTimer > 0) {
@@ -148,7 +148,12 @@ export function tickAutonomousBrigade(
     }
   }
 
-  for (const actor of [state.actors.AI_OR_P2, state.actors.P1]) {
+  const brigadeActors =
+    state.mode === 'coop_2p' && state.coopPartnerDisconnected
+      ? [state.actors.AI_OR_P2]
+      : [state.actors.AI_OR_P2, state.actors.P1];
+
+  for (const actor of brigadeActors) {
     if (actor.x < 0 || actor.y < 0 || actor.respawnTimer > 0) continue;
     // Respect explicit manual control / tests / active spit shave / active path!
     if (actor.manualControlTimer > 0) continue;

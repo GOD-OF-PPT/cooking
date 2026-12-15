@@ -1,10 +1,25 @@
 /// <reference path="./worker-env.d.ts" />
+import { DurableObject } from 'cloudflare:workers';
 
 const LEVEL_ID_RE = /^(?:[1-4]-[1-5]|ENDLESS|COOP_2P)$/;
 const PLAYER_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+const PEER_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const ROOM_CODE_RE = /^\d{4}$/;
 const SYNC_CODE_RE = /^[A-Z2-9]{6,10}$/;
 const SYNC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_JSON_BYTES = 65536;
+const MAX_WS_FRAME_BYTES = 49152;
+const PUBLIC_ROOM_TTL_MS = 90_000;
+const PUBLIC_ROOM_HANDSHAKE_GRACE_MS = 8_000;
+
+interface CoopSocketAttachment {
+  peerId: string;
+  name: string;
+  role: 'P1' | 'P2';
+  ready: boolean;
+  roomCode: string;
+  joinedAt: number;
+}
 
 interface LevelScoreRow {
   level_id: string;
@@ -335,6 +350,440 @@ async function handlePostProgress(request: Request, env: Env): Promise<Response>
   return jsonResponse({ ok: false, error: 'SYNC_CODE_COLLISION' }, 500);
 }
 
+function generateRoomCode(): string {
+  const arr = new Uint16Array(1);
+  crypto.getRandomValues(arr);
+  const n = 1000 + ((arr[0] ?? 0) % 9000);
+  return String(n);
+}
+
+/**
+ * Cloudflare Durable Object with WebSocket Hibernation API for real 2-Player Online Co-op:
+ * - Room instances (`getByName("room:" + code)`): 2-peer authoritative relay (P1 Host / P2 Guest).
+ * - Singleton Matchmaker instance (`getByName("matchmaker")`): SQLite-backed public quick-match pool.
+ */
+export class CoopRoomDurableObject extends DurableObject<Env> {
+  private matchmakerInitDone = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('PING', 'PONG'));
+  }
+
+  private ensureMatchmakerTable(): void {
+    if (this.matchmakerInitDone) return;
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS open_rooms (
+        code TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        players INTEGER NOT NULL
+      )
+    `);
+    this.matchmakerInitDone = true;
+  }
+
+  public async createPrivateRoom(): Promise<string> {
+    this.ensureMatchmakerTable();
+    for (let i = 0; i < 12; i++) {
+      const code = generateRoomCode();
+      const existing = this.ctx.storage.sql
+        .exec<{ code: string }>(`SELECT code FROM open_rooms WHERE code = ?`, code)
+        .toArray();
+      if (existing.length > 0) continue;
+      const stub = this.env.COOP_ROOMS.getByName(`room:${code}`);
+      const occ = await stub.getRoomOccupancy();
+      if (occ.count === 0) return code;
+    }
+    return generateRoomCode();
+  }
+
+  public async quickMatch(): Promise<{ code: string; matched: boolean }> {
+    this.ensureMatchmakerTable();
+    const now = Date.now();
+    this.ctx.storage.sql.exec(
+      `DELETE FROM open_rooms WHERE created_at < ?`,
+      now - PUBLIC_ROOM_TTL_MS,
+    );
+
+    const candidates = this.ctx.storage.sql
+      .exec<{ code: string; created_at: number; players: number }>(
+        `SELECT code, created_at, players FROM open_rooms WHERE players = 1 ORDER BY created_at ASC LIMIT 8`,
+      )
+      .toArray();
+
+    for (const row of candidates) {
+      const stub = this.env.COOP_ROOMS.getByName(`room:${row.code}`);
+      const occ = await stub.getRoomOccupancy();
+      const withinGrace = now - Number(row.created_at) < PUBLIC_ROOM_HANDSHAKE_GRACE_MS;
+      if ((occ.count === 1 || (occ.count === 0 && withinGrace)) && !occ.started) {
+        this.ctx.storage.sql.exec(`DELETE FROM open_rooms WHERE code = ?`, row.code);
+        return { code: row.code, matched: true };
+      }
+      // Stale or already started/full -> prune
+      this.ctx.storage.sql.exec(`DELETE FROM open_rooms WHERE code = ?`, row.code);
+    }
+
+    const code = await this.createPrivateRoom();
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO open_rooms (code, created_at, players) VALUES (?, ?, 1)`,
+      code,
+      now,
+    );
+    return { code, matched: false };
+  }
+
+  public async markRoomClosed(code: string): Promise<void> {
+    if (!ROOM_CODE_RE.test(code)) return;
+    this.ensureMatchmakerTable();
+    this.ctx.storage.sql.exec(`DELETE FROM open_rooms WHERE code = ?`, code);
+  }
+
+  public async getRoomOccupancy(): Promise<{ count: number; started: boolean }> {
+    const sockets = this.ctx.getWebSockets();
+    const started = Boolean(await this.ctx.storage.get<boolean>('started'));
+    return { count: sockets.length, started: sockets.length > 0 && started };
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return jsonResponse({ ok: false, error: 'EXPECTED_WEBSOCKET' }, 426);
+    }
+
+    const url = new URL(request.url);
+    const roomCode = (url.searchParams.get('room') ?? '').trim();
+    const rawPeerId = (url.searchParams.get('peerId') ?? '').trim();
+    const peerId = PEER_ID_RE.test(rawPeerId)
+      ? rawPeerId
+      : `p_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const name = sanitizePlayerName(url.searchParams.get('name'));
+
+    if (!ROOM_CODE_RE.test(roomCode)) {
+      return jsonResponse({ ok: false, error: 'INVALID_ROOM_CODE' }, 400);
+    }
+
+    // Close any stale socket belonging to the exact same peerId (reconnect safety)
+    for (const sock of this.ctx.getWebSockets()) {
+      const att = this.readAttachment(sock);
+      if (att && att.peerId === peerId) {
+        try {
+          sock.close(1000, 'reconnected');
+        } catch {
+          // Ignore close errors
+        }
+      }
+    }
+
+    const active = this.ctx.getWebSockets().filter((s) => {
+      const att = this.readAttachment(s);
+      return att !== null && att.peerId !== peerId;
+    });
+
+    if (active.length >= 2) {
+      return jsonResponse({ ok: false, error: 'ROOM_FULL' }, 409);
+    }
+
+    if (active.length === 0) {
+      await this.ctx.storage.put('started', false);
+    }
+    await this.ctx.storage.put('roomCode', roomCode);
+
+    const hasP1 = active.some((s) => this.readAttachment(s)?.role === 'P1');
+    const role: 'P1' | 'P2' = hasP1 ? 'P2' : 'P1';
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+
+    this.ctx.acceptWebSocket(server);
+    const attachment: CoopSocketAttachment = {
+      peerId,
+      name,
+      role,
+      ready: role === 'P1',
+      roomCode,
+      joinedAt: Date.now(),
+    };
+    server.serializeAttachment(attachment);
+
+    // Send direct welcome payload so client immediately knows its role & room
+    this.safeSend(server, {
+      type: 'WELCOME',
+      code: roomCode,
+      peerId,
+      role,
+      name,
+    });
+
+    await this.broadcastRoomState(roomCode);
+
+    // Once 2 peers are present, remove from open quick-match pool immediately
+    if (this.ctx.getWebSockets().length >= 2) {
+      this.ctx.waitUntil(
+        this.env.COOP_ROOMS.getByName('matchmaker').markRoomClosed(roomCode).catch(() => undefined),
+      );
+    }
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message !== 'string' || message.length > MAX_WS_FRAME_BYTES) return;
+    if (message === 'PING') {
+      ws.send('PONG');
+      return;
+    }
+
+    let parsed: Record<string, unknown>;
+    try {
+      const raw: unknown = JSON.parse(message);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      parsed = raw as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    const att = this.readAttachment(ws);
+    if (!att) return;
+    const msgType = String(parsed['type'] ?? '');
+
+    if (msgType === 'PING') {
+      this.safeSend(ws, { type: 'PONG', ts: Date.now() });
+      return;
+    }
+
+    if (msgType === 'SET_READY') {
+      att.ready = Boolean(parsed['ready']);
+      ws.serializeAttachment(att);
+      await this.broadcastRoomState(att.roomCode);
+
+      const peers = this.collectPeers();
+      const started = Boolean(await this.ctx.storage.get<boolean>('started'));
+      if (!started && peers.length === 2 && peers.every((p) => p.ready)) {
+        await this.startMatch(att.roomCode);
+      }
+      return;
+    }
+
+    if (msgType === 'HOST_START') {
+      if (att.role !== 'P1') {
+        this.safeSend(ws, { type: 'ERROR', message: '仅房主（1P）可开始联机对局' });
+        return;
+      }
+      const peers = this.collectPeers();
+      if (peers.length < 2) {
+        this.safeSend(ws, { type: 'ERROR', message: '等待 2P 搭档加入房间后再开战！' });
+        return;
+      }
+      await this.startMatch(att.roomCode);
+      return;
+    }
+
+    if (msgType === 'REMATCH') {
+      await this.ctx.storage.put('started', false);
+      for (const sock of this.ctx.getWebSockets()) {
+        const a = this.readAttachment(sock);
+        if (!a) continue;
+        a.ready = a.role === 'P1';
+        sock.serializeAttachment(a);
+      }
+      await this.broadcastRoomState(att.roomCode);
+      return;
+    }
+
+    if (msgType === 'SIM_CMD') {
+      const cmd = parsed['cmd'];
+      if (!cmd || typeof cmd !== 'object') return;
+      this.broadcastExcept(ws, {
+        type: 'SIM_CMD',
+        fromPeerId: att.peerId,
+        fromRole: att.role,
+        cmd,
+      });
+      return;
+    }
+
+    if (msgType === 'SNAPSHOT') {
+      if (att.role !== 'P1') return;
+      const state = parsed['state'];
+      if (!state || typeof state !== 'object') return;
+      this.broadcastExcept(ws, {
+        type: 'SNAPSHOT',
+        state,
+        events: Array.isArray(parsed['events']) ? parsed['events'] : [],
+      });
+      return;
+    }
+
+    if (msgType === 'PING_EMOTE') {
+      const text = String(parsed['text'] ?? '').trim().slice(0, 16);
+      if (!text) return;
+      this.broadcastAll({
+        type: 'PING_EMOTE',
+        fromRole: att.role,
+        name: att.name,
+        text,
+      });
+    }
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    await this.handleDisconnect(ws, code, reason);
+  }
+
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    await this.handleDisconnect(ws, 1011, 'socket_error');
+  }
+
+  private async handleDisconnect(ws: WebSocket, code: number, reason: string): Promise<void> {
+    const att = this.readAttachment(ws);
+    try {
+      ws.close(code >= 1000 && code <= 4999 ? code : 1000, reason || 'closed');
+    } catch {
+      // Ignore already-closed sockets
+    }
+
+    const roomCode = att?.roomCode ?? (await this.ctx.storage.get<string>('roomCode')) ?? '';
+    const remaining = this.ctx.getWebSockets().filter((s) => s !== ws);
+
+    if (remaining.length === 0) {
+      await this.ctx.storage.put('started', false);
+      if (roomCode) {
+        this.ctx.waitUntil(
+          this.env.COOP_ROOMS.getByName('matchmaker').markRoomClosed(roomCode).catch(() => undefined),
+        );
+      }
+      return;
+    }
+
+    const started = Boolean(await this.ctx.storage.get<boolean>('started'));
+    if (!started && att?.role === 'P1') {
+      // Promote remaining peer to P1 Host while still in lobby
+      const survivor = remaining[0]!;
+      const sAtt = this.readAttachment(survivor);
+      if (sAtt) {
+        sAtt.role = 'P1';
+        sAtt.ready = true;
+        survivor.serializeAttachment(sAtt);
+        this.safeSend(survivor, {
+          type: 'WELCOME',
+          code: roomCode,
+          peerId: sAtt.peerId,
+          role: 'P1',
+          name: sAtt.name,
+        });
+      }
+    }
+
+    for (const peerSock of remaining) {
+      this.safeSend(peerSock, {
+        type: 'PEER_LEFT',
+        peerId: att?.peerId ?? '',
+        role: att?.role ?? 'P2',
+        name: att?.name ?? '搭档',
+      });
+    }
+    if (roomCode) {
+      await this.broadcastRoomState(roomCode, remaining);
+    }
+  }
+
+  private async startMatch(roomCode: string): Promise<void> {
+    const seedArr = new Uint32Array(1);
+    crypto.getRandomValues(seedArr);
+    const seed = (seedArr[0] ?? 20261215) % 900000 + 100000;
+    await this.ctx.storage.put('started', true);
+    await this.ctx.storage.put('seed', seed);
+
+    const peers = this.collectPeers();
+    const hostPeerId = peers.find((p) => p.role === 'P1')?.peerId ?? peers[0]?.peerId ?? '';
+    this.ctx.waitUntil(
+      this.env.COOP_ROOMS.getByName('matchmaker').markRoomClosed(roomCode).catch(() => undefined),
+    );
+    this.broadcastAll({
+      type: 'START_MATCH',
+      code: roomCode,
+      seed,
+      hostPeerId,
+      peers,
+    });
+  }
+
+  private readAttachment(ws: WebSocket): CoopSocketAttachment | null {
+    try {
+      const raw = ws.deserializeAttachment() as CoopSocketAttachment | null;
+      return raw && typeof raw.peerId === 'string' ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private collectPeers(sockets?: WebSocket[]): Array<{
+    peerId: string;
+    name: string;
+    role: 'P1' | 'P2';
+    ready: boolean;
+  }> {
+    const list = sockets ?? this.ctx.getWebSockets();
+    const out: Array<{ peerId: string; name: string; role: 'P1' | 'P2'; ready: boolean }> = [];
+    for (const s of list) {
+      const a = this.readAttachment(s);
+      if (a) {
+        out.push({ peerId: a.peerId, name: a.name, role: a.role, ready: a.ready });
+      }
+    }
+    out.sort((a, b) => (a.role === 'P1' ? -1 : b.role === 'P1' ? 1 : 0));
+    return out;
+  }
+
+  private async broadcastRoomState(roomCode: string, sockets?: WebSocket[]): Promise<void> {
+    const list = sockets ?? this.ctx.getWebSockets();
+    const peers = this.collectPeers(list);
+    const started = Boolean(await this.ctx.storage.get<boolean>('started'));
+    const hostPeerId = peers.find((p) => p.role === 'P1')?.peerId ?? '';
+    const payload = {
+      type: 'ROOM_STATE',
+      code: roomCode,
+      started,
+      hostPeerId,
+      peers,
+    };
+    for (const sock of list) {
+      this.safeSend(sock, payload);
+    }
+  }
+
+  private broadcastAll(payload: Record<string, unknown>): void {
+    const raw = JSON.stringify(payload);
+    for (const sock of this.ctx.getWebSockets()) {
+      try {
+        sock.send(raw);
+      } catch {
+        // Ignore stale socket
+      }
+    }
+  }
+
+  private broadcastExcept(sender: WebSocket, payload: Record<string, unknown>): void {
+    const raw = JSON.stringify(payload);
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === sender) continue;
+      try {
+        sock.send(raw);
+      } catch {
+        // Ignore stale socket
+      }
+    }
+  }
+
+  private safeSend(ws: WebSocket, payload: Record<string, unknown>): void {
+    try {
+      ws.send(JSON.stringify(payload));
+    } catch {
+      // Ignore closed socket
+    }
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -377,6 +826,38 @@ export default {
         if (request.method === 'GET') return await handleGetProgress(url, env);
         if (request.method === 'POST') return await handlePostProgress(request, env);
         return jsonResponse({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
+      }
+
+      if (pathname === '/api/coop/create') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
+        }
+        const matchmaker = env.COOP_ROOMS.getByName('matchmaker');
+        const code = await matchmaker.createPrivateRoom();
+        console.log(JSON.stringify({ event: 'coop_create_room', code }));
+        return jsonResponse({ ok: true, code, mode: 'private' });
+      }
+
+      if (pathname === '/api/coop/quick-match') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
+        }
+        const matchmaker = env.COOP_ROOMS.getByName('matchmaker');
+        const res = await matchmaker.quickMatch();
+        console.log(JSON.stringify({ event: 'coop_quick_match', code: res.code, matched: res.matched }));
+        return jsonResponse({ ok: true, code: res.code, matched: res.matched });
+      }
+
+      if (pathname === '/api/coop/ws') {
+        if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+          return jsonResponse({ ok: false, error: 'EXPECTED_WEBSOCKET' }, 426);
+        }
+        const code = (url.searchParams.get('room') ?? '').trim();
+        if (!ROOM_CODE_RE.test(code)) {
+          return jsonResponse({ ok: false, error: 'INVALID_ROOM_CODE' }, 400);
+        }
+        const roomStub = env.COOP_ROOMS.getByName(`room:${code}`);
+        return await roomStub.fetch(request);
       }
 
       if (pathname.startsWith('/api/')) {

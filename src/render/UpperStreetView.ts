@@ -66,10 +66,13 @@ export class UpperStreetView {
   private readonly magnetOverlay = new Graphics();
   private readonly fleeingBeggarLayer = new Container();
   private readonly coinPulseLayer = new Graphics();
+  private readonly thiefLinkLayer = new Graphics();
   private readonly coinLayer = new Container();
   private readonly thiefContainer = new Container();
   private readonly thiefRing = new Graphics();
   private thiefHpText!: Text;
+  private thiefLastHp = -1;
+  private thiefShakeTimer = 0;
 
   private highlightedSlot: number | null = null;
   private lastRenderDigest = '';
@@ -97,6 +100,7 @@ export class UpperStreetView {
       this.magnetOverlay,
       this.fleeingBeggarLayer,
       this.coinPulseLayer,
+      this.thiefLinkLayer,
       this.coinLayer,
       this.thiefContainer,
     );
@@ -232,48 +236,83 @@ export class UpperStreetView {
     this.view.addChildAt(swipeHit, coinIdx);
   }
 
-  /** Step 23: Left Brick-Pillar Creeping Corner Thief Widget (`X: 72, Y: 224`) */
+  /** Left Brick-Pillar Creeping Corner Thief Wanted Plaque (`X: 86, Y: 214`, `148×132` hit box) */
   private buildThiefWidget(): void {
-    this.thiefContainer.position.set(72, 224);
+    this.thiefContainer.position.set(86, 214);
     this.thiefContainer.visible = false;
     this.thiefContainer.eventMode = 'static';
     this.thiefContainer.cursor = 'pointer';
+    this.thiefContainer.hitArea = new Rectangle(-74, -66, 148, 132);
     this.thiefContainer.on('pointerdown', (ev) => {
       ev.stopPropagation();
       this.callbacks.onWhackThief();
     });
 
+    const shadow = new Graphics();
+    shadow.roundRect(-72, -62, 148, 132, 14).fill({ color: 0x160d08, alpha: 0.48 });
+    this.thiefContainer.addChild(shadow);
+
     const badge = new Graphics();
     badge
-      .roundRect(-56, -58, 112, 118, 14)
-      .fill({ color: CRAFT_PALETTE.linen, alpha: 0.96 })
-      .stroke({ color: 0xb91c1c, width: 3.2 });
-    drawDashedRect(badge, -50, -52, 100, 106, 0xb91c1c, 5, 4, 1.3);
+      .roundRect(-74, -66, 148, 132, 14)
+      .fill({ color: CRAFT_PALETTE.linen, alpha: 0.98 })
+      .stroke({ color: 0xb91c1c, width: 3.6 });
+    drawDashedRect(badge, -68, -60, 136, 120, 0xd97706, 5, 4, 1.4);
     this.thiefContainer.addChild(badge);
 
-    this.thiefContainer.addChild(this.thiefRing);
+    // Top crimson Wanted banner
+    const topTag = new Graphics();
+    topTag
+      .roundRect(-64, -60, 128, 22, 6)
+      .fill({ color: 0xb91c1c })
+      .stroke({ color: 0xfef08a, width: 1.4 });
+    this.thiefContainer.addChild(topTag);
 
-    const thiefTex = this.atlases.getCraftSprite('char_thief') ?? this.atlases.getCraftSprite('portrait_thief');
+    const topTxt = new Text({
+      text: '摸金贼偷钱中!',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 12,
+        fontWeight: '900',
+        fill: 0xfef9c3,
+      },
+    });
+    topTxt.anchor.set(0.5);
+    topTxt.position.set(0, -49);
+    this.thiefContainer.addChild(topTxt);
+
+    const thiefTex =
+      this.atlases.getCraftSprite('char_thief') ?? this.atlases.getCraftSprite('portrait_thief');
     if (thiefTex) {
       const sp = new Sprite(thiefTex);
       sp.anchor.set(0.5);
-      sp.position.set(0, -10);
-      sp.width = 66;
-      sp.height = 80;
+      sp.position.set(0, -6);
+      sp.width = 60;
+      sp.height = 64;
       this.thiefContainer.addChild(sp);
     }
 
+    this.thiefContainer.addChild(this.thiefRing);
+
+    // Bottom bold crimson action pill
+    const actPill = new Graphics();
+    actPill
+      .roundRect(-64, 38, 128, 23, 7)
+      .fill({ color: 0xb91c1c })
+      .stroke({ color: 0xfef08a, width: 1.6 });
+    this.thiefContainer.addChild(actPill);
+
     this.thiefHpText = new Text({
-      text: '拍小偷 3/3',
+      text: '点我拍飞 (3/3)',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 14,
+        fontSize: 13,
         fontWeight: '900',
-        fill: 0xb91c1c,
+        fill: 0xfef9c3,
       },
     });
     this.thiefHpText.anchor.set(0.5);
-    this.thiefHpText.position.set(0, 42);
+    this.thiefHpText.position.set(0, 49);
     this.thiefContainer.addChild(this.thiefHpText);
   }
 
@@ -319,20 +358,64 @@ export class UpperStreetView {
     this.animClock += dt;
     this.lastCustomersSnapshot = state.customers;
 
-    // 1. Left-Pillar Creeping Thief animation & 2.8s steal countdown arc
+    // 1. Left-Pillar Creeping Thief Wanted plaque, hit-recoil shake, 5.2s steal bar & animated dashed line to target coins!
+    this.thiefLinkLayer.clear();
     this.thiefContainer.visible = state.thief.active;
     if (state.thief.active) {
-      this.thiefContainer.x = 72 + Math.sin(this.animClock * 10) * 6;
-      this.thiefContainer.y = 224 + Math.sin(this.animClock * 14) * 3;
-      this.thiefHpText.text = `拍小偷 ${state.thief.hp}/${state.thief.maxHp}`;
+      if (this.thiefLastHp > 0 && state.thief.hp < this.thiefLastHp) {
+        this.thiefShakeTimer = 0.22;
+      }
+      this.thiefLastHp = state.thief.hp;
+      if (this.thiefShakeTimer > 0) {
+        this.thiefShakeTimer = Math.max(0, this.thiefShakeTimer - dt);
+      }
+
+      const recoilX = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 90) * 10 : 0;
+      const recoilY = this.thiefShakeTimer > 0 ? Math.cos(this.animClock * 75) * 6 : 0;
+      this.thiefContainer.x = 86 + Math.sin(this.animClock * 9) * 5 + recoilX;
+      this.thiefContainer.y = 214 + Math.sin(this.animClock * 13) * 2.5 + recoilY;
+      this.thiefContainer.rotation = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 70) * 0.14 : 0;
+
+      this.thiefHpText.text = `点我拍飞 (${state.thief.hp}/${state.thief.maxHp})`;
       this.thiefRing.clear();
-      const ratio = Math.max(0, Math.min(1, state.thief.stealTimer / 2.8));
+      const ratio = Math.max(0, Math.min(1, state.thief.stealTimer / 5.2));
+      this.thiefRing.roundRect(-60, 26, 120, 9, 4).fill({ color: 0xd4c7af });
       this.thiefRing
-        .roundRect(-44, 28, 88, 7, 3)
-        .fill({ color: 0xd4c7af });
-      this.thiefRing
-        .roundRect(-44, 28, Math.max(4, 88 * ratio), 7, 3)
-        .fill({ color: 0xb91c1c });
+        .roundRect(-60, 26, Math.max(5, 120 * ratio), 9, 4)
+        .fill({ color: ratio > 0.35 ? 0xd97706 : 0xb91c1c });
+
+      // Animated dashed crimson-and-yellow steal-reach line pointing from Thief to targeted coin pile!
+      const targetPile =
+        state.coinPiles.find((p) => p.id === state.thief.targetCoinId) ?? state.coinPiles[0];
+      if (targetPile) {
+        const sx = this.thiefContainer.x + 56;
+        const sy = this.thiefContainer.y + 18;
+        const tx = Math.round(76 + targetPile.xRatio * 598);
+        const ty = 286;
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const dashStep = 18;
+        const shift = (this.animClock * 84) % dashStep;
+        for (let d = shift; d < dist - 8; d += dashStep) {
+          const dEnd = Math.min(dist - 4, d + 10);
+          const x1 = sx + (dx * d) / dist;
+          const y1 = sy + (dy * d) / dist;
+          const x2 = sx + (dx * dEnd) / dist;
+          const y2 = sy + (dy * dEnd) / dist;
+          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xb91c1c, width: 5, alpha: 0.92 });
+          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xfde047, width: 2.2, alpha: 0.95 });
+        }
+        const dangerPulse = 0.45 + 0.55 * Math.abs(Math.sin(this.animClock * 11));
+        this.thiefLinkLayer
+          .circle(tx, ty, 30 + dangerPulse * 7)
+          .fill({ color: 0xb91c1c, alpha: 0.22 * dangerPulse })
+          .stroke({ color: 0xef4444, width: 3.4, alpha: dangerPulse });
+      }
+    } else {
+      this.thiefLastHp = -1;
+      this.thiefShakeTimer = 0;
+      this.thiefContainer.rotation = 0;
     }
 
     const slotCount = state.customers.length;

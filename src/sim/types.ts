@@ -287,7 +287,7 @@ export interface WorkbenchState {
 }
 
 export interface NearThumbBoostPrompt {
-  kind: 'EXTINGUISH' | 'GOLDEN_SIZZLE' | 'AERIAL_RELAY';
+  kind: 'EXTINGUISH' | 'WHACK_THIEF' | 'GOLDEN_SIZZLE' | 'AERIAL_RELAY';
   label: string;
   sublabel: string;
   stationKey?: string;
@@ -444,6 +444,8 @@ export interface StageState {
   // Active tutorial hint
   activeTutorial: TutorialPrompt | null;
   completedTutorials: Set<string>;
+  // Online 2P co-op disconnect fallback flag (enables autonomous AI on AI_OR_P2 when Guest drops mid-match)
+  coopPartnerDisconnected?: boolean;
   // Final settlement
   outcome: StageOutcome | null;
 }

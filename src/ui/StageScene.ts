@@ -16,15 +16,17 @@ import {
   type DragPayload,
   type SauceTrayKey,
 } from '@render/WorkbenchView';
+import type { CoopNetworkSession } from '@net/CoopClient';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
-import type { StageOutcome } from '@sim/types';
+import type { SimCommand, SimEvent, StageOutcome } from '@sim/types';
 import {
   CRAFT_FONT,
   CRAFT_PALETTE,
   createCraftButton,
   createCraftModal,
   drawDashedRect,
+  fitTextWidth,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
 import { buildLevelLeaderboardOverlay } from './LeaderboardModal';
@@ -77,9 +79,17 @@ export class StageScene {
   private readonly vfxView: VfxLayerView;
 
   private readonly hudLayer = new Container();
+  private readonly coopBanner = new Container();
   private readonly tutorialBanner = new Container();
   private readonly dragGhostLayer = new Container();
   private readonly modalLayer = new Container();
+
+  private readonly coopSession: CoopNetworkSession | null;
+  private isOnlineCoop: boolean;
+  private isCoopGuest: boolean;
+  private coopSnapshotAccum = 0;
+  private pendingCoopEvents: SimEvent[] = [];
+  private coopBannerText: Text | null = null;
 
   private scoreText!: Text;
   private timerText!: Text;
@@ -116,18 +126,24 @@ export class StageScene {
     this.atlases = atlases;
     this.audio = audio;
     this.cloudSync = cloudSync;
-    this.speedMultiplier = cloudSync.getProfile().preferredSpeed;
+    this.coopSession = config.coopSession ?? null;
+    this.isOnlineCoop = Boolean(this.coopSession);
+    this.isCoopGuest = Boolean(this.coopSession && !this.coopSession.isHost());
+    this.speedMultiplier = this.isOnlineCoop ? 1 : cloudSync.getProfile().preferredSpeed;
     this.config = config;
     this.callbacks = callbacks;
 
     this.sim = new StageSimulation(catalog, saveStore.getState(), config);
+    if (this.isOnlineCoop) {
+      this.sim.state.activeControlledId = this.isCoopGuest ? 'AI_OR_P2' : 'P1';
+    }
 
     this.upperView = new UpperStreetView(catalog, atlases, {
       onTapCustomerSlot: (slotIdx) => this.handleQuickTapCustomer(slotIdx),
       onBonkBeggar: (slotIdx) =>
-        this.sim.dispatch({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
-      onSwipeCoins: (coinId) => this.sim.dispatch({ type: 'UPPER_SWIPE_COINS', coinId }),
-      onWhackThief: () => this.sim.dispatch({ type: 'UPPER_WHACK_THIEF' }),
+        this.dispatchCommand({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
+      onSwipeCoins: (coinId) => this.dispatchCommand({ type: 'UPPER_SWIPE_COINS', coinId }),
+      onWhackThief: () => this.dispatchCommand({ type: 'UPPER_WHACK_THIEF' }),
     });
 
     const hasTruckSplit = Boolean(
@@ -143,13 +159,13 @@ export class StageScene {
       hasTruckSplit,
       {
         onSmartDispatch: (gx, gy) =>
-          this.sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: gx, y: gy }),
+          this.dispatchCommand({ type: 'KITCHEN_SMART_DISPATCH', x: gx, y: gy }),
         onSwipeDash: (dirX, dirY) =>
-          this.sim.dispatch({ type: 'DOUBLE_TAP_DASH', dirX, dirY }),
+          this.dispatchCommand({ type: 'DOUBLE_TAP_DASH', dirX, dirY }),
         onThrowRaw: (gx, gy) =>
-          this.sim.dispatch({ type: 'THROW_RAW', targetX: gx, targetY: gy }),
-        onSpitSwipeStroke: () => this.sim.dispatch({ type: 'SPIT_SWIPE_STROKE' }),
-        onSwapActor: () => this.sim.dispatch({ type: 'SWAP_CONTROLLED_ACTOR' }),
+          this.dispatchCommand({ type: 'THROW_RAW', targetX: gx, targetY: gy }),
+        onSpitSwipeStroke: () => this.dispatchCommand({ type: 'SPIT_SWIPE_STROKE' }),
+        onSwapActor: () => this.dispatchCommand({ type: 'SWAP_CONTROLLED_ACTOR' }),
       },
     );
 
@@ -159,21 +175,21 @@ export class StageScene {
       this.sim.unlockedRecipes,
       this.sim.mods,
       {
-        onTapMat: () => this.sim.dispatch({ type: 'WB_TAP_MAT' }),
-        onTapTray: (tray) => this.sim.dispatch({ type: 'WB_TAP_TRAY', tray }),
-        onDrizzleSauce: (sauce) => this.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: sauce }),
-        onSwipeRoll: () => this.sim.dispatch({ type: 'WB_SWIPE_ROLL' }),
-        onPackageWrap: (slotIndex) => this.sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex }),
+        onTapMat: () => this.dispatchCommand({ type: 'WB_TAP_MAT' }),
+        onTapTray: (tray) => this.dispatchCommand({ type: 'WB_TAP_TRAY', tray }),
+        onDrizzleSauce: (sauce) => this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce }),
+        onSwipeRoll: () => this.dispatchCommand({ type: 'WB_SWIPE_ROLL' }),
+        onPackageWrap: (slotIndex) => this.dispatchCommand({ type: 'WB_PACKAGE_WRAP', slotIndex }),
         onAutoServeWrap: (wrapSource) =>
-          this.sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource }),
+          this.dispatchCommand({ type: 'WB_AUTO_SERVE_WRAP', wrapSource }),
         onAutoServeSide: (side) =>
-          this.sim.dispatch({ type: 'WB_AUTO_SERVE_SIDE', side }),
+          this.dispatchCommand({ type: 'WB_AUTO_SERVE_SIDE', side }),
         onSendToGrill: (slotIndex) =>
-          this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
+          this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
         onFeedOldMan: (slotIndex) =>
-          this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
+          this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
         onTriggerNearThumbBoost: () =>
-          this.sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
+          this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
         onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
       },
     );
@@ -186,6 +202,7 @@ export class StageScene {
       this.workbenchView.view,
       this.vfxView.view,
       this.hudLayer,
+      this.coopBanner,
       this.tutorialBanner,
       this.sauceTrailGfx,
       this.dragGhostLayer,
@@ -193,8 +210,10 @@ export class StageScene {
     );
 
     this.buildTopHud();
+    this.buildCoopBanner();
     this.buildTutorialBanner();
     this.bindGlobalDrag();
+    this.bindCoopSession();
 
     // Desktop keyboard accessibility (WASD/Arrows + Space + Shift dash)
     this.handleKeyDown = (e: KeyboardEvent) => {
@@ -205,7 +224,7 @@ export class StageScene {
       ) {
         this.keysDown.add(e.code);
       } else if (e.code === 'Space' || e.code === 'Enter') {
-        this.sim.dispatch({ type: 'ACTION_BUTTON' });
+        this.dispatchCommand({ type: 'ACTION_BUTTON' });
       } else if (e.code === 'KeyF') {
         this.cycleSpeedMultiplier();
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
@@ -218,13 +237,13 @@ export class StageScene {
               : actor.facing === 'N'
                 ? [0, -1]
                 : [0, 1];
-        this.sim.dispatch({ type: 'DOUBLE_TAP_DASH', dirX: dir[0]!, dirY: dir[1]! });
+        this.dispatchCommand({ type: 'DOUBLE_TAP_DASH', dirX: dir[0]!, dirY: dir[1]! });
       }
     };
     this.handleKeyUp = (e: KeyboardEvent) => {
       this.keysDown.delete(e.code);
       if (this.keysDown.size === 0) {
-        this.sim.dispatch({ type: 'JOYSTICK_MOVE', dx: 0, dy: 0 });
+        this.dispatchCommand({ type: 'JOYSTICK_MOVE', dx: 0, dy: 0 });
       }
     };
     window.addEventListener('keydown', this.handleKeyDown);
@@ -260,7 +279,122 @@ export class StageScene {
     return root;
   }
 
+  private tagActorCommand(cmd: SimCommand, actorId: 'P1' | 'AI_OR_P2'): SimCommand {
+    switch (cmd.type) {
+      case 'TAP_TILE':
+      case 'KITCHEN_SMART_DISPATCH':
+      case 'DOUBLE_TAP_DASH':
+      case 'JOYSTICK_MOVE':
+      case 'ACTION_BUTTON':
+      case 'THROW_RAW':
+        return { ...cmd, actorId };
+      default:
+        return cmd;
+    }
+  }
+
+  private dispatchCommand(cmd: SimCommand): void {
+    if (this.isOnlineCoop && this.coopSession) {
+      const localActor: 'P1' | 'AI_OR_P2' = this.isCoopGuest ? 'AI_OR_P2' : 'P1';
+      const tagged = this.tagActorCommand(cmd, localActor);
+      if (this.isCoopGuest) {
+        this.coopSession.sendCommand(tagged);
+        return;
+      }
+      this.sim.dispatch(tagged);
+      return;
+    }
+    this.sim.dispatch(cmd);
+  }
+
+  private bindCoopSession(): void {
+    if (!this.coopSession) return;
+    this.coopSession.setMatchHandlers({
+      onRemoteCommand: (cmd) => {
+        if (this.isCoopGuest) return;
+        const tagged = this.tagActorCommand(cmd, 'AI_OR_P2');
+        this.sim.dispatch(tagged);
+      },
+      onSnapshot: (snap, remoteEvents) => {
+        if (!this.isCoopGuest) return;
+        this.sim.applyCoopFullSnapshot(snap);
+        this.processSimEvents(remoteEvents);
+      },
+      onEmote: (_role, name, text) => {
+        this.vfxView.spawnFloatingText(375, 138, `${name}：${text}`, 0xfde047);
+      },
+      onPeerLeft: (_role, name) => {
+        if (!this.isCoopGuest) {
+          this.sim.setCoopPartnerDisconnected(true);
+          this.vfxView.spawnFloatingText(375, 150, `搭档 ${name} 暂离，红帽厨师已自动接管!`, 0xfde047);
+          if (this.coopBannerText) {
+            this.coopBannerText.text = `联机房 ${this.coopSession?.roomCode ?? ''} · 红帽搭档AI代打中`;
+            fitTextWidth(this.coopBannerText, 404);
+          }
+        } else {
+          this.isCoopGuest = false;
+          this.isOnlineCoop = false;
+          this.sim.setCoopPartnerDisconnected(true);
+          this.vfxView.spawnFloatingText(375, 150, `房主 ${name} 断开，已无缝切至本地续玩`, 0xfde047);
+          if (this.coopBannerText) {
+            this.coopBannerText.text = '联机已断开 · 本地双厨继续营业';
+            fitTextWidth(this.coopBannerText, 404);
+          }
+        }
+      },
+      onDisconnected: () => {
+        if (this.isCoopGuest) {
+          this.isCoopGuest = false;
+          this.isOnlineCoop = false;
+          this.sim.setCoopPartnerDisconnected(true);
+          this.vfxView.spawnFloatingText(375, 150, '网络波动断开，已自动切至本地双厨续玩', 0xfde047);
+        } else if (this.isOnlineCoop) {
+          this.sim.setCoopPartnerDisconnected(true);
+        }
+      },
+    });
+  }
+
+  private buildCoopBanner(): void {
+    if (!this.isOnlineCoop || !this.coopSession) {
+      this.coopBanner.visible = false;
+      return;
+    }
+    this.coopBanner.position.set(165, 80);
+    const bg = new Graphics();
+    bg.roundRect(0, 0, 420, 28, 9)
+      .fill({ color: 0x231710, alpha: 0.9 })
+      .stroke({ color: 0xf5c542, width: 1.8 });
+    this.coopBanner.addChild(bg);
+
+    const roleLabel = this.isCoopGuest ? '红帽搭档（右岛）' : '白帽主厨（左岛）';
+    const partnerName = this.coopSession.getPartner()?.name;
+    const labelText = partnerName
+      ? `联机房 ${this.coopSession.roomCode} · 你操控：${roleLabel} · 搭档：${partnerName}`
+      : `联机房 ${this.coopSession.roomCode} · 你操控：${roleLabel}`;
+    const txt = new Text({
+      text: labelText,
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 13,
+        fontWeight: '900',
+        fill: 0xfef08a,
+      },
+    });
+    txt.anchor.set(0.5);
+    txt.position.set(210, 14);
+    fitTextWidth(txt, 404);
+    this.coopBannerText = txt;
+    this.coopBanner.addChild(txt);
+    this.coopBanner.visible = true;
+  }
+
   private cycleSpeedMultiplier(): void {
+    if (this.isOnlineCoop) {
+      this.audio.playSfx('SFX_UI_LOCKED');
+      this.vfxView.spawnFloatingText(375, 118, '在线双人联机锁定 1x 同步节奏', 0xfde047);
+      return;
+    }
     const next: GameplaySpeedMult =
       this.speedMultiplier === 1 ? 1.5 : this.speedMultiplier === 1.5 ? 2 : 1;
     this.speedMultiplier = next;
@@ -297,7 +431,13 @@ export class StageScene {
     this.speedBtnContainer.addChild(bg);
 
     const lbl = new Text({
-      text: mult === 2 ? '2x 极速' : mult === 1.5 ? '1.5x 速' : '1x 常速',
+      text: this.isOnlineCoop
+        ? '1x 联机'
+        : mult === 2
+          ? '2x 极速'
+          : mult === 1.5
+            ? '1.5x 速'
+            : '1x 常速',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 16,
@@ -456,7 +596,7 @@ export class StageScene {
           this.sauceTrailGfx.circle(local.x, local.y, 6).fill({ color: col, alpha: 0.88 });
           if (!this.sauceDrizzledInDrag) {
             this.sauceDrizzledInDrag = true;
-            this.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: this.activeDrag.sauce });
+            this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: this.activeDrag.sauce });
           }
         }
         return;
@@ -496,7 +636,7 @@ export class StageScene {
           dropY >= oz.y - 24 &&
           dropY <= oz.y + oz.h + 24
         ) {
-          this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: slotIdx });
+          this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: slotIdx });
           return;
         }
 
@@ -509,7 +649,7 @@ export class StageScene {
             dropY <= grz.y + grz.h + 20) ||
           (dropY >= 340 && dropY <= 620)
         ) {
-          this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
+          this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
           return;
         }
       }
@@ -523,13 +663,13 @@ export class StageScene {
         );
         if (slot !== null) {
           if (payload.kind === 'wrap') {
-            this.sim.dispatch({
+            this.dispatchCommand({
               type: 'WB_SERVE_WRAP',
               customerSlot: slot,
               wrapSource: payload.source,
             });
           } else {
-            this.sim.dispatch({
+            this.dispatchCommand({
               type: 'WB_SERVE_SIDE',
               customerSlot: slot,
               side: payload.side,
@@ -546,7 +686,7 @@ export class StageScene {
   private handleQuickTapCustomer(slotIndex: number): void {
     const wb = this.sim.state.workbench;
     if (wb.activeWrap?.rolled && !wb.activeWrap.burned) {
-      this.sim.dispatch({
+      this.dispatchCommand({
         type: 'WB_SERVE_WRAP',
         customerSlot: slotIndex,
         wrapSource: 'active',
@@ -554,7 +694,7 @@ export class StageScene {
       return;
     }
     if (wb.stagingSlots[0] && !wb.stagingSlots[0].burned) {
-      this.sim.dispatch({
+      this.dispatchCommand({
         type: 'WB_SERVE_WRAP',
         customerSlot: slotIndex,
         wrapSource: 'staging0',
@@ -562,7 +702,7 @@ export class StageScene {
       return;
     }
     if (wb.stagingSlots[1] && !wb.stagingSlots[1].burned) {
-      this.sim.dispatch({
+      this.dispatchCommand({
         type: 'WB_SERVE_WRAP',
         customerSlot: slotIndex,
         wrapSource: 'staging1',
@@ -570,28 +710,8 @@ export class StageScene {
     }
   }
 
-  public update(dt: number): void {
-    if (this.keysDown.size > 0) {
-      let dx = 0;
-      let dy = 0;
-      if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) dx -= 1;
-      if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) dx += 1;
-      if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) dy -= 1;
-      if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) dy += 1;
-      if (dx !== 0 || dy !== 0) {
-        this.sim.dispatch({ type: 'JOYSTICK_MOVE', dx, dy });
-      }
-    }
-
-    const mult = this.speedMultiplier;
-    const subSteps = mult > 1 ? 2 : 1;
-    const simDt = (dt * mult) / subSteps;
-    for (let i = 0; i < subSteps; i++) {
-      this.sim.tick(simDt);
-    }
-    const events = this.sim.drainEvents();
+  private processSimEvents(events: readonly SimEvent[]): void {
     const st = this.sim.state;
-
     for (const ev of events) {
       switch (ev.type) {
         case 'SFX':
@@ -664,6 +784,42 @@ export class StageScene {
           break;
       }
     }
+  }
+
+  public update(dt: number): void {
+    if (this.keysDown.size > 0) {
+      let dx = 0;
+      let dy = 0;
+      if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) dx -= 1;
+      if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) dx += 1;
+      if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) dy -= 1;
+      if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) dy += 1;
+      if (dx !== 0 || dy !== 0) {
+        this.dispatchCommand({ type: 'JOYSTICK_MOVE', dx, dy });
+      }
+    }
+
+    if (!this.isCoopGuest) {
+      const mult = this.isOnlineCoop ? 1 : this.speedMultiplier;
+      const subSteps = mult > 1 ? 2 : 1;
+      const simDt = (dt * mult) / subSteps;
+      for (let i = 0; i < subSteps; i++) {
+        this.sim.tick(simDt);
+      }
+      const events = this.sim.drainEvents();
+      this.processSimEvents(events);
+
+      if (this.isOnlineCoop && this.coopSession?.isConnected()) {
+        if (events.length > 0) this.pendingCoopEvents.push(...events);
+        this.coopSnapshotAccum += dt;
+        if (this.coopSnapshotAccum >= 0.066 || events.some((e) => e.type === 'STAGE_FINISHED')) {
+          this.coopSnapshotAccum = 0;
+          this.coopSession.sendSnapshot(this.sim.exportCoopFullSnapshot(), this.pendingCoopEvents);
+          this.pendingCoopEvents = [];
+        }
+      }
+    }
+    const st = this.sim.state;
 
     const starTarget = this.sim.levelSpec?.stars.star1 ?? 300;
     this.scoreText.text =
@@ -682,6 +838,7 @@ export class StageScene {
     if (st.activeTutorial) {
       this.tutorialBanner.visible = true;
       this.tutorialText.text = st.activeTutorial.text;
+      fitTextWidth(this.tutorialText, 504);
     } else {
       this.tutorialBanner.visible = false;
     }
@@ -706,19 +863,25 @@ export class StageScene {
   }
 
   private openPauseAndRecipes(): void {
-    this.sim.dispatch({ type: 'SET_PAUSED', paused: true });
+    if (!this.isOnlineCoop) {
+      this.sim.dispatch({ type: 'SET_PAUSED', paused: true });
+    }
     this.audio.setAlertDucking(true);
     this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
     const resumeStage = () => {
       this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-      this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
+      if (!this.isOnlineCoop) {
+        this.sim.dispatch({ type: 'SET_PAUSED', paused: false });
+      }
       this.audio.setAlertDucking(this.anyAlertActive);
     };
 
     const shell = createCraftModal({
       title: `暂停 · ${this.sim.state.levelId} 菜谱速查`,
-      subtitle: '局内倒计时已冻结，合上后立即恢复营业',
+      subtitle: this.isOnlineCoop
+        ? '在线双人联机中，合上窗口继续与搭档配合作战'
+        : '局内倒计时已冻结，合上后立即恢复营业',
       width: 650,
       height: 868,
       onClose: resumeStage,
@@ -739,12 +902,13 @@ export class StageScene {
       )
       .join('\n');
 
+    const compactRecipes = recipes.length > 7;
     const body = new Text({
       text: lines,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 17,
-        lineHeight: 28,
+        fontSize: compactRecipes ? 14 : 16.5,
+        lineHeight: compactRecipes ? 21 : 27,
         fill: CRAFT_PALETTE.espresso,
         wordWrap: true,
         wordWrapWidth: 576,
@@ -752,6 +916,9 @@ export class StageScene {
       },
     });
     body.position.set(0, 8);
+    if (body.height > 416) {
+      body.scale.set(416 / body.height);
+    }
     shell.content.addChild(body);
 
     // Quick BGM & SFX toggle strip right inside pause modal
@@ -917,6 +1084,7 @@ export class StageScene {
   public destroy(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    this.coopSession?.close();
     this.audio.setBgmSpeedMultiplier(1);
     this.audio.setAlertDucking(false);
     this.dioramaView.destroy();

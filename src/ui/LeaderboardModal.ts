@@ -9,6 +9,7 @@ import {
   createCraftButton,
   createCraftModal,
   drawDashedRect,
+  parseBossStageTitle,
 } from './CraftComponents';
 
 export interface LeaderboardModalOptions {
@@ -48,8 +49,9 @@ export function buildLevelLeaderboardOverlay(opts: LeaderboardModalOptions): Con
       return { title: '双人同屏 · 英雄榜', sub: '双人协作厨房全球最高得分排行' };
     }
     const spec = catalog.levelById.get(lvlId);
+    const clean = spec ? parseBossStageTitle(spec.title).cleanTitle : '关卡排行';
     return {
-      title: `${lvlId} · ${spec?.title ?? '关卡排行'}`,
+      title: `${lvlId} · ${clean}`,
       sub: spec
         ? `三星目标 ${spec.stars.star3} 分 · 云端实时更新个人最佳战绩`
         : '本关全球摊主最高得分排行',

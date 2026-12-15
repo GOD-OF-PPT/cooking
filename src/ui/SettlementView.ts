@@ -10,6 +10,8 @@ import {
   createCraftButton,
   drawBrassBrad,
   drawDashedRect,
+  fitTextWidth,
+  parseBossStageTitle,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
 
@@ -174,10 +176,12 @@ export class SettlementView {
     });
     titleTxt.anchor.set(0.5);
     titleTxt.position.set(cardW / 2, signY + 37);
+    fitTextWidth(titleTxt, signW - 36);
     this.panel.addChild(titleTxt);
 
+    const cleanLevelTitle = parseBossStageTitle(levelTitle).cleanTitle;
     const subTxt = new Text({
-      text: `${levelId} · ${levelTitle}`,
+      text: `${levelId} · ${cleanLevelTitle}`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 18,
@@ -187,6 +191,7 @@ export class SettlementView {
     });
     subTxt.anchor.set(0.5);
     subTxt.position.set(cardW / 2, 128);
+    fitTextWidth(subTxt, cardW - 88);
     this.panel.addChild(subTxt);
 
     // 5. Hero Diorama Medal Theater (`Y: 146..364`)
@@ -327,6 +332,7 @@ export class SettlementView {
     });
     this.rankRibbonText.anchor.set(0.5);
     this.rankRibbonText.position.set(lbBarW / 2, 24);
+    fitTextWidth(this.rankRibbonText, lbBarW - 28);
     lbBar.addChild(this.rankRibbonText);
 
     if (this.cfg.onOpenLeaderboard) {
@@ -341,9 +347,10 @@ export class SettlementView {
 
     // 8. Ergonomic 2-Tier Decision Action Deck (`Y: 886..1050`)
     const primaryW = cardW - 60;
+    const nextClean = nextLevel ? parseBossStageTitle(nextLevel.title).cleanTitle : '';
     const primaryLabel =
       nextLevel && outcome.stars >= 1
-        ? `挑战下一关 · ${nextLevel.id} ${nextLevel.title}`
+        ? `挑战下一关 · ${nextLevel.id} ${nextClean}`
         : mode === 'endless'
           ? '再来一局无尽冲刺'
           : outcome.stars === 0
@@ -503,6 +510,7 @@ export class SettlementView {
     });
     hintTxt.anchor.set(0.5);
     hintTxt.position.set(cardW / 2, y + 70);
+    fitTextWidth(hintTxt, cardW - 72);
     this.panel.addChild(hintTxt);
   }
 
@@ -811,6 +819,7 @@ export class SettlementView {
     } else {
       this.rankRibbonText.text = `${lvl} 英雄榜：战绩已本地保存  [点此查看本关榜单 ▶]`;
     }
+    fitTextWidth(this.rankRibbonText, 594);
   }
 
   public destroy(): void {

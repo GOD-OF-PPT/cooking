@@ -407,7 +407,8 @@ export function tickCustomersAndThief(
     if (th.stunTimer > 0) {
       th.stunTimer = Math.max(0, th.stunTimer - dt);
     } else if (!th.active) {
-      if (state.coinPiles.length > 0 && rng.next() < dt * 0.14) {
+      const eligiblePiles = state.coinPiles.filter((p) => p.age >= 2.6);
+      if (eligiblePiles.length > 0 && rng.next() < dt * 0.14) {
         if (mods.securityAutoSweepLv2) {
           // Lv2 laser security auto-zaps thief & awards +15 bounty!
           state.collectedGold += 15;
@@ -426,20 +427,37 @@ export function tickCustomersAndThief(
           th.active = true;
           th.hp = mods.securityKnockLv1 ? 1 : 3;
           th.maxHp = th.hp;
-          th.stealTimer = 2.8;
-          th.targetCoinId = state.coinPiles[0]?.id ?? null;
-          events.push({ type: 'SFX', cue: 'SFX_OVERCOOK_BEEP' });
+          th.stealTimer = 5.2;
+          th.targetCoinId = eligiblePiles[0]!.id;
+          events.push({ type: 'SFX', cue: 'SFX_GIMMICK_WARN' });
           events.push({
             type: 'FLOATING_TEXT',
             zone: 'upper',
-            x: 140,
-            y: 225,
-            text: '小偷伸手摸金币！连点拍飞！',
+            x: 250,
+            y: 215,
+            text: '小偷盯上柜台金币！快点【拍飞摸金贼】或划收金币!',
             color: 0xfca5a5,
           });
         }
       }
+    } else if (state.coinPiles.length === 0) {
+      // Counter coins were all swept -> Thief is foiled immediately!
+      th.active = false;
+      th.targetCoinId = null;
+      th.stunTimer = 9.0;
+      events.push({ type: 'SFX', cue: 'SFX_COIN_SWEEP' });
+      events.push({
+        type: 'FLOATING_TEXT',
+        zone: 'upper',
+        x: 190,
+        y: 220,
+        text: '金币已收光！小偷扑空溜走!',
+        color: 0x86efac,
+      });
     } else {
+      if (!state.coinPiles.some((p) => p.id === th.targetCoinId)) {
+        th.targetCoinId = state.coinPiles[0]!.id;
+      }
       th.stealTimer -= dt;
       if (th.stealTimer <= 0) {
         // Steals up to 60 gold from target coin pile if still present!
@@ -450,16 +468,18 @@ export function tickCustomersAndThief(
           const taken = Math.min(60, stolen.amount);
           stolen.amount -= taken;
           if (stolen.amount <= 0) state.coinPiles.splice(stealIdx, 1);
+          events.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
           events.push({
             type: 'FLOATING_TEXT',
             zone: 'upper',
-            x: 160,
+            x: 240,
             y: 255,
-            text: `被顺走 ${taken} 金币！记得勤扫币`,
+            text: `被小偷顺走 ${taken} 币！点【拍飞摸金贼】或及时收币防盗`,
             color: 0xef4444,
           });
         }
         th.active = false;
+        th.targetCoinId = null;
         th.stunTimer = 10.0;
       }
     }

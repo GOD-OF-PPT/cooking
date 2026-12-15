@@ -24,7 +24,8 @@
       "@audio/*": ["src/audio/*"],
       "@render/*": ["src/render/*"],
       "@ui/*": ["src/ui/*"],
-      "@sim/*": ["src/sim/*"]
+      "@sim/*": ["src/sim/*"],
+      "@net/*": ["src/net/*"]
     }
   },
   "include": ["src", "server", "tests", "vite.config.ts"]

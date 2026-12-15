@@ -82,6 +82,31 @@ export function setCraftUiTapAudioHook(hook: (() => void) | null): void {
   craftUiTapAudioHook = hook;
 }
 
+/** Scales a Pixi Text down proportionally whenever it exceeds maxWidth (zero clipped/overflowing labels!). */
+export function fitTextWidth(txt: Text, maxWidth: number): void {
+  txt.scale.set(1);
+  if (maxWidth > 0 && txt.width > maxWidth) {
+    txt.scale.set(maxWidth / txt.width);
+  }
+}
+
+/** Extracts redundant Boss prefix brackets (e.g. `【第1章Boss】`) into a clean pill badge + short title. */
+export function parseBossStageTitle(title: string): {
+  isBoss: boolean;
+  badge: string | null;
+  cleanTitle: string;
+} {
+  const m = title.match(/^【([^】]+)】\s*(.+)$/);
+  if (m && m[1] && m[2]) {
+    return {
+      isBoss: /boss/i.test(m[1]),
+      badge: m[1].includes('终极') ? '终极BOSS' : 'BOSS',
+      cleanTitle: m[2].trim(),
+    };
+  }
+  return { isBoss: false, badge: null, cleanTitle: title.trim() };
+}
+
 export interface CraftButtonOptions {
   label: string;
   width: number;
@@ -162,6 +187,7 @@ export function createCraftButton(opts: CraftButtonOptions): Container {
   });
   txt.anchor.set(0.5);
   txt.position.set(width / 2, showBrad ? height / 2 + 5 : height / 2);
+  fitTextWidth(txt, Math.max(24, width - 22));
   body.addChild(txt);
 
   if (disabled) {
@@ -261,6 +287,7 @@ export function createCraftModal(opts: {
     },
   });
   titleText.position.set(42, 34);
+  fitTextWidth(titleText, Math.max(120, width - 208));
   panel.addChild(titleText);
 
   if (opts.subtitle) {
@@ -268,14 +295,12 @@ export function createCraftModal(opts: {
       text: opts.subtitle,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 17,
+        fontSize: 16,
         fill: CRAFT_PALETTE.espressoMuted,
-        wordWrap: true,
-        wordWrapWidth: width - 204,
-        breakWords: true,
       },
     });
-    sub.position.set(42, 74);
+    sub.position.set(42, 76);
+    fitTextWidth(sub, Math.max(120, width - 208));
     panel.addChild(sub);
   }
 

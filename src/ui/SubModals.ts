@@ -12,8 +12,11 @@ import {
   createCraftButton,
   createCraftModal,
   drawDashedRect,
+  fitTextWidth,
+  parseBossStageTitle,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
+import { CoopLobbyModal } from './CoopLobbyModal';
 import { buildLevelLeaderboardOverlay } from './LeaderboardModal';
 
 const CHAPTER_META: ReadonlyArray<{ chapter: number; short: string; tagline: string; prop: string }> = [
@@ -96,6 +99,7 @@ export class ModalRouter {
   private readonly onStartStage: (config: StageConfig) => void;
 
   private activeModal: Container | null = null;
+  private activeCoopLobby: CoopLobbyModal | null = null;
   private selectedChapter = 1;
   private selectedLevelId = '1-1';
   private selectedBranch: UpgradeBranchId = 'UPG_MEAT';
@@ -141,6 +145,10 @@ export class ModalRouter {
   }
 
   public closeCurrent(silent = false): void {
+    if (this.activeCoopLobby) {
+      this.activeCoopLobby.dispose(true);
+      this.activeCoopLobby = null;
+    }
     if (!this.activeModal) return;
     this.layer.removeChild(this.activeModal);
     this.activeModal.destroy({ children: true });
@@ -379,16 +387,38 @@ export class ModalRouter {
       card.addChild(sp);
     }
 
+    const parsedTitle = parseBossStageTitle(lvl.title);
+    let titleStartX = 154;
+    if (parsedTitle.badge || lvl.is_boss) {
+      const badgeLabel = parsedTitle.badge ?? 'BOSS';
+      const badgeW = badgeLabel.length > 4 ? 86 : 62;
+      const bBg = new Graphics();
+      bBg
+        .roundRect(154, 24, badgeW, 30, 8)
+        .fill({ color: 0xb91c1c })
+        .stroke({ color: 0xfef08a, width: 1.8 });
+      const bTxt = new Text({
+        text: badgeLabel,
+        style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '900', fill: 0xfbf7ee },
+      });
+      bTxt.anchor.set(0.5);
+      bTxt.position.set(154 + badgeW / 2, 39);
+      fitTextWidth(bTxt, badgeW - 10);
+      card.addChild(bBg, bTxt);
+      titleStartX = 154 + badgeW + 10;
+    }
+
     const stageTitle = new Text({
-      text: `${lvl.id} · ${lvl.title}`,
+      text: `${lvl.id} · ${parsedTitle.cleanTitle}`,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 27,
+        fontSize: 25,
         fontWeight: '900',
         fill: CRAFT_PALETTE.espresso,
       },
     });
-    stageTitle.position.set(154, 22);
+    stageTitle.position.set(titleStartX, 24);
+    fitTextWidth(stageTitle, contentW - titleStartX - 20);
     card.addChild(stageTitle);
 
     // Time pill + First-Clear Chest pill
@@ -403,11 +433,12 @@ export class ModalRouter {
       style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
     });
     timeTxt.position.set(190, 69);
+    fitTextWidth(timeTxt, 92);
     card.addChild(timePill, timeTxt);
 
     const chestPill = new Graphics();
     chestPill
-      .roundRect(298, 62, 198, 34, 9)
+      .roundRect(298, 62, 206, 34, 9)
       .fill({ color: 0xfbf0d4 })
       .stroke({ color: 0xc98b2c, width: 1.5 });
     card.addChild(chestPill);
@@ -425,6 +456,7 @@ export class ModalRouter {
       style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
     });
     chestTxt.position.set(336, 69);
+    fitTextWidth(chestTxt, 160);
     card.addChild(chestTxt);
 
     // 3-Star Score Targets Row with real felt star sprites
@@ -455,6 +487,7 @@ export class ModalRouter {
         style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
       });
       lbl.position.set(gx + 39, 120);
+      fitTextWidth(lbl, 92);
       card.addChild(lbl);
     });
 
@@ -516,17 +549,18 @@ export class ModalRouter {
 
     const gTitle = new Text({
       text: `本关特色：${gimmickNames}`,
-      style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
+      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
     });
-    gTitle.position.set(38, tipTopY + 14);
+    gTitle.position.set(38, tipTopY + 13);
+    fitTextWidth(gTitle, contentW - 76);
     card.addChild(gTitle);
 
     const tipBody = new Text({
       text: `主厨贴士：${lvl.strategy_note}`,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 16,
-        lineHeight: 25,
+        fontSize: 15,
+        lineHeight: 22,
         fontWeight: '700',
         fill: CRAFT_PALETTE.espresso,
         wordWrap: true,
@@ -534,7 +568,11 @@ export class ModalRouter {
         breakWords: true,
       },
     });
-    tipBody.position.set(38, tipTopY + 46);
+    tipBody.position.set(38, tipTopY + 42);
+    if (tipBody.height > 82) {
+      const sc = 82 / tipBody.height;
+      tipBody.scale.set(sc);
+    }
     card.addChild(tipBody);
 
     // Smart Optional Menu Toggles (when owned) OR Cozy Visual "Quick Controls Strip" on early stages (zero dead space!)
@@ -742,32 +780,43 @@ export class ModalRouter {
         card.addChild(sp);
       }
 
-      const tagText = node.workload_rating > 0 ? '高收益进阶' : '自动减负';
+      const tagText = node.workload_rating > 0 ? '高收益' : '自动减负';
       const nameTxt = new Text({
-        text: `${node.name_cn}  [${tagText}]`,
+        text: `${node.name_cn} · ${tagText}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 21,
+          fontSize: 20,
           fontWeight: '900',
           fill: CRAFT_PALETTE.espresso,
         },
       });
-      nameTxt.position.set(100, 18);
+      nameTxt.position.set(100, 14);
+      fitTextWidth(nameTxt, contentW - 270);
       card.addChild(nameTxt);
 
+      const prereqLabel =
+        node.prereq === 'NONE' || node.prereq === 'LEVEL_1-1'
+          ? '默认开放'
+          : node.prereq.startsWith('LEVEL_')
+            ? `解锁至关卡 ${node.prereq.slice('LEVEL_'.length)}`
+            : `前置装备：${this.catalog.upgradeById.get(node.prereq)?.name_cn ?? node.prereq}`;
+
       const deltaTxt = new Text({
-        text: `${node.delta}\n解锁条件：${node.prereq}`,
+        text: `${node.delta}\n解锁条件：${prereqLabel}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 16,
-          lineHeight: 24,
+          fontSize: 14.5,
+          lineHeight: 20,
           fill: CRAFT_PALETTE.espressoMuted,
           wordWrap: true,
-          wordWrapWidth: contentW - 266,
+          wordWrapWidth: contentW - 270,
           breakWords: true,
         },
       });
-      deltaTxt.position.set(100, 54);
+      deltaTxt.position.set(100, 46);
+      if (deltaTxt.height > 88) {
+        deltaTxt.scale.set(88 / deltaTxt.height);
+      }
       card.addChild(deltaTxt);
 
       const buyBtn = createCraftButton({
@@ -796,84 +845,28 @@ export class ModalRouter {
     this.mount(shell.overlay);
   }
 
-  /** 3. 2P Co-op Arena Entry Modal */
-  public openCoopModal(): void {
-    const coop = this.catalog.coopMode;
-    const shell = createCraftModal({
-      title: '双厨联机大箱庭',
-      subtitle: `${coop.name_cn} · 默契传菜一起暴赚`,
-      width: 656,
-      height: 700,
+  /** 3. 2P Real Online Co-op Lobby Modal (Cloudflare Durable Objects + Quick Match + 4-Digit Invite Room) */
+  public openCoopModal(autoJoinCode?: string): void {
+    this.closeCurrent(true);
+    this.audio.playSfx('SFX_UI_MODAL_OPEN');
+    const lobby = new CoopLobbyModal({
+      catalog: this.catalog,
+      atlases: this.atlases,
+      audio: this.audio,
+      cloudSync: this.cloudSync,
+      autoJoinCode,
+      onStartStage: (cfg) => {
+        if (this.activeCoopLobby === lobby) {
+          this.activeCoopLobby = null;
+        }
+        this.closeCurrent(true);
+        this.onStartStage(cfg);
+      },
       onClose: () => this.closeCurrent(),
     });
-    this.addModalAwning(shell.panel, 656);
-
-    const banner = new Graphics();
-    banner
-      .roundRect(0, 6, 584, 152, 14)
-      .fill({ color: CRAFT_PALETTE.linenLight })
-      .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2 });
-    shell.content.addChild(banner);
-
-    const p1Tex = this.atlases.getCraftSprite('char_chef_main');
-    const p2Tex = this.atlases.getCraftSprite('char_oldman');
-    if (p1Tex) {
-      const sp = new Sprite(p1Tex);
-      sp.anchor.set(0.5);
-      sp.height = 122;
-      sp.width = Math.round((122 * p1Tex.width) / Math.max(1, p1Tex.height));
-      sp.position.set(170, 82);
-      shell.content.addChild(sp);
-    }
-    if (p2Tex) {
-      const sp = new Sprite(p2Tex);
-      sp.anchor.set(0.5);
-      sp.height = 116;
-      sp.width = Math.round((116 * p2Tex.width) / Math.max(1, p2Tex.height));
-      sp.position.set(414, 84);
-      shell.content.addChild(sp);
-    }
-    const vsTxt = new Text({
-      text: '搭档协作',
-      style: { fontFamily: CRAFT_FONT, fontSize: 22, fontWeight: '900', fill: CRAFT_PALETTE.terracotta },
-    });
-    vsTxt.anchor.set(0.5);
-    vsTxt.position.set(292, 82);
-    shell.content.addChild(vsTxt);
-
-    const body = new Text({
-      text:
-        '• 专属双岛大厨房：双传送带 + 沉降石桥 + 双向传菜口，考验分工配合\n' +
-        '• 左岛主厨专攻烤肉与油炸，右岛搭档负责压烤、煮汤与洗碗\n' +
-        '• 同步高客流与高倍收益，默契抛料连击轻松冲刺高分',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 19,
-        lineHeight: 33,
-        fill: CRAFT_PALETTE.espresso,
-        wordWrap: true,
-        wordWrapWidth: 580,
-        breakWords: true,
-      },
-    });
-    body.position.set(4, 184);
-    shell.content.addChild(body);
-
-    const okBtn = createCraftButton({
-      label: '进入 9×7 双厨联机大箱庭',
-      width: 584,
-      height: 74,
-      variant: 'terracotta',
-      fontSize: 23,
-      onTap: () => {
-        this.closeCurrent(true);
-        this.onStartStage({ mode: 'coop_2p' });
-      },
-    });
-    okBtn.position.set(0, 444);
-    shell.content.addChild(okBtn);
-
-    this.mount(shell.overlay);
+    this.activeCoopLobby = lobby;
+    this.activeModal = lobby.overlay;
+    this.layer.addChild(lobby.overlay);
   }
 
   /** 4. Endless Bazaar Rush Entry Modal */
@@ -1002,12 +995,14 @@ export class ModalRouter {
       style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: 0x86efac },
     });
     cTitle.position.set(18, 18);
+    fitTextWidth(cTitle, 536);
 
     const cMeta = new Text({
       text: `摊主：${profile.playerName}   ·   跨设备引继码：${profile.syncCode ?? '联网生成中'}`,
       style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '900', fill: 0xfef08a },
     });
     cMeta.position.set(18, 46);
+    fitTextWidth(cMeta, 536);
     shell.content.addChild(cTitle, cMeta);
 
     const renameBtn = createCraftButton({

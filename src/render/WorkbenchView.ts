@@ -9,7 +9,7 @@ import {
   type WorkbenchTrays,
   type WrapState,
 } from '@sim/types';
-import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
+import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect, fitTextWidth } from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
 
 export const WORKBENCH_TOP_Y = 620;
@@ -356,15 +356,25 @@ export class WorkbenchView {
           ? pulse
             ? 0xb91c1c
             : 0x991b1b
-          : prompt.kind === 'GOLDEN_SIZZLE'
+          : prompt.kind === 'WHACK_THIEF'
             ? pulse
-              ? 0xeab308
+              ? 0xb91c1c
               : 0xd97706
-            : pulse
-              ? 0x2f7d4f
-              : 0x23623d;
-      const strokeCol = prompt.kind === 'EXTINGUISH' ? 0xfef08a : 0xfbf7ee;
-      const textCol = prompt.kind === 'GOLDEN_SIZZLE' ? 0x2b1708 : 0xfbf7ee;
+            : prompt.kind === 'GOLDEN_SIZZLE'
+              ? pulse
+                ? 0xeab308
+                : 0xd97706
+              : pulse
+                ? 0x2f7d4f
+                : 0x23623d;
+      const strokeCol =
+        prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF' ? 0xfef08a : 0xfbf7ee;
+      const textCol =
+        prompt.kind === 'GOLDEN_SIZZLE'
+          ? 0x2b1708
+          : prompt.kind === 'WHACK_THIEF'
+            ? 0xfef9c3
+            : 0xfbf7ee;
 
       bg.roundRect(2, 4, az.w, az.h, 14).fill({ color: 0x160d08, alpha: 0.42 });
       bg.roundRect(0, 0, az.w, az.h, 14)
@@ -379,6 +389,7 @@ export class WorkbenchView {
       });
       mainTxt.anchor.set(0.5);
       mainTxt.position.set(az.w / 2, 32);
+      fitTextWidth(mainTxt, az.w - 28);
 
       const subTxt = new Text({
         text: prompt.sublabel,
@@ -386,6 +397,7 @@ export class WorkbenchView {
       });
       subTxt.anchor.set(0.5);
       subTxt.position.set(az.w / 2, 62);
+      fitTextWidth(subTxt, az.w - 28);
       btn.addChild(mainTxt, subTxt);
 
       btn.eventMode = 'static';

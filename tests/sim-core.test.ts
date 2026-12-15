@@ -939,4 +939,64 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     const nextCust = sim.state.customers.find((c) => c !== null);
     expect(nextCust).toBeDefined();
   });
+
+  it('Thief only spawns on aged coins (>= 2.6s), activates WHACK_THIEF Near-Thumb prompt + tutorial in all modes, and is foiled by coin sweep', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'endless',
+      seed: 5401,
+    });
+    // Skip countdown
+    for (let i = 0; i < 22; i++) sim.tick(0.1);
+
+    // 1. Fresh coin pile (age 0..2.0s) must NEVER trigger the Thief!
+    sim.state.coinPiles = [{ id: 501, slotIndex: 0, amount: 45, xRatio: 0.3, age: 0 }];
+    for (let i = 0; i < 20; i++) {
+      sim.tick(0.1);
+      expect(sim.state.thief.active).toBe(false);
+    }
+
+    // 2. Once coins sit >= 2.6s, Thief eventually spawns with generous 5.2s timer
+    sim.state.coinPiles[0]!.age = 3.0;
+    let spawned = false;
+    for (let i = 0; i < 600; i++) {
+      sim.state.endlessHearts = 5;
+      sim.tick(0.1);
+      if (sim.state.thief.active) {
+        spawned = true;
+        break;
+      }
+    }
+    expect(spawned).toBe(true);
+    expect(sim.state.thief.stealTimer).toBeGreaterThan(4.5);
+    expect(sim.state.nearThumbPrompt?.kind).toBe('WHACK_THIEF');
+    expect(sim.state.activeTutorial?.id).toBe('tut_thief');
+
+    // 3. Tapping Near-Thumb boost button 3 times knocks Thief out for +15 gold bounty & hearth heat!
+    const goldBefore = sim.state.collectedGold;
+    const heatBefore = sim.state.hearthHeat;
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    expect(sim.state.thief.active).toBe(true);
+    expect(sim.state.thief.hp).toBe(2);
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    expect(sim.state.thief.active).toBe(false);
+    expect(sim.state.collectedGold).toBe(goldBefore + 15);
+    expect(sim.state.hearthHeat).toBeGreaterThan(heatBefore);
+
+    // 4. Sweeping all counter coins while Thief is active foils Thief immediately!
+    sim.state.thief = {
+      active: true,
+      hp: 3,
+      maxHp: 3,
+      stealTimer: 4.5,
+      targetCoinId: 501,
+      stunTimer: 0,
+    };
+    sim.state.coinPiles = [{ id: 501, slotIndex: 0, amount: 45, xRatio: 0.3, age: 4.0 }];
+    sim.dispatch({ type: 'UPPER_SWIPE_COINS' });
+    expect(sim.state.coinPiles.length).toBe(0);
+    expect(sim.state.thief.active).toBe(false);
+    expect(sim.state.thief.stunTimer).toBe(9.0);
+  });
 });

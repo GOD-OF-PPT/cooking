@@ -156,6 +156,11 @@ async function bootstrap(): Promise<void> {
         void launchStage({ mode: 'campaign', levelId: nextId });
       },
       onReplay: (cfg) => {
+        if (cfg.coopSession) {
+          returnHome(false);
+          modals.openCoopModal();
+          return;
+        }
         void launchStage(cfg);
       },
     });
@@ -272,8 +277,20 @@ async function bootstrap(): Promise<void> {
 
   hideBootDom();
 
-  // Optional QA scenario presets for deterministic mobile visual verification (`?qaPreset=...`)
+  // Direct 2P Co-op invite link auto-join (`?room=XXXX`)
+  const inviteRoomCode = params.get('room')?.trim();
   const qaPreset = params.get('qaPreset');
+  const previewMode = params.get('previewSettlement');
+  if (inviteRoomCode && /^\d{4}$/.test(inviteRoomCode) && !qaPreset && !previewMode) {
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('room');
+      window.history.replaceState({}, '', cleanUrl.toString());
+    }
+    modals.openCoopModal(inviteRoomCode);
+  }
+
+  // Optional QA scenario presets for deterministic mobile visual verification (`?qaPreset=...`)
   if (qaPreset === '1-2-fire') {
     const stage = await launchStage({ mode: 'campaign', levelId: '1-2', seed: 100 });
     stage.sim.state.countdownTimer = 0;
@@ -333,7 +350,7 @@ async function bootstrap(): Promise<void> {
       active: true,
       hp: 2,
       maxHp: 3,
-      stealTimer: 1.9,
+      stealTimer: 3.8,
       targetCoinId: 910,
       stunTimer: 0,
     };
@@ -377,7 +394,6 @@ async function bootstrap(): Promise<void> {
   }
 
   // Optional direct settlement preview URL param for automated visual QA (`?previewSettlement=3star|0star`)
-  const previewMode = params.get('previewSettlement');
   if (previewMode === '3star' || previewMode === '0star') {
     const stage = await launchStage({ mode: 'campaign', levelId: '1-1' });
     stage.previewSettlement(
