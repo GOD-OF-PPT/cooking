@@ -3,11 +3,14 @@ import { AudioManager } from '@audio/AudioManager';
 import { loadGameCatalog } from '@data/loader';
 import { SaveStore } from '@data/saveStore';
 import { WebPlatformAdapter } from '@platform/WebPlatformAdapter';
+import { WeChatPlatformAdapter } from '@platform/WeChatPlatformAdapter';
 import { AtlasRegistry } from '@render/AtlasRegistry';
 import { DESIGN_HEIGHT, DESIGN_WIDTH, ViewportScaler } from '@render/ViewportScaler';
 import { CRAFT_FONT, createSafeAreaOverlay } from '@ui/CraftComponents';
 import { HomeScreen } from '@ui/HomeScreen';
+import { StageScene } from '@ui/StageScene';
 import { ModalRouter } from '@ui/SubModals';
+import type { StageConfig } from '@sim/StageSimulation';
 
 function updateBootDom(ratio: number, detail: string): void {
   const bar = document.getElementById('boot-bar');
@@ -34,7 +37,9 @@ async function bootstrap(): Promise<void> {
   // 1. Load strongly typed data catalog & persistent save store
   updateBootDom(0.1, '校验 6 份数据表');
   const catalog = loadGameCatalog();
-  const platform = new WebPlatformAdapter();
+  const platform = WeChatPlatformAdapter.isAvailable()
+    ? new WeChatPlatformAdapter()
+    : new WebPlatformAdapter();
   const saveStore = new SaveStore(catalog, platform);
   const audio = new AudioManager(saveStore, platform);
 
@@ -60,17 +65,75 @@ async function bootstrap(): Promise<void> {
     updateBootDom(0.15 + progress.ratio * 0.85, progress.currentLabel);
   });
 
-  // 4. Mount Home Screen, Modal Router & optional WeChat Safe-Area Guide
+  // 4. Mount Home Screen, Active Stage Layer, Modal Router & optional WeChat Safe-Area Guide
   const safeAreaOverlay = createSafeAreaOverlay(platform.getSafeAreaInsets());
   safeAreaOverlay.visible = safeAreaDefault;
 
-  const modals = new ModalRouter(catalog, saveStore, audio, {
-    toggle: () => {
-      safeAreaOverlay.visible = !safeAreaOverlay.visible;
-      return safeAreaOverlay.visible;
+  const sceneHost = new Container();
+  let activeStage: StageScene | null = null;
+
+  const returnHome = (openWorkshopAfter = false) => {
+    if (activeStage) {
+      sceneHost.removeChild(activeStage.view);
+      activeStage.destroy();
+      activeStage = null;
+    }
+    home.view.visible = true;
+    home.syncDynamicState();
+    if (openWorkshopAfter) {
+      modals.openWorkshop();
+    }
+  };
+
+  const launchStage = async (config: StageConfig) => {
+    modals.closeCurrent(true);
+    if (activeStage) {
+      sceneHost.removeChild(activeStage.view);
+      activeStage.destroy();
+      activeStage = null;
+    }
+
+    // Lazy-load Ch2/Ch3/Ch4 chapter atlas on demand while keeping resident atlases <= 6!
+    if (config.mode === 'campaign' && config.levelId) {
+      const spec = catalog.levelById.get(config.levelId);
+      if (spec) {
+        await atlases.activateChapterAtlas(spec.theme_textures.atlas);
+      }
+    } else if (config.mode === 'coop_2p') {
+      await atlases.activateChapterAtlas('atlas_ch4_volcano');
+    } else {
+      await atlases.activateChapterAtlas('atlas_ch1_street');
+    }
+
+    home.view.visible = false;
+    activeStage = new StageScene(app, catalog, saveStore, atlases, audio, config, {
+      onExitToHome: () => returnHome(false),
+      onExitToWorkshop: () => returnHome(true),
+      onPlayNextLevel: (nextId) => {
+        void launchStage({ mode: 'campaign', levelId: nextId });
+      },
+      onReplay: (cfg) => {
+        void launchStage(cfg);
+      },
+    });
+    sceneHost.addChild(activeStage.view);
+  };
+
+  const modals = new ModalRouter(
+    catalog,
+    saveStore,
+    audio,
+    {
+      toggle: () => {
+        safeAreaOverlay.visible = !safeAreaOverlay.visible;
+        return safeAreaOverlay.visible;
+      },
+      isVisible: () => safeAreaOverlay.visible,
     },
-    isVisible: () => safeAreaOverlay.visible,
-  });
+    (cfg) => {
+      void launchStage(cfg);
+    },
+  );
 
   const home = new HomeScreen(catalog, saveStore, atlases, audio, {
     onOpenCampaign: () => modals.openCampaignMap(),
@@ -81,6 +144,7 @@ async function bootstrap(): Promise<void> {
   });
 
   app.stage.addChild(home.view);
+  app.stage.addChild(sceneHost);
   app.stage.addChild(modals.layer);
   app.stage.addChild(safeAreaOverlay);
 
@@ -105,10 +169,11 @@ async function bootstrap(): Promise<void> {
     app.stage.addChild(dbg);
   }
 
-  // Pause audio cleanly on mobile tab switch / wx.onHide equivalent
+  // Pause audio & stage cleanly on mobile tab switch / wx.onHide equivalent
   platform.onVisibilityChange((visible) => {
     if (!visible) {
       audio.setAlertDucking(true);
+      if (activeStage) activeStage.sim.dispatch({ type: 'SET_PAUSED', paused: true });
     } else {
       audio.setAlertDucking(false);
     }
@@ -119,7 +184,11 @@ async function bootstrap(): Promise<void> {
   let fpsFrames = 0;
   app.ticker.add((ticker) => {
     const dtSec = Math.min(0.1, ticker.deltaMS / 1000);
-    home.update(dtSec);
+    if (activeStage) {
+      activeStage.update(dtSec);
+    } else {
+      home.update(dtSec);
+    }
 
     if (debugText) {
       fpsAccum += dtSec;
@@ -135,7 +204,7 @@ async function bootstrap(): Promise<void> {
 
   // Expose read-only diagnostics handle for automated E2E checks
   (window as unknown as Record<string, unknown>)['__BOSS_ONE_WRAP__'] = {
-    version: '0.1.0-m0',
+    version: '1.0.0-full',
     catalogStats: {
       levels: catalog.levels.total_campaign_levels,
       recipes: catalog.recipes.recipes.length,
@@ -144,6 +213,8 @@ async function bootstrap(): Promise<void> {
       loadedAtlases: atlases.getLoadedAtlasNames(),
     },
     getSave: () => saveStore.getState(),
+    getStageSnapshot: () => activeStage?.sim.exportNetworkSnapshot() ?? null,
+    launchStage: (cfg: StageConfig) => launchStage(cfg),
   };
 
   hideBootDom();

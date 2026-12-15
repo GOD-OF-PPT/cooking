@@ -41,9 +41,9 @@ export const LAZY_CHAPTER_ATLASES: readonly AtlasName[] = [
 export const UPGRADE_BRANCH_META: ReadonlyArray<{ id: UpgradeBranchId; label: string; icon: string }> = [
   { id: 'UPG_MEAT', label: '烤肉线', icon: '🔪' },
   { id: 'UPG_WRAP', label: '饼皮包装', icon: '🌯' },
-  { id: 'UPG_TOP', label: '配料酱汁', icon: '🥒' },
+  { id: 'UPG_TOPPING', label: '配料酱汁', icon: '🥒' },
   { id: 'UPG_GRILL', label: '压烤副食', icon: '🔥' },
-  { id: 'UPG_FRY', label: '炸锅薯条', icon: '🍟' },
+  { id: 'UPG_FRYER', label: '炸锅薯条', icon: '🍟' },
   { id: 'UPG_DRINK', label: '冰饮热汤', icon: '🥤' },
   { id: 'UPG_STAFF', label: '帮工安保', icon: '👴' },
 ];

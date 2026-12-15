@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Border flood-fill RGBA sprite extractor & PixiJS v8 WebP craft sheet packer
+for 《老板来一卷》 (Boss, One Wrap!).
+
+Extracts clean zero-halo transparent stop-motion wool, clay & balsa wood cutouts
+from the generated studio sprite sheets using border BFS flood-fill (preserving
+cream-white wool chef hats, aprons, ceramic sinks & garlic mayo intact!) and packs:
+  - assets/craft/bg_upper_street.webp   (750x250 macro bazaar window)
+  - assets/craft/bg_diorama_floor.webp  (750x520 macro clay-tile miniature box)
+  - assets/craft/bg_workbench.webp      (750x394 macro balsa workbench + linen mat)
+  - assets/craft/craft_sprites.webp + craft_sprites.json (PixiJS v8 spritesheet)
+"""
+import json
+from collections import deque
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+BRAIN_DIR = Path("/Users/gordon/.gemini/antigravity/brain/bebcb05b-5670-4b92-937e-2c44f86ce591")
+OUT_DIR = ROOT / "assets" / "craft"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def find_latest(prefix: str) -> Path:
+    matches = sorted(BRAIN_DIR.glob(f"{prefix}*.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not matches:
+        raise FileNotFoundError(f"No file matching {prefix}*.jpg in {BRAIN_DIR}")
+    return matches[0]
+
+
+def remove_white_bg_floodfill(cell_im: Image.Image, white_thresh: int = 236, sat_thresh: int = 20) -> Image.Image:
+    """Removes pure white studio background via 4-neighbor BFS from cell perimeter,
+    plus 2-pass soft alpha anti-aliasing on boundary pixels to eliminate white halos."""
+    rgba = cell_im.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+
+    def is_bg_seed(x: int, y: int) -> bool:
+        r, g, b, _ = px[x, y]
+        return min(r, g, b) >= white_thresh and (max(r, g, b) - min(r, g, b)) <= sat_thresh
+
+    visited = bytearray(w * h)
+    q: deque[tuple[int, int]] = deque()
+
+    # Seed from all 4 outer edges of cell
+    for x in range(w):
+        for y in (0, h - 1):
+            if is_bg_seed(x, y):
+                visited[y * w + x] = 1
+                q.append((x, y))
+    for y in range(1, h - 1):
+        for x in (0, w - 1):
+            if is_bg_seed(x, y):
+                visited[y * w + x] = 1
+                q.append((x, y))
+
+    while q:
+        cx, cy = q.popleft()
+        px[cx, cy] = (0, 0, 0, 0)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = cx + dx, cy + dy
+            if 0 <= nx < w and 0 <= ny < h:
+                idx = ny * w + nx
+                if not visited[idx] and is_bg_seed(nx, ny):
+                    visited[idx] = 1
+                    q.append((nx, ny))
+
+    # Soft fringe feathering ONLY on pixels immediately bordering transparent background
+    for _pass in range(2):
+        to_soften: list[tuple[int, int, tuple[int, int, int, int]]] = []
+        for y in range(1, h - 1):
+            for x in range(1, w - 1):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                if (
+                    px[x - 1, y][3] == 0
+                    or px[x + 1, y][3] == 0
+                    or px[x, y - 1][3] == 0
+                    or px[x, y + 1][3] == 0
+                ):
+                    lum = (r + g + b) / 3.0
+                    sat = max(r, g, b) - min(r, g, b)
+                    if lum >= 224 and sat <= 24:
+                        new_a = int(max(0, min(255, (246 - lum) * 9)))
+                        to_soften.append((x, y, (r, g, b, new_a)))
+                    elif lum >= 210 and sat <= 26:
+                        # Subtle anti-aliased edge
+                        to_soften.append((x, y, (max(0, r - 12), max(0, g - 12), max(0, b - 12), int(a * 0.72))))
+        for x, y, col in to_soften:
+            px[x, y] = col
+
+    # Tight crop to visible alpha bounding box
+    bbox = rgba.getbbox()
+    if bbox:
+        rgba = rgba.crop(bbox)
+    return rgba
+
+
+def fit_box(im: Image.Image, max_w: int, max_h: int) -> Image.Image:
+    w, h = im.size
+    scale = min(max_w / max(1, w), max_h / max(1, h))
+    nw = max(1, int(round(w * scale)))
+    nh = max(1, int(round(h * scale)))
+    return im.resize((nw, nh), Image.Resampling.LANCZOS)
+
+
+def slice_grid(sheet_path: Path, cols: int, rows: int, names: list[str], max_dim: int, white_thresh: int = 236) -> dict[str, Image.Image]:
+    im = Image.open(sheet_path).convert("RGB")
+    sw, sh = im.size
+    cw = sw / cols
+    ch = sh / rows
+    out: dict[str, Image.Image] = {}
+    for idx, name in enumerate(names):
+        r = idx // cols
+        c = idx % cols
+        # Slight 2% inset avoids accidental neighbor bleed
+        pad_x = int(cw * 0.015)
+        pad_y = int(ch * 0.015)
+        cell = im.crop((int(c * cw) + pad_x, int(r * ch) + pad_y, int((c + 1) * cw) - pad_x, int((r + 1) * ch) - pad_y))
+        cut = remove_white_bg_floodfill(cell, white_thresh=white_thresh)
+        out[name] = fit_box(cut, max_dim, max_dim)
+    return out
+
+
+def crop_cover(im: Image.Image, target_w: int, target_h: int) -> Image.Image:
+    w, h = im.size
+    scale = max(target_w / w, target_h / h)
+    nw = int(round(w * scale))
+    nh = int(round(h * scale))
+    resized = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    x0 = (nw - target_w) // 2
+    y0 = (nh - target_h) // 2
+    return resized.crop((x0, y0, x0 + target_w, y0 + target_h))
+
+
+def pack_spritesheet(sprites: dict[str, Image.Image], sheet_w: int = 1024) -> tuple[Image.Image, dict]:
+    """Clean shelf packer producing a compact RGBA WebP + PixiJS v8 JSON spritesheet."""
+    ordered = sorted(sprites.items(), key=lambda kv: (-kv[1].size[1], -kv[1].size[0]))
+    pad = 4
+    x = pad
+    y = pad
+    shelf_h = 0
+    placements: dict[str, tuple[int, int, int, int]] = {}
+
+    for name, im in ordered:
+        w, h = im.size
+        if x + w + pad > sheet_w:
+            x = pad
+            y += shelf_h + pad
+            shelf_h = 0
+        placements[name] = (x, y, w, h)
+        x += w + pad
+        shelf_h = max(shelf_h, h)
+
+    total_h = y + shelf_h + pad
+    # Round up to next multiple of 64 for tidy GPU allocation
+    sheet_h = ((total_h + 63) // 64) * 64
+    canvas = Image.new("RGBA", (sheet_w, sheet_h), (0, 0, 0, 0))
+    frames = {}
+
+    for name, (px, py, pw, ph) in placements.items():
+        canvas.paste(sprites[name], (px, py))
+        frames[name] = {
+            "frame": {"x": px, "y": py, "w": pw, "h": ph},
+            "rotated": False,
+            "trimmed": False,
+            "spriteSourceSize": {"x": 0, "y": 0, "w": pw, "h": ph},
+            "sourceSize": {"w": pw, "h": ph},
+            "anchor": {"x": 0.5, "y": 0.5},
+        }
+
+    meta = {
+        "frames": frames,
+        "meta": {
+            "app": "BossOneWrap Craft Extractor",
+            "version": "1.0.0",
+            "image": "craft_sprites.webp",
+            "format": "RGBA8888",
+            "size": {"w": sheet_w, "h": sheet_h},
+            "scale": "1",
+        },
+    }
+    return canvas, meta
+
+
+def main() -> None:
+    # 1. Export the 3 real macro stop-motion backdrops as crisp WebP
+    upper_im = crop_cover(Image.open(find_latest("bg_upper_street_craft")).convert("RGB"), 750, 250)
+    upper_im.save(OUT_DIR / "bg_upper_street.webp", format="WEBP", quality=84, method=5)
+
+    floor_im = crop_cover(Image.open(find_latest("bg_diorama_floor_craft")).convert("RGB"), 750, 580)
+    floor_im.save(OUT_DIR / "bg_diorama_floor.webp", format="WEBP", quality=84, method=5)
+
+    wb_im = crop_cover(Image.open(find_latest("bg_workbench_craft")).convert("RGB"), 750, 394)
+    wb_im.save(OUT_DIR / "bg_workbench.webp", format="WEBP", quality=84, method=5)
+
+    # 2. Extract all bespoke needle-felted wool & clay cutout sprites
+    sprites: dict[str, Image.Image] = {}
+
+    sprites.update(
+        slice_grid(
+            find_latest("sheet_craft_characters"),
+            cols=3,
+            rows=2,
+            names=[
+                "char_chef_main",
+                "char_oldman",
+                "char_cust_regular",
+                "char_cust_office",
+                "char_cust_sultan",
+                "char_thief",
+            ],
+            max_dim=170,
+            white_thresh=238,
+        )
+    )
+
+    sprites.update(
+        slice_grid(
+            find_latest("sheet_craft_stations"),
+            cols=3,
+            rows=3,
+            names=[
+                "st_spit",
+                "st_fryer",
+                "st_grill",
+                "st_chop",
+                "st_soup_pot",
+                "st_sink",
+                "st_extinguisher",
+                "st_soda",
+                "st_crate",
+            ],
+            max_dim=156,
+            white_thresh=238,
+        )
+    )
+
+    sprites.update(
+        slice_grid(
+            find_latest("sheet_craft_food_ingredients"),
+            cols=4,
+            rows=3,
+            names=[
+                "food_tortilla",
+                "food_meat",
+                "food_pickle",
+                "food_mayo",
+                "food_fries",
+                "food_tomato_onion",
+                "food_cheese",
+                "food_pomegranate",
+                "food_harissa",
+                "food_orange_juice",
+                "food_cola",
+                "food_wrap_sleeved",
+            ],
+            max_dim=132,
+            white_thresh=238,
+        )
+    )
+
+    # Optional 2x2 bonus props sheet (counter block, kibbeh, basbousa, brass coins)
+    extras_matches = list(BRAIN_DIR.glob("sheet_craft_extras*.jpg"))
+    if extras_matches:
+        sprites.update(
+            slice_grid(
+                find_latest("sheet_craft_extras"),
+                cols=2,
+                rows=2,
+                names=[
+                    "st_counter_wood",
+                    "food_kibbeh",
+                    "food_basbousa",
+                    "prop_coins",
+                ],
+                max_dim=144,
+                white_thresh=238,
+            )
+        )
+
+    # Also save an upper-body portrait crop of each wool character for crisp customer cards!
+    for key in ["char_cust_regular", "char_cust_office", "char_cust_sultan", "char_oldman", "char_thief"]:
+        full = sprites[key]
+        fw, fh = full.size
+        bust = full.crop((0, 0, fw, int(fh * 0.66)))
+        sprites[f"portrait_{key.replace('char_', '')}"] = fit_box(bust, 112, 112)
+
+    sheet_im, sheet_meta = pack_spritesheet(sprites, sheet_w=1024)
+    sheet_path = OUT_DIR / "craft_sprites.webp"
+    json_path = OUT_DIR / "craft_sprites.json"
+    sheet_im.save(sheet_path, format="WEBP", quality=86, method=5)
+    json_path.write_text(json.dumps(sheet_meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # Emit visual contact-sheet preview on dark walnut so we can inspect EVERY cutout for halos!
+    preview = Image.new("RGB", sheet_im.size, (58, 37, 24))
+    preview.paste(sheet_im, (0, 0), sheet_im)
+    preview_path = BRAIN_DIR / "craft_sprites_cutout_audit.jpg"
+    preview.save(preview_path, format="JPEG", quality=90)
+
+    total_kb = sum(p.stat().st_size for p in OUT_DIR.glob("*")) / 1024
+    print(f"Extracted {len(sprites)} craft sprites -> {sheet_im.size} ({sheet_path.stat().st_size/1024:.1f} KB)")
+    print(f"Total assets/craft/ bundle = {total_kb:.1f} KB | Audit preview: {preview_path}")
+
+
+if __name__ == "__main__":
+    main()

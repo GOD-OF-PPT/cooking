@@ -48,7 +48,9 @@
 | [data/npcs.json](data/npcs.json) | 角色配置 | 厨师、帮工、顾客与突发事件 NPC 的属性、AI 优先级与纸娃娃贴图层级映射 |
 | [data/levels.json](data/levels.json) | 关卡配置 | 20 关完整主线 + 无尽/双人特殊模式的网格坐标、机关参数、波次与星级 JSON |
 | [data/save_schema.json](data/save_schema.json) | 存档规范 | H5 `localStorage` 与微信/抖音小游戏本地存档 JSON Schema 与默认初始存档 |
-| [assets/atlases/](assets/atlases/) | 贴图资源 | **9 张 `1024×2048` PixiJS v8 生产 WebP 图集 + JSON 描述文件**（实产全部 603 项贴图 / 1,046 帧，含《老板来一卷》定稿主视觉，首包 6 图集仅 `1.21 MB`，全量 9 图集 `1.68 MB`） |
+| [assets/atlases/](assets/atlases/) | 贴图资源 | **9 张 `1024×2048` PixiJS v8 生产 WebP 图集 + JSON 描述文件**（实产全部 603 项贴图 / 1,046 帧，全量哑光毛毡/黏土/缝线质感 + 定稿主视觉与招牌，首包 6 图集 `1.32 MB`，全量 9 图集 `1.83 MB`，微信主包仅 `2.84 MB`） |
+| [art_src/](art_src/) | 美术覆写 | 手工 PNG 热替换入口目录，放入真实贴图 ID 命名的 PNG（如 `TEX_CHEF_MAIN_HEAD_S.png`）即可由 `build_art_assets.py` 自动装入图集 |
+| [src/](src/) / [server/](server/) / [tests/](tests/) | 完整工程 | **Vite 6 + TypeScript 5 + PixiJS v8** 全量可玩 H5 工程（`src/sim/` 确定性仿真核、`src/render/` 10 层三区渲染栈、`src/ui/` 8 大零塑料界面、`server/` 2P 房号联机服、`scripts/export_minigame.mjs` 微信小游戏分包导出与 CI） |
 | [assets/preview-stacking.html](assets/preview-stacking.html) | 堆叠预览 | 零依赖 H5 Canvas 实时预览器：交互测试 14 层卷饼叠料、12 层旋转烤肉柱、三明治容器与 9 大图集 |
 | [scripts/build_art_assets.py](scripts/build_art_assets.py) | 图集构建 | 确定性 2.5D 风格化贴图渲染与 MaxRects Best-Short-Side-Fit PixiJS 图集打包工具 |
 | [scripts/verify_specs.py](scripts/verify_specs.py) | 校验工具 | 四支柱自动化完整性校验脚本：覆盖文档、数据表、21 图多态 BFS、经济模型及 9 张二进制 WebP/JSON 图集像素级装箱校验 |
@@ -67,12 +69,14 @@
 
 ---
 
-## 四、 自动化规范完整性校验
-
-仓库内置零第三方依赖的 Python 3 校验脚本，确保策划文档、全量贴图枚举与 JSON/CSV 数据表之间不存在任何断链、悬空引用或占位省略：
+## 四、 开发启动与全链路自动化校验
 
 ```bash
-python3 scripts/verify_specs.py
+pnpm install        # 安装 Vite + TypeScript + PixiJS v8 + Vitest 依赖
+pnpm dev            # 启动 H5 竖屏开发服（支持手机局域网直连，加 ?debug=1 查看安全区与 FPS）
+pnpm dev:server     # 启动 2P 4位房号 WebSocket 联机房间服（ws://localhost:8787）
+pnpm build:wechat   # 打包 H5 生产 dist/ 并导出微信小游戏分包工程 dist-wechat/
+pnpm verify         # 一键执行 verify_specs.py + tsc + vitest（含20关无头仿真）+ 微信分包校验
 ```
 
 校验覆盖：

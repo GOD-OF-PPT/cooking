@@ -16,22 +16,25 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
+ART_SRC_DIR = ROOT / "art_src"
 ATLAS_DIR = ROOT / "assets" / "atlases"
 ATLAS_DIR.mkdir(parents=True, exist_ok=True)
 
-OUTLINE = (43, 27, 23, 255)      # #2B1B17 unified warm dark toy outline
-OUTLINE_SOFT = (43, 27, 23, 180)
-HILITE = (255, 246, 224, 150)    # #FFF6E0 top-left warm sunlight highlight
-SHADE = (43, 27, 23, 60)
-WHITE = (255, 255, 255, 255)
-GOLD = (253, 224, 71, 255)
-GOLD_DARK = (217, 119, 6, 255)
-RED_ALERT = (239, 68, 68, 255)
-GREEN_OK = (34, 197, 94, 255)
-BLUE_COOL = (59, 130, 246, 255)
-WOOD_LIGHT = (244, 228, 193, 255)
-WOOD_MID = (196, 146, 98, 255)
-WOOD_DARK = (110, 71, 48, 255)
+OUTLINE = (59, 36, 22, 255)      # #3B2416 warm espresso felt/clay contour (zero pure black)
+OUTLINE_SOFT = (59, 36, 22, 165)
+HILITE = (244, 236, 220, 48)     # Subtle matte warm cloth lift (zero plastic specular sheen!)
+STITCH_RED = (168, 77, 58, 210)  # #A84D3A hand-stitched red linen thread
+STITCH_CREAM = (243, 228, 207, 200)
+SHADE = (59, 36, 22, 58)
+WHITE = (248, 243, 232, 255)     # Warm wool cream (no harsh pure digital #FFFFFF)
+GOLD = (224, 178, 72, 255)       # Matte antique brass/ochre gold
+GOLD_DARK = (165, 118, 42, 255)
+RED_ALERT = (186, 90, 60, 255)   # #BA5A3C unglazed terracotta red
+GREEN_OK = (93, 122, 79, 255)    # #5D7A4F matte sage wool
+BLUE_COOL = (76, 118, 148, 255)  # Matte slate indigo
+WOOD_LIGHT = (234, 224, 204, 255)
+WOOD_MID = (184, 139, 93, 255)
+WOOD_DARK = (58, 37, 24, 255)
 STEEL_LIGHT = (203, 213, 225, 255)
 STEEL_MID = (148, 163, 184, 255)
 STEEL_DARK = (71, 85, 105, 255)
@@ -72,10 +75,32 @@ def new_canvas(w, h, ss=2):
     return im, ImageDraw.Draw(im), w * ss, h * ss, ss
 
 
+def apply_matte_craft_grain(im):
+    """Applies subtle deterministic woven-linen / wool-felt matte micro-texture (zero plastic sheen)."""
+    w, h = im.size
+    if w * h > 160000:
+        return im  # Skip full-bleed photos (already real photography)
+    px = im.load()
+    for y in range(h):
+        row_mod = (y & 1) * 2 - 1
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 30:
+                continue
+            # Subtle cross-hatch linen/felt weave delta (-4..+4)
+            delta = (((x * 7 + y * 13) & 7) - 3) + row_mod
+            px[x, y] = (
+                max(0, min(255, r + delta)),
+                max(0, min(255, g + delta)),
+                max(0, min(255, b + delta)),
+                a,
+            )
+    return im
+
+
 def finish(im, w, h, ss=2):
-    if ss == 1:
-        return im
-    return im.resize((w, h), Image.Resampling.LANCZOS)
+    out = im if ss == 1 else im.resize((w, h), Image.Resampling.LANCZOS)
+    return apply_matte_craft_grain(out)
 
 
 def rrect(d, box, r, fill, outline=OUTLINE, width=4):
@@ -87,11 +112,24 @@ def rrect(d, box, r, fill, outline=OUTLINE, width=4):
 
 
 def bevel_box(d, box, r, fill, outline=OUTLINE, width=4):
+    """Zero-plastic stitched kraft/linen craft panel (replaces glossy gel bevels)."""
     x0, y0, x1, y1 = box
     rrect(d, box, r, fill, outline, width)
-    if x1 - x0 > 18 and y1 - y0 > 18:
-        d.line([(x0 + r, y0 + width + 2), (x1 - r, y0 + width + 2)], fill=HILITE, width=max(2, width - 1))
-        d.line([(x0 + r, y1 - width - 2), (x1 - r, y1 - width - 2)], fill=SHADE, width=max(2, width - 1))
+    if x1 - x0 > 26 and y1 - y0 > 26:
+        # Subtle inner hand-stitched dashed thread border
+        inset = max(6, width + 3)
+        ix0, iy0, ix1, iy1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+        lum = (fill[0] + fill[1] + fill[2]) / 3
+        stitch = STITCH_RED if lum > 155 else STITCH_CREAM
+        step = 12
+        for sx in range(int(ix0), int(ix1), step):
+            d.line([(sx, iy0), (min(ix1, sx + 6), iy0)], fill=stitch, width=2)
+            d.line([(sx, iy1), (min(ix1, sx + 6), iy1)], fill=stitch, width=2)
+        for sy in range(int(iy0), int(iy1), step):
+            d.line([(ix0, sy), (ix0, min(iy1, sy + 6))], fill=stitch, width=2)
+            d.line([(ix1, sy), (ix1, min(iy1, sy + 6))], fill=stitch, width=2)
+        # Subtle bottom matte shadow edge (no glossy top bar!)
+        d.line([(x0 + r, y1 - width - 1), (x1 - r, y1 - width - 1)], fill=SHADE, width=max(2, width - 1))
 
 
 def draw_star(d, cx, cy, r_out, r_in, fill, outline=OUTLINE, width=3, pts=5):
@@ -1127,6 +1165,15 @@ def render_ui(t, f):
                 draw_star(d, W / 2, H * 0.72, 18, 9, GOLD, OUTLINE, 2)
         return finish(im, w, h, 2)
 
+    if "LOGO_TITLE_CN" in tid:
+        hero_path = ROOT / "docs" / "art" / "main-ui-final-boss-one-wrap.jpg"
+        if hero_path.exists():
+            hero = Image.open(hero_path).convert("RGBA")
+            hw, hh = hero.size
+            # Crop the exact stitched 《老板来一卷》 signboard from the finalized hero comp
+            crop = hero.crop((int(hw * 0.12), int(hh * 0.145), int(hw * 0.88), int(hh * 0.295)))
+            return crop.resize((w, h), Image.Resampling.LANCZOS)
+
     if "SPLASH_BG" in tid:
         hero_path = ROOT / "docs" / "art" / "main-ui-final-boss-one-wrap.jpg"
         if hero_path.exists():
@@ -1201,7 +1248,26 @@ def render_ui(t, f):
     return finish(im, w, h, 2)
 
 
+def try_load_art_src_override(t, f):
+    """Priority hot-swap hook: drop handcrafted PNG overrides into art_src/<TEX_ID>[_f00].png."""
+    tid, w, h = t["id"], t["width"], t["height"]
+    candidates = [
+        ART_SRC_DIR / f"{tid}_f{f:02d}.png",
+        ART_SRC_DIR / f"{tid}.png" if t["frames"] == 1 else ART_SRC_DIR / f"{tid}_f{f:02d}.webp",
+    ]
+    for path in candidates:
+        if path.exists():
+            img = Image.open(path).convert("RGBA")
+            if img.size != (w, h):
+                img = img.resize((w, h), Image.Resampling.LANCZOS)
+            return img
+    return None
+
+
 def render_frame(t, f):
+    override = try_load_art_src_override(t, f)
+    if override is not None:
+        return override
     cat = t["category"]
     if cat == "01_DIORAMA_ENV":
         return render_diorama_env(t, f)
@@ -1327,7 +1393,7 @@ def main():
 
         webp_path = ATLAS_DIR / f"{aname}.webp"
         json_path = ATLAS_DIR / f"{aname}.json"
-        sheet.save(webp_path, format="WEBP", quality=90, method=4)
+        sheet.save(webp_path, format="WEBP", quality=82, method=5)
 
         pixi_doc = {
             "frames": pixi_frames,
@@ -1343,7 +1409,7 @@ def main():
                 "frame_count": len(rects),
             },
         }
-        json_path.write_text(json.dumps(pixi_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        json_path.write_text(json.dumps(pixi_doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
         sz_kb = webp_path.stat().st_size / 1024.0
         total_kb += sz_kb
@@ -1351,6 +1417,15 @@ def main():
             boot_kb += sz_kb
         fill_pct = sum((rw + 4) * (rh + 4) for _, rw, rh in rects) / (W * H) * 100
         print(f"  [BUILT] {aname}.webp ({W}x{H}, {len(items):3d} textures, {len(rects):3d} frames, fill={fill_pct:4.1f}%, size={sz_kb:6.1f} KB)")
+
+    # Also emit mobile-optimized WebP hero artwork (~140 KB vs 870 KB archival JPEG)
+    hero_jpg = ROOT / "docs" / "art" / "main-ui-final-boss-one-wrap.jpg"
+    hero_out_dir = ROOT / "assets" / "hero"
+    hero_out_dir.mkdir(parents=True, exist_ok=True)
+    if hero_jpg.exists():
+        hero_webp = hero_out_dir / "main-ui-final-boss-one-wrap.webp"
+        Image.open(hero_jpg).convert("RGB").save(hero_webp, format="WEBP", quality=85, method=5)
+        print(f"  [BUILT] hero/main-ui-final-boss-one-wrap.webp ({hero_webp.stat().st_size / 1024:.1f} KB)")
 
     print(f"Done in {time.time() - t0:.1f}s | Boot 6 atlases = {boot_kb/1024:.2f} MB | All 9 atlases = {total_kb/1024:.2f} MB")
 

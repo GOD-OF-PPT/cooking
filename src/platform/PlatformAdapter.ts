@@ -30,6 +30,7 @@ export interface PlatformAdapter {
   onVisibilityChange(cb: (visible: boolean) => void): () => void;
   resolveAtlasUrl(atlas: AtlasName): string;
   resolveHeroUrl(): string;
+  resolveCraftUrl(filename: string): string;
   loadChapterSubpackage(chapterAtlas: AtlasName): Promise<void>;
 }
 

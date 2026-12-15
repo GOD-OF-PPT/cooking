@@ -55,7 +55,11 @@ export class WebPlatformAdapter implements PlatformAdapter {
   }
 
   public resolveHeroUrl(): string {
-    return './assets/hero/main-ui-final-boss-one-wrap.jpg';
+    return './assets/hero/main-ui-final-boss-one-wrap.webp';
+  }
+
+  public resolveCraftUrl(filename: string): string {
+    return `./assets/craft/${filename}`;
   }
 
   public async loadChapterSubpackage(_chapterAtlas: AtlasName): Promise<void> {
@@ -97,7 +101,11 @@ export class MemoryPlatformAdapter implements PlatformAdapter {
   }
 
   public resolveHeroUrl(): string {
-    return './assets/hero/main-ui-final-boss-one-wrap.jpg';
+    return './assets/hero/main-ui-final-boss-one-wrap.webp';
+  }
+
+  public resolveCraftUrl(filename: string): string {
+    return `./assets/craft/${filename}`;
   }
 
   public async loadChapterSubpackage(_chapterAtlas: AtlasName): Promise<void> {}

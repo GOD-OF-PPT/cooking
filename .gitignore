@@ -9,6 +9,7 @@ Thumbs.db
 # Dependencies & Builds
 node_modules/
 dist/
+dist-wechat/
 build/
 .vite/
 .cache/

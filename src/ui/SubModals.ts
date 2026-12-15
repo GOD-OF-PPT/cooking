@@ -3,6 +3,7 @@ import type { AudioManager } from '@audio/AudioManager';
 import { UPGRADE_BRANCH_META, type GameCatalog } from '@data/loader';
 import type { SaveStore } from '@data/saveStore';
 import type { BonusToggleId, CampaignLevelSpec, UpgradeBranchId } from '@data/types';
+import type { StageConfig } from '@sim/StageSimulation';
 import {
   CRAFT_FONT,
   CRAFT_PALETTE,
@@ -25,6 +26,7 @@ export class ModalRouter {
   private readonly audio: AudioManager;
   private readonly onToggleSafeArea: () => boolean;
   private readonly isSafeAreaVisible: () => boolean;
+  private readonly onStartStage: (config: StageConfig) => void;
 
   private activeModal: Container | null = null;
   private selectedChapter = 1;
@@ -36,12 +38,14 @@ export class ModalRouter {
     saveStore: SaveStore,
     audio: AudioManager,
     safeAreaHooks: { toggle: () => boolean; isVisible: () => boolean },
+    onStartStage: (config: StageConfig) => void,
   ) {
     this.catalog = catalog;
     this.saveStore = saveStore;
     this.audio = audio;
     this.onToggleSafeArea = safeAreaHooks.toggle;
     this.isSafeAreaVisible = safeAreaHooks.isVisible;
+    this.onStartStage = onStartStage;
     this.selectedLevelId = this.saveStore.getNextPlayableLevelId();
   }
 
@@ -221,11 +225,11 @@ export class ModalRouter {
     });
     shell.content.addChild(card);
 
-    // Bottom CTA bar: M1 Stage Launch preview
+    // Bottom CTA bar: Real Stage Launch!
     const launchBanner = new Text({
       text: unlocked
-        ? 'M0 里程碑已绑定全 20 关配置，M1 阶段将接入 1-1 三区实时战斗引擎'
-        : `请先通关前置关卡解锁 ${lvl.id}`,
+        ? `已就绪：点击立即进入 ${lvl.id} 三区微缩厨房实战！`
+        : `通关前置关卡后自动解锁 ${lvl.id}（或在设置中开启全关试玩）`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 16,
@@ -236,7 +240,7 @@ export class ModalRouter {
     shell.content.addChild(launchBanner);
 
     const playBtn = createCraftButton({
-      label: unlocked ? `准备开灶 · ${lvl.id}（M1 接入局内）` : '尚未解锁',
+      label: unlocked ? `▶ 立即开灶 · ${lvl.id}` : '尚未解锁',
       width: contentW,
       height: 76,
       variant: unlocked ? 'terracotta' : 'muted',
@@ -245,10 +249,8 @@ export class ModalRouter {
       onTap: () => {
         this.audio.playSfx('SFX_SERVE_COMBO', 2);
         this.audio.pulseHaptic('medium');
-        this.openInfoNotice(
-          `即将进入 ${lvl.id}《${lvl.title}》`,
-          `本关全部 ${lvl.grid.cols}×${lvl.grid.rows} 微缩网格（${lvl.grid.stations.length} 个工位）、${lvl.unlocked_recipes.length} 项菜谱与 3 阶段波次已从 data/levels.json 完成强类型装载。\n\n下一里程碑（M1）将接入 750×1334 三区实时操作与 14 层案板卷饼闭环！`,
-        );
+        this.closeCurrent(true);
+        this.onStartStage({ mode: 'campaign', levelId: lvl.id });
       },
     });
     playBtn.position.set(0, 778);
@@ -405,12 +407,15 @@ export class ModalRouter {
     shell.content.addChild(body);
 
     const okBtn = createCraftButton({
-      label: '知道了',
+      label: '▶ 进入 9×7 双厨联机大箱庭（试玩/建房）',
       width: 578,
       height: 68,
-      variant: 'cork',
-      fontSize: 22,
-      onTap: () => this.closeCurrent(),
+      variant: 'terracotta',
+      fontSize: 21,
+      onTap: () => {
+        this.closeCurrent(true);
+        this.onStartStage({ mode: 'coop_2p' });
+      },
     });
     okBtn.position.set(0, 446);
     shell.content.addChild(okBtn);
@@ -454,12 +459,15 @@ export class ModalRouter {
     shell.content.addChild(body);
 
     const okBtn = createCraftButton({
-      label: '返回烤肉摊',
+      label: unlocked ? '▶ 开启无尽巴扎 5 心挑战' : '▶ 试玩无尽巴扎（预览入口）',
       width: 578,
       height: 68,
       variant: 'terracotta',
       fontSize: 22,
-      onTap: () => this.closeCurrent(),
+      onTap: () => {
+        this.closeCurrent(true);
+        this.onStartStage({ mode: 'endless' });
+      },
     });
     okBtn.position.set(0, 426);
     shell.content.addChild(okBtn);
@@ -564,15 +572,20 @@ export class ModalRouter {
       shell.content.addChild(btn);
     });
 
-    // Bottom debug helper + reset save row
+    // Bottom debug helper + unlock all 20 levels + reset save row
     const grantBtn = createCraftButton({
-      label: '+1,000 测试金币',
+      label: '+1,000 币 · 全关解锁',
       width: 274,
       height: 58,
       variant: 'linen',
-      fontSize: 19,
+      fontSize: 18,
       onTap: () => {
         this.saveStore.addGold(1000);
+        for (const lvl of this.catalog.levels.campaign_levels) {
+          if (!this.saveStore.getState().campaign_records[lvl.id]) {
+            this.saveStore.recordStageResult(lvl.id, lvl.stars.star1, 0);
+          }
+        }
         this.audio.playSfx('SFX_COIN_SWEEP');
         this.openSettingsModal();
       },
@@ -594,43 +607,6 @@ export class ModalRouter {
     });
     resetBtn.position.set(294, 502);
     shell.content.addChild(resetBtn);
-
-    this.mount(shell.overlay);
-  }
-
-  private openInfoNotice(title: string, message: string): void {
-    const shell = createCraftModal({
-      title,
-      width: 630,
-      height: 460,
-      onClose: () => this.closeCurrent(),
-    });
-
-    const txt = new Text({
-      text: message,
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 20,
-        lineHeight: 32,
-        fill: CRAFT_PALETTE.espresso,
-        wordWrap: true,
-        wordWrapWidth: 554,
-        breakWords: true,
-      },
-    });
-    txt.position.set(0, 12);
-    shell.content.addChild(txt);
-
-    const ok = createCraftButton({
-      label: '返回',
-      width: 558,
-      height: 64,
-      variant: 'terracotta',
-      fontSize: 22,
-      onTap: () => this.closeCurrent(),
-    });
-    ok.position.set(0, 232);
-    shell.content.addChild(ok);
 
     this.mount(shell.overlay);
   }

@@ -21,6 +21,14 @@ describe('M0 Foundation — Game Catalog & Schema Integrity', () => {
     const upgradeSum = catalog.upgrades.upgrades.reduce((acc, u) => acc + u.cost, 0);
     expect(upgradeSum).toBe(92000);
 
+    // Every workshop branch must have >= 3 nodes and cover all 28 upgrades
+    let branchSum = 0;
+    for (const nodes of catalog.upgradesByBranch.values()) {
+      expect(nodes.length).toBeGreaterThanOrEqual(3);
+      branchSum += nodes.length;
+    }
+    expect(branchSum).toBe(28);
+
     for (const lvl of catalog.levels.campaign_levels) {
       expect(catalog.levelById.get(lvl.id)).toBeDefined();
       for (const rId of lvl.unlocked_recipes) {

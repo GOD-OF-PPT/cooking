@@ -103,9 +103,9 @@ export interface RecipesDataset {
 export type UpgradeBranchId =
   | 'UPG_MEAT'
   | 'UPG_WRAP'
-  | 'UPG_TOP'
+  | 'UPG_TOPPING'
   | 'UPG_GRILL'
-  | 'UPG_FRY'
+  | 'UPG_FRYER'
   | 'UPG_DRINK'
   | 'UPG_STAFF';
 

@@ -5,7 +5,8 @@ import { defineConfig, type Plugin } from 'vite';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ATLAS_SRC_DIR = path.resolve(ROOT_DIR, 'assets/atlases');
-const HERO_SRC_FILE = path.resolve(ROOT_DIR, 'docs/art/main-ui-final-boss-one-wrap.jpg');
+const CRAFT_SRC_DIR = path.resolve(ROOT_DIR, 'assets/craft');
+const HERO_SRC_FILE = path.resolve(ROOT_DIR, 'assets/hero/main-ui-final-boss-one-wrap.webp');
 
 function mimeType(filePath: string): string {
   if (filePath.endsWith('.webp')) return 'image/webp';
@@ -22,11 +23,22 @@ function gameStaticAssetsPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         const cleanUrl = (req.url ?? '').split('?')[0] ?? '';
 
-        if (cleanUrl === '/assets/hero/main-ui-final-boss-one-wrap.jpg') {
+        if (cleanUrl === '/assets/hero/main-ui-final-boss-one-wrap.webp') {
           if (fs.existsSync(HERO_SRC_FILE)) {
-            res.setHeader('Content-Type', 'image/jpeg');
+            res.setHeader('Content-Type', 'image/webp');
             res.setHeader('Cache-Control', 'no-cache');
             fs.createReadStream(HERO_SRC_FILE).pipe(res);
+            return;
+          }
+        }
+
+        if (cleanUrl.startsWith('/assets/craft/')) {
+          const filename = path.basename(cleanUrl);
+          const candidate = path.resolve(CRAFT_SRC_DIR, filename);
+          if (candidate.startsWith(CRAFT_SRC_DIR) && fs.existsSync(candidate)) {
+            res.setHeader('Content-Type', mimeType(candidate));
+            res.setHeader('Cache-Control', 'no-cache');
+            fs.createReadStream(candidate).pipe(res);
             return;
           }
         }
@@ -57,10 +69,20 @@ function gameStaticAssetsPlugin(): Plugin {
         }
       }
 
+      const outCraft = path.resolve(distDir, 'assets/craft');
+      if (fs.existsSync(CRAFT_SRC_DIR)) {
+        fs.mkdirSync(outCraft, { recursive: true });
+        for (const file of fs.readdirSync(CRAFT_SRC_DIR)) {
+          if (file.endsWith('.webp') || file.endsWith('.json')) {
+            fs.copyFileSync(path.join(CRAFT_SRC_DIR, file), path.join(outCraft, file));
+          }
+        }
+      }
+
       const outHeroDir = path.resolve(distDir, 'assets/hero');
       fs.mkdirSync(outHeroDir, { recursive: true });
       if (fs.existsSync(HERO_SRC_FILE)) {
-        fs.copyFileSync(HERO_SRC_FILE, path.join(outHeroDir, 'main-ui-final-boss-one-wrap.jpg'));
+        fs.copyFileSync(HERO_SRC_FILE, path.join(outHeroDir, 'main-ui-final-boss-one-wrap.webp'));
       }
     },
   };

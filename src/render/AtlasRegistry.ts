@@ -19,6 +19,8 @@ export class AtlasRegistry {
   private readonly platform: PlatformAdapter;
   private readonly loadedSheets = new Map<AtlasName, Spritesheet>();
   private heroTexture: Texture | null = null;
+  private craftSheet: Spritesheet | null = null;
+  private readonly craftBackdrops = new Map<string, Texture>();
   private activeChapterAtlas: AtlasName = 'atlas_ch1_street';
 
   constructor(catalog: GameCatalog, platform: PlatformAdapter) {
@@ -29,7 +31,7 @@ export class AtlasRegistry {
   public async loadBootBundle(
     onProgress?: (progress: AtlasLoadProgress) => void,
   ): Promise<void> {
-    const total = BOOT_ATLASES.length + 1; // 6 boot atlases + 1 hero artwork
+    const total = BOOT_ATLASES.length + 5; // 6 boot atlases + hero + craft sheet + 3 macro backdrops
     let loaded = 0;
 
     const notify = (label: string) => {
@@ -44,7 +46,19 @@ export class AtlasRegistry {
     notify('加载定格毛毡主视觉');
     this.heroTexture = await Assets.load<Texture>(this.platform.resolveHeroUrl());
     loaded += 1;
-    notify('主视觉就绪');
+
+    notify('加载毛毡黏土手作精灵图集');
+    this.craftSheet = await Assets.load<Spritesheet>(
+      this.platform.resolveCraftUrl('craft_sprites.json'),
+    );
+    loaded += 1;
+
+    for (const bgKey of ['bg_upper_street', 'bg_diorama_floor', 'bg_workbench'] as const) {
+      notify(`加载微缩实拍底景 ${bgKey}`);
+      const tex = await Assets.load<Texture>(this.platform.resolveCraftUrl(`${bgKey}.webp`));
+      this.craftBackdrops.set(bgKey, tex);
+      loaded += 1;
+    }
 
     for (const atlasName of BOOT_ATLASES) {
       notify(`加载图集 ${atlasName}`);
@@ -92,6 +106,14 @@ export class AtlasRegistry {
       throw new Error('Hero texture not loaded yet — call loadBootBundle() first.');
     }
     return this.heroTexture;
+  }
+
+  public getCraftSprite(name: string): Texture | null {
+    return this.craftSheet?.textures[name] ?? null;
+  }
+
+  public getCraftBackdrop(key: 'bg_upper_street' | 'bg_diorama_floor' | 'bg_workbench'): Texture | null {
+    return this.craftBackdrops.get(key) ?? null;
   }
 
   public getTexture(textureId: string): Texture {

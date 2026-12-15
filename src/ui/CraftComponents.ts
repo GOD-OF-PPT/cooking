@@ -257,11 +257,14 @@ export function createCraftModal(opts: {
       text: opts.subtitle,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 18,
+        fontSize: 17,
         fill: CRAFT_PALETTE.espressoMuted,
+        wordWrap: true,
+        wordWrapWidth: width - 204,
+        breakWords: true,
       },
     });
-    sub.position.set(42, 76);
+    sub.position.set(42, 74);
     panel.addChild(sub);
   }
 
