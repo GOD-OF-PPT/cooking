@@ -3,9 +3,9 @@ import type { LevelThemeTextures } from '@data/types';
 import { CRAFT_PALETTE } from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
 
-export const KITCHEN_TOP_Y = 308;
-export const KITCHEN_HEIGHT = 544;
-export const KITCHEN_BOTTOM_Y = KITCHEN_TOP_Y + KITCHEN_HEIGHT; // 852
+export const KITCHEN_TOP_Y = 306;
+export const KITCHEN_HEIGHT = 314;
+export const KITCHEN_BOTTOM_Y = KITCHEN_TOP_Y + KITCHEN_HEIGHT; // 620
 
 export interface BoardProjection {
   cols: number;
@@ -18,21 +18,20 @@ export interface BoardProjection {
 }
 
 /**
- * Cutaway Miniature Wooden Shawarma Stall Projection (Y: 308..852, 544px tall × 750px wide):
- * - Top ~94px exposes the real handcrafted balsa-wood back wall with wooden pickle shelves, hanging spatulas & corner lanterns!
- * - Left & right ~38px frame the balsa-wood cutaway stall walls!
- * - Playable 8×6 / 9×7 terracotta tile floor sits cleanly inside X: 39..711, Y: 404..846!
+ * V5.1 Compact Widescreen Cutaway Wooden Shawarma Stall Projection (Y: 306..620, 314px tall × 750px wide):
+ * - Top ~56px exposes the real handcrafted balsa-wood back wall with spice shelves & corner lanterns.
+ * - Playable 8×6 / 9×7 terracotta tile floor sits cleanly inside X: 37..713, Y: 362..614 (23.5% compact showcase!).
  */
 export function computeBoardProjection(cols: number, rows: number): BoardProjection {
-  const usableW = 672;
-  const usableH = 442;
+  const usableW = 676;
+  const usableH = 248;
   const tileW = Math.floor(usableW / Math.max(1, cols));
   const tileH = Math.floor(usableH / Math.max(1, rows));
   const scale = Math.min(tileW / 86, tileH / 76);
   const boardW = cols * tileW;
   const boardH = rows * tileH;
   const originX = Math.round((750 - boardW) / 2);
-  const originY = Math.round(KITCHEN_TOP_Y + 94 + (usableH - boardH) / 2);
+  const originY = Math.round(KITCHEN_TOP_Y + 56 + (usableH - boardH) / 2);
   return { cols, rows, tileW, tileH, scale, originX, originY };
 }
 

@@ -149,6 +149,7 @@ export class StageScene {
       this.sim.unlockedRecipes,
       this.sim.mods,
       {
+        onTapMat: () => this.sim.dispatch({ type: 'WB_TAP_MAT' }),
         onTapTray: (tray) => this.sim.dispatch({ type: 'WB_TAP_TRAY', tray }),
         onDrizzleSauce: (sauce) => this.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: sauce }),
         onSwipeRoll: () => this.sim.dispatch({ type: 'WB_SWIPE_ROLL' }),
@@ -161,6 +162,8 @@ export class StageScene {
           this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
         onFeedOldMan: (slotIndex) =>
           this.sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
+        onTriggerNearThumbBoost: () =>
+          this.sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
         onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
       },
     );
@@ -422,20 +425,15 @@ export class StageScene {
           return;
         }
 
-        // 2. Bare rolled wrap dropped onto Red-and-White Striped Paper Sleeve Stack (Step 18!)
-        const pz = WORKBENCH_ZONES.paperSleeves;
+        // 2. Wrap dropped onto dedicated [压烤铁板槽] button or middle kitchen -> send to Grill G!
+        const grz = WORKBENCH_ZONES.grillButton;
         if (
-          dropX >= pz.x - 16 &&
-          dropX <= pz.x + pz.w + 16 &&
-          dropY >= pz.y - 20 &&
-          dropY <= pz.y + pz.h + 20
+          (dropX >= grz.x - 16 &&
+            dropX <= grz.x + grz.w + 16 &&
+            dropY >= grz.y - 20 &&
+            dropY <= grz.y + grz.h + 20) ||
+          (dropY >= 340 && dropY <= 620)
         ) {
-          this.sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: slotIdx });
-          return;
-        }
-
-        // 3. Bare rolled wrap dropped into middle kitchen (send to Grill G if idle!)
-        if (dropY >= 340 && dropY <= 845) {
           this.sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
           return;
         }
@@ -560,7 +558,12 @@ export class StageScene {
             src.y,
             dst.x,
             dst.y,
-            { size: 58, arcHeight: 75, duration: 0.32, burstColor: 0x86efac },
+            {
+              size: ev.isGolden ? 64 : 54,
+              arcHeight: ev.isGolden ? 96 : 70,
+              duration: 0.34,
+              burstColor: ev.isGolden ? 0xf5c542 : 0x86efac,
+            },
           );
           break;
         }

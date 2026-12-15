@@ -22,6 +22,7 @@ export interface WrapState {
   id: number;
   tortillaLaid: boolean;
   bitmask: number;
+  freshCount: number; // V5.1: count of golden fresh ingredients used in this wrap (+25%/+45%/+65% payout!)
   rolled: boolean;
   rollAnimTimer: number;
   grilled: boolean;
@@ -106,7 +107,8 @@ export interface ActorState {
   dashDirX: number;
   dashDirY: number;
   respawnTimer: number;
-  speedBuffTimer: number; // Old Man 8s speed buff after eating rejected wrap
+  speedBuffTimer: number; // Old Man 10s whirlwind buff after eating rejected wrap
+  manualControlTimer: number; // >0 while executing explicit manual/2P kitchen dispatch
   walkCycle: number;
   interactProgress: number;
 }
@@ -162,6 +164,9 @@ export interface StationRuntime {
   hasExtinguisher: boolean;
   // Fire flag (can also burn plain counters!)
   onFire: boolean;
+  // V5.1 autonomous brigade & aerial relay golden flags
+  startedByBrigade?: boolean;
+  goldenBoosted?: boolean;
 }
 
 export interface FlyingProjectile {
@@ -276,8 +281,19 @@ export interface WorkbenchTrays {
 
 export interface WorkbenchState {
   trays: WorkbenchTrays;
+  freshTrays: WorkbenchTrays; // V5.1 Two-Tier Bowls: golden fresh stock (0 => matte 常备∞ base stock!)
   activeWrap: WrapState | null;
   stagingSlots: [WrapState | null, WrapState | null];
+}
+
+export interface NearThumbBoostPrompt {
+  kind: 'EXTINGUISH' | 'GOLDEN_SIZZLE' | 'AERIAL_RELAY';
+  label: string;
+  sublabel: string;
+  stationKey?: string;
+  actorId?: 'P1' | 'AI_OR_P2';
+  targetX?: number;
+  targetY?: number;
 }
 
 export interface GimmickRuntimeState {
@@ -403,6 +419,10 @@ export interface StageState {
   servedOrders: number;
   perfectOrders: number;
   feverTimer: number; // Sultan 6s patience freeze + 2x gold
+  // V5.1 Hearth Heat & Fever Flow Engine (0..100 -> 10s Fever) + Unified Near-Thumb Boost Prompt
+  hearthHeat: number;
+  hearthFeverTimer: number;
+  nearThumbPrompt: NearThumbBoostPrompt | null;
   // Endless mode
   endlessHearts: number;
   endlessMaxHearts: number;
@@ -433,6 +453,8 @@ export type SimCommand =
   | { type: 'THROW_RAW'; targetX: number; targetY: number; actorId?: 'P1' | 'AI_OR_P2' }
   | { type: 'SWAP_CONTROLLED_ACTOR' }
   | { type: 'SPIT_SWIPE_STROKE' }
+  | { type: 'TRIGGER_NEAR_THUMB_BOOST' }
+  | { type: 'WB_TAP_MAT' }
   | { type: 'WB_TAP_TRAY'; tray: keyof WorkbenchTrays }
   | { type: 'WB_DRIZZLE_SAUCE'; tray: 'mayo' | 'pomegranate' | 'harissa' }
   | { type: 'WB_REFILL_EMPTY_TRAY'; tray: keyof WorkbenchTrays }
@@ -458,7 +480,7 @@ export type SimEvent =
   | { type: 'FLOATING_TEXT'; zone: 'upper' | 'middle' | 'lower'; x: number; y: number; text: string; color: number }
   | { type: 'EMPTY_TRAY_HINT'; tray: keyof WorkbenchTrays; sourceType: string }
   | { type: 'FLY_SERVE'; spriteKey: string; fromX: number; fromY: number; customerSlot: number }
-  | { type: 'FLY_RESTOCK'; spriteKey: string; fromGridX: number; fromGridY: number; tray: keyof WorkbenchTrays }
+  | { type: 'FLY_RESTOCK'; spriteKey: string; fromGridX: number; fromGridY: number; tray: keyof WorkbenchTrays; isGolden?: boolean }
   | { type: 'DELIVERY_REJECTED'; customerSlot: number; reason: string }
   | { type: 'ALERT_STATE'; anyOvercookOrFire: boolean }
   | { type: 'STAGE_FINISHED'; outcome: StageOutcome };

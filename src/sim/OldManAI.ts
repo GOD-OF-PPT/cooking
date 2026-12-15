@@ -1,6 +1,14 @@
 import { computeReachableIsland, findPathToAdjacent, tileKey } from './GridNav';
-import { interactWithStation, TRAY_MAX } from './StationFSM';
-import type { ActorState, SimEvent, StageState, StationRuntime, UpgradeModifiers } from './types';
+import { depositCarryIntoPass, interactWithStation, TRAY_MAX } from './StationFSM';
+import type {
+  ActorState,
+  CarryItem,
+  SimEvent,
+  StageState,
+  StationRuntime,
+  UpgradeModifiers,
+  WorkbenchTrays,
+} from './types';
 
 function stationOnIsland(st: StationRuntime, island: ReadonlySet<string>): boolean {
   const dirs = [
@@ -15,16 +23,69 @@ function stationOnIsland(st: StationRuntime, island: ReadonlySet<string>): boole
   return false;
 }
 
+const DELIVERABLE_KINDS: ReadonlySet<CarryItem['kind']> = new Set([
+  'COOKED_MEAT_PORTION',
+  'TORTILLA_PACK',
+  'CONDIMENT_PACK',
+  'COOKED_FRIES',
+  'CHOPPED_TOMATO_ONION',
+  'SLICED_CHEESE',
+  'ORANGE_JUICE_PACK',
+  'COLA_FULL',
+  'COOKED_KIBBEH',
+  'BASBOUSA_TRAY',
+  'SOUP_BOWL_FULL',
+]);
+
+function harvestStationGolden(
+  state: StageState,
+  st: StationRuntime,
+  mods: UpgradeModifiers,
+  events: SimEvent[],
+): boolean {
+  if (st.type === 'FRYER' && st.item) {
+    const out: CarryItem =
+      st.item.kind === 'CHOPPED_POTATO' || st.item.kind === 'COOKED_FRIES'
+        ? { kind: 'COOKED_FRIES' }
+        : { kind: 'COOKED_KIBBEH' };
+    st.item = null;
+    st.state = 'IDLE';
+    st.progress = 0;
+    st.overcookTimer = 0;
+    st.startedByBrigade = false;
+    return depositCarryIntoPass(state, out, mods, events, st, true);
+  }
+  if (st.type === 'CHOP' && st.item) {
+    const k = st.item.kind;
+    if (k === 'CHOPPED_TOMATO_ONION' || k === 'RAW_TOMATO_ONION') {
+      st.item = null;
+      st.state = 'IDLE';
+      st.progress = 0;
+      return depositCarryIntoPass(state, { kind: 'CHOPPED_TOMATO_ONION' }, mods, events, st, true);
+    }
+    if (k === 'SLICED_CHEESE' || k === 'RAW_CHEESE') {
+      st.item = null;
+      st.state = 'IDLE';
+      st.progress = 0;
+      return depositCarryIntoPass(state, { kind: 'SLICED_CHEESE' }, mods, events, st, true);
+    }
+  }
+  if (st.type === 'SODA_MACHINE' && st.item) {
+    st.item = null;
+    st.state = 'IDLE';
+    st.progress = 0;
+    return depositCarryIntoPass(state, { kind: 'COLA_FULL' }, mods, events, st, true);
+  }
+  return false;
+}
+
 /**
- * Island-scoped Old Man Helper AI implementing exact P0-P4 priority tree:
- * - P0: Rescue OvercookWarn appliances on current connected island
- * - P1: Fetch extinguisher & put out fires on current island
- * - P2: Deposit carried finished item into reachable Pass Hatch P
- * - P3: Refill low meat/condiments/tortillas on current island
- * - P4: Assist dishwashing / fries / basbousa / soda when trained
- * Strictly respects computeReachableIsland() so he NEVER walks into truck splits or sunken bridges!
+ * V5.1 Order-Aware Autonomous Dual-Chef Brigade:
+ * In solo play, BOTH P1 and AI_OR_P2 continuously run the physical prep pipeline without
+ * requiring grid-walking taps! Whenever an explicit manual command (`TAP_TILE` / `KITCHEN_SMART_DISPATCH`)
+ * is active (`manualControlTimer > 0`), that actor yields immediately to player control.
  */
-export function tickOldManAI(
+export function tickAutonomousBrigade(
   state: StageState,
   asciiMap: readonly string[],
   hasTruckSplit: boolean,
@@ -32,166 +93,292 @@ export function tickOldManAI(
   dt: number,
   events: SimEvent[],
 ): void {
-  const ai = state.actors.AI_OR_P2;
-  if (ai.isControlledByPlayer || ai.respawnTimer > 0) return;
-  // On 1-1 before Old Man spawns, keep inactive if spawn is off-grid
-  if (ai.x < 0 || ai.y < 0) return;
+  if (state.mode === 'coop_2p') return;
 
-  if (ai.speedBuffTimer > 0) {
-    ai.speedBuffTimer = Math.max(0, ai.speedBuffTimer - dt);
+  const oldMan = state.actors.AI_OR_P2;
+  if (oldMan.speedBuffTimer > 0) {
+    oldMan.speedBuffTimer = Math.max(0, oldMan.speedBuffTimer - dt);
   }
 
-  // If moving along a path, actively working at chop/sink/extinguisher, or executing a player-dispatched kitchen queue, wait!
-  if (ai.path.length > 0 || ai.taskQueue.length > 0 || ai.workingStationKey !== null) return;
+  // Track stations currently claimed by either chef so they never crowd the same station!
+  const claimedKeys = new Set<string>();
+  for (const act of [state.actors.P1, state.actors.AI_OR_P2]) {
+    if (act.workingStationKey) claimedKeys.add(act.workingStationKey);
+    if (act.pendingInteractTarget) {
+      claimedKeys.add(tileKey(act.pendingInteractTarget.x, act.pendingInteractTarget.y));
+    }
+  }
 
-  // If arrived at pending target, execute interaction
-  if (ai.pendingInteractTarget) {
-    const tgt = ai.pendingInteractTarget;
-    ai.pendingInteractTarget = null;
+  // Old Man 10s Whirlwind Frenzy: auto-harvests any golden-ready station on his island!
+  if (oldMan.x >= 0 && oldMan.y >= 0 && oldMan.speedBuffTimer > 0) {
+    const omIsland = computeReachableIsland(state, asciiMap, hasTruckSplit, oldMan.x, oldMan.y);
     for (const st of state.stations.values()) {
-      if (st.x === tgt.x && st.y === tgt.y) {
-        interactWithStation(state, ai, st, mods, events);
-        break;
+      if (!stationOnIsland(st, omIsland) || st.onFire) continue;
+      if (
+        (st.type === 'FRYER' || st.type === 'SODA_MACHINE') &&
+        (st.state === 'READY' || (st.state === 'PROCESSING' && st.progress >= 0.78))
+      ) {
+        if (harvestStationGolden(state, st, mods, events)) {
+          events.push({
+            type: 'FLOATING_TEXT',
+            zone: 'middle',
+            x: st.x,
+            y: st.y,
+            text: '旋风自动收鲜料!',
+            color: 0xfde047,
+          });
+          break;
+        }
       }
     }
-    return;
   }
 
-  const island = computeReachableIsland(state, asciiMap, hasTruckSplit, ai.x, ai.y);
-
-  const sendToStation = (st: StationRuntime): boolean => {
-    const path = findPathToAdjacent(state, asciiMap, hasTruckSplit, ai.x, ai.y, st.x, st.y);
-    if (!path) return false;
-    ai.path = path;
-    ai.pendingInteractTarget = { x: st.x, y: st.y };
-    if (path.length === 0) {
-      // Already standing adjacent: interact immediately
-      ai.pendingInteractTarget = null;
-      interactWithStation(state, ai, st, mods, events);
-    }
-    return true;
-  };
-
-  // Helper lookups on current reachable island
-  const findIslandStation = (pred: (s: StationRuntime) => boolean): StationRuntime | undefined => {
-    for (const st of state.stations.values()) {
-      if (pred(st) && stationOnIsland(st, island)) return st;
-    }
-    return undefined;
-  };
-
-  // P1a: If already holding extinguisher, rush to nearest burning station or return it
-  if (ai.holding?.kind === 'EXTINGUISHER') {
-    const burning = findIslandStation((s) => s.onFire || s.state === 'BURNED_ON_FIRE');
-    if (burning && sendToStation(burning)) return;
-    const rack = findIslandStation((s) => s.type === 'EXTINGUISHER' && !s.hasExtinguisher);
-    if (rack && sendToStation(rack)) return;
-    return;
-  }
-
-  // P2: If holding a deliverable finished item, take straight to Pass Hatch P!
-  if (ai.holding) {
-    const deliverable = new Set([
-      'COOKED_MEAT_PORTION',
-      'TORTILLA_PACK',
-      'CONDIMENT_PACK',
-      'COOKED_FRIES',
-      'CHOPPED_TOMATO_ONION',
-      'SLICED_CHEESE',
-      'ORANGE_JUICE_PACK',
-      'COLA_FULL',
-      'COOKED_KIBBEH',
-      'BASBOUSA_TRAY',
-      'SOUP_BOWL_FULL',
-    ]);
-    if (deliverable.has(ai.holding.kind)) {
-      const pass = findIslandStation((s) => s.type === 'PASS');
-      if (pass && sendToStation(pass)) return;
-    }
-    if (ai.holding.kind === 'RAW_POTATO' || ai.holding.kind === 'RAW_TOMATO_ONION' || ai.holding.kind === 'RAW_CHEESE') {
-      const chop = findIslandStation((s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item);
-      if (chop && sendToStation(chop)) return;
-    }
-    if (ai.holding.kind === 'CHOPPED_POTATO' || ai.holding.kind === 'RAW_KIBBEH') {
-      const fryer = findIslandStation((s) => s.type === 'FRYER' && s.state === 'IDLE' && !s.item);
-      if (fryer && sendToStation(fryer)) return;
-    }
-    if (ai.holding.kind === 'RAW_MEAT_CONE') {
-      const spit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions <= 0);
-      if (spit && sendToStation(spit)) return;
-    }
-    if (ai.holding.kind === 'BURNED_WASTE') {
-      const trash = findIslandStation((s) => s.type === 'TRASH');
-      if (trash && sendToStation(trash)) return;
-    }
-    return;
-  }
-
-  // P0: Rescue overcooking appliances immediately (requires Old Man training or snack speed buff!)
-  if (mods.oldManTrained || ai.speedBuffTimer > 0) {
-    const overcook = findIslandStation(
-      (s) => s.state === 'OVERCOOK_WARN' && (s.type === 'FRYER' || s.type === 'GRILL'),
-    );
-    if (overcook && sendToStation(overcook)) return;
-  }
-
-  // P1: Grab extinguisher if anything on current island is on fire (trained or snack-buffed)
-  if (mods.oldManTrained || ai.speedBuffTimer > 0) {
-    const anyFire = findIslandStation((s) => s.onFire || s.state === 'BURNED_ON_FIRE');
-    if (anyFire) {
-      const rack = findIslandStation((s) => s.type === 'EXTINGUISHER' && s.hasExtinguisher);
-      if (rack && sendToStation(rack)) return;
+  // Collect urgent unfulfilled customer side orders so brigade prioritizes what customers actually ordered!
+  const neededSides = new Set<keyof WorkbenchTrays>();
+  for (const c of state.customers) {
+    if (!c || c.phase !== 'WAITING') continue;
+    for (const it of c.items) {
+      if (it.fulfilled) continue;
+      if (it.kind === 'fries') neededSides.add('fries');
+      else if (it.kind === 'orange_juice') neededSides.add('orangeJuice');
+      else if (it.kind === 'cola') neededSides.add('cola');
+      else if (it.kind === 'kibbeh') neededSides.add('kibbeh');
+      else if (it.kind === 'basbousa') neededSides.add('basbousa');
+      else if (it.kind === 'soup') neededSides.add('soup');
     }
   }
 
-  // P3: Emergency refills on current island (low condiments, tortillas, meat)
-  const trays = state.workbench.trays;
-  if (trays.pickle <= 3 || trays.mayo <= 3) {
-    const cond = findIslandStation((s) => s.type === 'CRATE_CONDIMENT');
-    if (cond && sendToStation(cond)) return;
-  }
-  if (trays.tortilla <= 3) {
-    const tort = findIslandStation((s) => s.type === 'CRATE_TORTILLA');
-    if (tort && sendToStation(tort)) return;
-  }
-  if (trays.meat <= 3) {
-    const spit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions > 0);
-    if (spit && sendToStation(spit)) return;
-  }
+  for (const actor of [state.actors.AI_OR_P2, state.actors.P1]) {
+    if (actor.x < 0 || actor.y < 0 || actor.respawnTimer > 0) continue;
+    // Respect explicit manual control / tests / active spit shave / active path!
+    if (actor.manualControlTimer > 0) continue;
+    if (actor.taskQueue.length > 0 || actor.path.length > 0 || actor.workingStationKey !== null) {
+      continue;
+    }
+    if (state.activeSpitShave?.actorId === actor.id) continue;
 
-  // P4: Trained Old Man proactively fetches fries / juice / basbousa / washes dirty bowls
-  if (mods.oldManTrained || ai.speedBuffTimer > 0) {
-    const readyStation = findIslandStation(
+    // Execute arrival interaction if pending
+    if (actor.pendingInteractTarget) {
+      const tgt = actor.pendingInteractTarget;
+      actor.pendingInteractTarget = null;
+      for (const st of state.stations.values()) {
+        if (st.x === tgt.x && st.y === tgt.y) {
+          const wasIdle = st.state === 'IDLE';
+          interactWithStation(state, actor, st, mods, events);
+          if (wasIdle && st.state === 'PROCESSING' && (st.type === 'FRYER' || st.type === 'SOUP_POT')) {
+            st.startedByBrigade = true;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+
+    const island = computeReachableIsland(state, asciiMap, hasTruckSplit, actor.x, actor.y);
+
+    const findIslandStation = (pred: (s: StationRuntime) => boolean): StationRuntime | undefined => {
+      for (const st of state.stations.values()) {
+        if (!claimedKeys.has(st.key) && pred(st) && stationOnIsland(st, island)) return st;
+      }
+      return undefined;
+    };
+
+    const sendToStation = (st: StationRuntime): boolean => {
+      const path = findPathToAdjacent(state, asciiMap, hasTruckSplit, actor.x, actor.y, st.x, st.y);
+      if (!path) return false;
+      claimedKeys.add(st.key);
+      actor.path = path;
+      actor.pendingInteractTarget = { x: st.x, y: st.y };
+      if (path.length === 0) {
+        actor.pendingInteractTarget = null;
+        const wasIdle = st.state === 'IDLE';
+        interactWithStation(state, actor, st, mods, events);
+        if (wasIdle && st.state === 'PROCESSING' && (st.type === 'FRYER' || st.type === 'SOUP_POT')) {
+          st.startedByBrigade = true;
+        }
+      }
+      return true;
+    };
+
+    // P0a: Already holding extinguisher -> put out fire or return it
+    if (actor.holding?.kind === 'EXTINGUISHER') {
+      const burning = findIslandStation((s) => s.onFire || s.state === 'BURNED_ON_FIRE');
+      if (burning && sendToStation(burning)) continue;
+      const rack = findIslandStation((s) => s.type === 'EXTINGUISHER' && !s.hasExtinguisher);
+      if (rack && sendToStation(rack)) continue;
+      continue;
+    }
+
+    // P1: Advance or deliver currently held item
+    if (actor.holding) {
+      const hk = actor.holding.kind;
+      if (DELIVERABLE_KINDS.has(hk)) {
+        const pass = findIslandStation((s) => s.type === 'PASS');
+        if (pass && sendToStation(pass)) continue;
+      }
+      if (hk === 'RAW_POTATO' || hk === 'RAW_TOMATO_ONION' || hk === 'RAW_CHEESE') {
+        const chop = findIslandStation((s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item && !s.onFire);
+        if (chop && sendToStation(chop)) continue;
+      }
+      if (hk === 'CHOPPED_POTATO' || hk === 'RAW_KIBBEH') {
+        const fryer = findIslandStation((s) => s.type === 'FRYER' && s.state === 'IDLE' && !s.item && !s.onFire);
+        if (fryer && sendToStation(fryer)) continue;
+      }
+      if (hk === 'LENTIL_PACK') {
+        const pot = findIslandStation((s) => s.type === 'SOUP_POT' && !s.soupHasLentil && !s.onFire);
+        if (pot && sendToStation(pot)) continue;
+      }
+      if (hk === 'CLEAN_BOWL') {
+        const pot = findIslandStation((s) => s.type === 'SOUP_POT' && s.soupServingsLeft > 0 && !s.onFire);
+        if (pot && sendToStation(pot)) continue;
+      }
+      if (hk === 'DIRTY_BOWL') {
+        const sink = findIslandStation((s) => s.type === 'SINK' && !s.onFire);
+        if (sink && sendToStation(sink)) continue;
+      }
+      if (hk === 'RAW_MEAT_CONE') {
+        const spit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions <= 0 && !s.onFire);
+        if (spit && sendToStation(spit)) continue;
+      }
+      if (hk === 'BURNED_WASTE') {
+        const trash = findIslandStation((s) => s.type === 'TRASH');
+        if (trash && sendToStation(trash)) continue;
+      }
+      continue;
+    }
+
+    // P0b: Rescue overcooking appliances when trained, whirlwind-buffed, or during Hearth Fever
+    if (mods.oldManTrained || actor.speedBuffTimer > 0 || state.hearthFeverTimer > 0) {
+      const overcook = findIslandStation(
+        (s) => s.state === 'OVERCOOK_WARN' && (s.type === 'FRYER' || s.type === 'GRILL'),
+      );
+      if (overcook && sendToStation(overcook)) continue;
+
+      const anyFire = findIslandStation((s) => s.onFire || s.state === 'BURNED_ON_FIRE');
+      if (anyFire) {
+        const rack = findIslandStation((s) => s.type === 'EXTINGUISHER' && s.hasExtinguisher);
+        if (rack && sendToStation(rack)) continue;
+      }
+    }
+
+    // P2: Calmly scoop brigade-started READY stations AFTER giving the player the 2.5s Golden Window!
+    const readyBrigade = findIslandStation(
       (s) =>
         s.state === 'READY' &&
-        (s.type === 'FRYER' || s.type === 'CHOP' || s.type === 'SODA_MACHINE'),
+        !s.onFire &&
+        ((s.type === 'SODA_MACHINE' || s.type === 'CHOP') ||
+          (s.type === 'FRYER' && Boolean(s.startedByBrigade) && s.overcookTimer >= 2.5)),
     );
-    if (readyStation && sendToStation(readyStation)) return;
+    if (readyBrigade && sendToStation(readyBrigade)) continue;
 
-    if (trays.orangeJuice < 4) {
+    // P3: Order-aware side dishes & fresh golden bowl refills!
+    const trays = state.workbench.trays;
+    const fresh = state.workbench.freshTrays;
+
+    // 3a. Empty SPIT reload
+    const emptySpit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions <= 0);
+    if (emptySpit) {
+      const meatCrate = findIslandStation((s) => s.type === 'CRATE_MEAT');
+      if (meatCrate && sendToStation(meatCrate)) continue;
+    }
+
+    // 3b. Urgent side dishes ordered by waiting customers
+    if (neededSides.has('cola') && trays.cola < 2) {
+      const soda = findIslandStation((s) => s.type === 'SODA_MACHINE' && s.state === 'IDLE' && !s.onFire);
+      if (soda && sendToStation(soda)) continue;
+    }
+    if (neededSides.has('orangeJuice') && trays.orangeJuice < 2) {
       const juice = findIslandStation((s) => s.type === 'FRIDGE_JUICE');
-      if (juice && sendToStation(juice)) return;
+      if (juice && sendToStation(juice)) continue;
+    }
+    if (neededSides.has('basbousa') && trays.basbousa < 2) {
+      const basb = findIslandStation((s) => s.type === 'WARMER_BASBOUSA' && s.basbousaReadyCount > 0);
+      if (basb && sendToStation(basb)) continue;
+    }
+    if (neededSides.has('kibbeh') && trays.kibbeh < 2) {
+      const idleFry = findIslandStation((s) => s.type === 'FRYER' && s.state === 'IDLE' && !s.item && !s.onFire);
+      const kibCrate = idleFry ? findIslandStation((s) => s.type === 'CRATE_KIBBEH') : undefined;
+      if (kibCrate && sendToStation(kibCrate)) continue;
+    }
+    if (neededSides.has('soup') && trays.soup < 1) {
+      const readyPot = findIslandStation((s) => s.type === 'SOUP_POT' && s.soupServingsLeft > 0);
+      if (readyPot) {
+        const sinkWithClean = findIslandStation((s) => s.type === 'SINK' && s.cleanBowlsReady > 0);
+        if (sinkWithClean && sendToStation(sinkWithClean)) continue;
+      }
+      const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
+      if (dirtySink && sendToStation(dirtySink)) continue;
+      const needLentilPot = findIslandStation((s) => s.type === 'SOUP_POT' && !s.soupHasLentil && !s.onFire);
+      if (needLentilPot) {
+        const lentil = findIslandStation((s) => s.type === 'CRATE_LENTIL');
+        if (lentil && sendToStation(lentil)) continue;
+      }
+    }
+
+    // 3c. Fresh golden meat shave (most frequent wrap centerpiece!)
+    if (fresh.meat < 5) {
+      const spit = findIslandStation((s) => s.type === 'SPIT' && s.spitPortions > 0 && !s.onFire);
+      if (spit && sendToStation(spit)) continue;
+    }
+
+    // 3d. Fresh crispy fries (O -> C -> F -> P) when fries bowl or side stock is low
+    if (fresh.fries < 4 || trays.fries < 3) {
+      const idleChop = findIslandStation((s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item && !s.onFire);
+      const idleFry = findIslandStation((s) => s.type === 'FRYER' && s.state === 'IDLE' && !s.item && !s.onFire);
+      if (idleChop && idleFry) {
+        const potato = findIslandStation((s) => s.type === 'CRATE_POTATO');
+        if (potato && sendToStation(potato)) continue;
+      }
+    }
+
+    // 3e. Fresh chopped veggies / cheese / condiments
+    if (fresh.tomatoOnion < 4) {
+      const idleChop = findIslandStation((s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item && !s.onFire);
+      const veg = idleChop ? findIslandStation((s) => s.type === 'CRATE_VEG') : undefined;
+      if (veg && sendToStation(veg)) continue;
+    }
+    if (fresh.cheese < 4) {
+      const idleChop = findIslandStation((s) => s.type === 'CHOP' && s.state === 'IDLE' && !s.item && !s.onFire);
+      const chz = idleChop ? findIslandStation((s) => s.type === 'CRATE_CHEESE') : undefined;
+      if (chz && sendToStation(chz)) continue;
+    }
+    if (fresh.pickle < 4) {
+      const cond = findIslandStation((s) => s.type === 'CRATE_CONDIMENT');
+      if (cond && sendToStation(cond)) continue;
+    }
+
+    // 3f. General proactive side dish & sink maintenance
+    const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
+    if (dirtySink && sendToStation(dirtySink)) continue;
+    if (trays.orangeJuice < 3) {
+      const juice = findIslandStation((s) => s.type === 'FRIDGE_JUICE');
+      if (juice && sendToStation(juice)) continue;
     }
     if (trays.basbousa < 3) {
       const basb = findIslandStation((s) => s.type === 'WARMER_BASBOUSA' && s.basbousaReadyCount > 0);
-      if (basb && sendToStation(basb)) return;
+      if (basb && sendToStation(basb)) continue;
     }
-    const dirtySink = findIslandStation((s) => s.type === 'SINK' && s.dirtyBowlsWaiting > 0);
-    if (dirtySink && sendToStation(dirtySink)) return;
+    if (trays.cola < 2) {
+      const soda = findIslandStation((s) => s.type === 'SODA_MACHINE' && s.state === 'IDLE' && !s.onFire);
+      if (soda && sendToStation(soda)) continue;
+    }
   }
 
   void TRAY_MAX;
 }
 
+/** Backwards-compatible export alias */
+export const tickOldManAI = tickAutonomousBrigade;
+
 export function grantOldManSnackBuff(ai: ActorState, events: SimEvent[]): void {
-  ai.speedBuffTimer = 8.0;
+  ai.speedBuffTimer = 10.0;
   events.push({ type: 'SFX', cue: 'SFX_OLDMAN_MUNCH' });
   events.push({
     type: 'FLOATING_TEXT',
     zone: 'middle',
     x: Math.max(1, ai.x),
     y: Math.max(1, ai.y),
-    text: '老头吃饱啦！移速+30% (8s)',
-    color: 0x86efac,
+    text: '老头10s旋风狂暴！自动收鲜料!',
+    color: 0xfde047,
   });
 }

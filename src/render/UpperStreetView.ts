@@ -6,9 +6,9 @@ import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
 import { drawCraftIcon } from '@ui/CraftIcons';
 import type { AtlasRegistry } from './AtlasRegistry';
 
-export const UPPER_TOP_Y = 78;
+export const UPPER_TOP_Y = 76;
 export const UPPER_HEIGHT = 230;
-export const UPPER_BOTTOM_Y = UPPER_TOP_Y + UPPER_HEIGHT; // 308
+export const UPPER_BOTTOM_Y = UPPER_TOP_Y + UPPER_HEIGHT; // 306
 
 export interface UpperStreetCallbacks {
   onTapCustomerSlot: (slotIndex: number) => void;
@@ -411,7 +411,7 @@ export class UpperStreetView {
         )
         .join('|') +
       `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}` +
-      `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}`;
+      `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}`;
 
     if (digest === this.lastRenderDigest) return;
     this.lastRenderDigest = digest;
@@ -424,8 +424,16 @@ export class UpperStreetView {
       const cust = state.customers[i];
       if (!cust || cust.phase === 'BEGGAR_FLEEING') continue;
       const isGoldenTarget =
-        match.bestServeSlot === i && Boolean(activeWrap && activeWrap.rolled && activeWrap.packaged && !activeWrap.burned);
-      this.renderStandingCustomerAndBubble(cust, slotCount, isGoldenTarget);
+        match.bestServeSlot === i && Boolean(activeWrap && activeWrap.rolled && !activeWrap.burned);
+      const freshBonusPct =
+        isGoldenTarget && activeWrap && activeWrap.freshCount > 0
+          ? activeWrap.freshCount >= 3
+            ? 65
+            : activeWrap.freshCount === 2
+              ? 45
+              : 25
+          : 0;
+      this.renderStandingCustomerAndBubble(cust, slotCount, isGoldenTarget, freshBonusPct);
     }
 
     // 6. Antique hand-stamped brass coin stacks (`prop_coins`) physically scattered on wooden sill (`Y: 286`)
@@ -563,6 +571,7 @@ export class UpperStreetView {
     cust: CustomerSlotState,
     slotCount: number,
     isGoldenTarget: boolean,
+    freshBonusPct = 0,
   ): void {
     const b = this.getCustomerSlotBounds(slotCount, cust.slotIndex);
 
@@ -754,5 +763,20 @@ export class UpperStreetView {
     });
 
     this.bubbleLayer.addChild(bubble);
+
+    // V5.1 Golden Freshness Wax Seal badge tucked cleanly at bottom-right of matched bubble (zero patience-bar overlap!)
+    if (freshBonusPct > 0) {
+      const seal = new Container();
+      seal.position.set(bubbleX + bubbleW - 22, bubbleY + bubbleH - 20);
+      const sg = new Graphics();
+      sg.circle(0, 0, 21).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 2.5 });
+      const stxt = new Text({
+        text: `+${freshBonusPct}%`,
+        style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: 0xfef08a },
+      });
+      stxt.anchor.set(0.5);
+      seal.addChild(sg, stxt);
+      this.bubbleLayer.addChild(seal);
+    }
   }
 }

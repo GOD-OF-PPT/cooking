@@ -59,8 +59,18 @@ export function depositCarryIntoPass(
   mods: UpgradeModifiers,
   events: SimEvent[],
   passStation?: StationRuntime,
+  isGolden = false,
 ): boolean {
   const trays = state.workbench.trays;
+  const fresh = state.workbench.freshTrays;
+  const goldFlag = isGolden || Boolean(passStation?.goldenBoosted);
+  if (passStation) passStation.goldenBoosted = false;
+
+  const addBoth = (key: keyof WorkbenchTrays, amount: number): boolean => {
+    const a = addTrayStock(trays, key, amount);
+    const b = addTrayStock(fresh, key, amount);
+    return a || b;
+  };
 
   const emitFly = (tray: keyof WorkbenchTrays, spriteKey: string): void => {
     if (!passStation) return;
@@ -70,55 +80,58 @@ export function depositCarryIntoPass(
       fromGridX: passStation.x,
       fromGridY: passStation.y,
       tray,
+      isGolden: goldFlag,
     });
   };
 
   switch (item.kind) {
     case 'COOKED_MEAT_PORTION':
-      addTrayStock(trays, 'meat', mods.spitPortionsPerShave);
+      addBoth('meat', mods.spitPortionsPerShave);
       emitFly('meat', 'food_meat');
       return true;
     case 'TORTILLA_PACK':
-      addTrayStock(trays, 'tortilla', 8);
+      addBoth('tortilla', 8);
       emitFly('tortilla', 'food_tortilla');
       return true;
     case 'CONDIMENT_PACK':
-      addTrayStock(trays, 'pickle', 8);
-      addTrayStock(trays, 'mayo', 15);
-      if (mods.pomegranateUnlocked || state.chapter >= 2) addTrayStock(trays, 'pomegranate', 15);
-      if (state.chapter >= 4 || state.mode === 'coop_2p') addTrayStock(trays, 'harissa', 15);
+      addBoth('pickle', 8);
+      addBoth('mayo', 15);
+      if (mods.pomegranateUnlocked || state.chapter >= 2) addBoth('pomegranate', 15);
+      if (state.chapter >= 4 || state.mode === 'coop_2p') addBoth('harissa', 15);
       emitFly('pickle', 'food_pickle');
       return true;
     case 'COOKED_FRIES':
-      addTrayStock(trays, 'fries', 4);
+      addBoth('fries', 4);
       emitFly('fries', 'food_fries');
       return true;
     case 'CHOPPED_TOMATO_ONION':
-      addTrayStock(trays, 'tomatoOnion', 4);
+      addBoth('tomatoOnion', 4);
       emitFly('tomatoOnion', 'food_tomato_onion');
       return true;
     case 'SLICED_CHEESE':
-      addTrayStock(trays, 'cheese', 4);
+      addBoth('cheese', 4);
       emitFly('cheese', 'food_cheese');
       return true;
     case 'ORANGE_JUICE_PACK':
-      addTrayStock(trays, 'orangeJuice', 4);
+      addBoth('orangeJuice', 4);
       emitFly('orangeJuice', 'food_orange_juice');
       return true;
     case 'COLA_FULL':
       if (!addTrayStock(trays, 'cola', 1)) return false;
+      addTrayStock(fresh, 'cola', 1);
       emitFly('cola', 'food_cola');
       return true;
     case 'COOKED_KIBBEH':
-      addTrayStock(trays, 'kibbeh', 4);
+      addBoth('kibbeh', 4);
       emitFly('kibbeh', 'food_kibbeh');
       return true;
     case 'BASBOUSA_TRAY':
-      addTrayStock(trays, 'basbousa', 3);
+      addBoth('basbousa', 3);
       emitFly('basbousa', 'food_basbousa');
       return true;
     case 'SOUP_BOWL_FULL':
       if (!addTrayStock(trays, 'soup', 1)) return false;
+      addTrayStock(fresh, 'soup', 1);
       emitFly('soup', 'food_soup_bowl');
       return true;
     case 'WRAP_ITEM':
@@ -255,19 +268,20 @@ export function stepActorContinuousWork(
 export function returnGrilledWrapToWorkbench(
   state: StageState,
   wrap: NonNullable<CarryItem['wrap']>,
-  autoPackage: boolean,
+  _autoPackage: boolean,
   events: SimEvent[],
 ): boolean {
   wrap.grilled = true;
-  if (autoPackage) wrap.packaged = true;
+  wrap.rolled = true;
+  wrap.packaged = true; // V5.1: returns seared & sleeved ready for 1-tap serve in 焦香出炉架!
   if (!state.workbench.stagingSlots[0]) {
     state.workbench.stagingSlots[0] = wrap;
     events.push({
       type: 'FLOATING_TEXT',
       zone: 'lower',
-      x: 560,
-      y: 1120,
-      text: '压烤完成！入暂存槽',
+      x: 100,
+      y: 1200,
+      text: '焦香出炉！轻点飞送',
       color: 0xfde047,
     });
     return true;
@@ -277,9 +291,9 @@ export function returnGrilledWrapToWorkbench(
     events.push({
       type: 'FLOATING_TEXT',
       zone: 'lower',
-      x: 640,
-      y: 1120,
-      text: '压烤完成！入暂存槽',
+      x: 100,
+      y: 1200,
+      text: '焦香出炉！轻点飞送',
       color: 0xfde047,
     });
     return true;
@@ -458,8 +472,13 @@ export function interactWithStation(
     }
 
     if (!actor.holding) {
-      // Auto Lv2/Lv3 or AI helper shaves immediately into hands; player Lv0/Lv1 opens tactile downward knife-shaving track!
-      if (mods.spitAutoLv2 || mods.spitAutoLv3 || !actor.isControlledByPlayer) {
+      // Auto Lv2/Lv3 or autonomous brigade chef shaves directly into hands; explicit manual player opens downward knife-shaving track!
+      if (
+        mods.spitAutoLv2 ||
+        mods.spitAutoLv3 ||
+        !actor.isControlledByPlayer ||
+        actor.manualControlTimer <= 0
+      ) {
         st.spitShaveTaps = 0;
         const taken = Math.min(st.spitPortions, mods.spitPortionsPerShave);
         st.spitPortions = Math.max(0, st.spitPortions - taken);
@@ -768,6 +787,7 @@ export function tickStations(
           const taken = Math.min(st.spitPortions, mods.spitPortionsPerShave);
           st.spitPortions -= taken;
           addTrayStock(state.workbench.trays, 'meat', taken);
+          addTrayStock(state.workbench.freshTrays, 'meat', taken);
         }
       }
     }
@@ -779,6 +799,7 @@ export function tickStations(
         if (st.progress >= 1) {
           st.progress = 0;
           addTrayStock(state.workbench.trays, 'tortilla', 3);
+          addTrayStock(state.workbench.freshTrays, 'tortilla', 3);
         }
       }
     }
@@ -805,7 +826,9 @@ export function tickStations(
 
     // 5. Processing stations (CHOP requires active actor standing at board; FRYER/GRILL/SOUP/SODA cook hands-free!)
     if (st.state === 'PROCESSING' && st.type !== 'CHOP') {
-      st.progress += dt / Math.max(0.4, st.cookDuration);
+      const heatSpeedMult =
+        state.hearthFeverTimer > 0 ? 1.45 : state.hearthHeat >= 50 ? 1.2 : 1.0;
+      st.progress += (dt * heatSpeedMult) / Math.max(0.4, st.cookDuration);
       if (st.progress >= 1) {
         st.progress = 1;
         st.state = 'READY';

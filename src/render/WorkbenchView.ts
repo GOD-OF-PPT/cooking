@@ -12,8 +12,8 @@ import {
 import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
 
-export const WORKBENCH_TOP_Y = 852;
-export const WORKBENCH_HEIGHT = 1334 - WORKBENCH_TOP_Y; // 482
+export const WORKBENCH_TOP_Y = 620;
+export const WORKBENCH_HEIGHT = 1334 - WORKBENCH_TOP_Y; // 714 (53.5% expanded thumb sweet-spot!)
 
 export type SauceTrayKey = 'mayo' | 'pomegranate' | 'harissa';
 
@@ -23,6 +23,7 @@ export type DragPayload =
   | { kind: 'sauce'; sauce: SauceTrayKey };
 
 export interface WorkbenchCallbacks {
+  onTapMat: () => void;
   onTapTray: (tray: keyof WorkbenchTrays) => void;
   onDrizzleSauce: (sauce: SauceTrayKey) => void;
   onSwipeRoll: () => void;
@@ -31,6 +32,7 @@ export interface WorkbenchCallbacks {
   onAutoServeSide: (side: SideServeKind) => void;
   onSendToGrill: (slotIndex: -1 | 0 | 1) => void;
   onFeedOldMan: (slotIndex: -1 | 0 | 1) => void;
+  onTriggerNearThumbBoost: () => void;
   onDragStartItem: (payload: DragPayload, globalX: number, globalY: number) => void;
 }
 
@@ -60,22 +62,30 @@ const SIDE_META: Record<
   soup: { tray: 'soup', label: '扁豆汤', sprite: 'food_soup_bowl' },
 };
 
+/**
+ * V5.1 Mobile-Ergonomic Workbench Coordinates (750×1334 @2x = 375×667 CSS pt):
+ * Every frequent tap zone >= 56×56 CSS pt (112×112 design px) with generous edge inset!
+ */
 export const WORKBENCH_ZONES = {
-  oldManPocket: { x: 14, y: 976, w: 138, h: 108 },
-  flatbreadBoard: { x: 14, y: 1092, w: 138, h: 214 },
-  linenMat: { x: 162, y: 976, w: 280, h: 330 },
-  paperSleeves: { x: 452, y: 976, w: 122, h: 142 },
-  stagingCradles: { x: 452, y: 1126, w: 122, h: 180 },
-  sideTray: { x: 584, y: 976, w: 154, h: 330 },
+  hearthBeam: { x: 0, y: 620, w: 750, h: 96 },
+  hearthGauge: { x: 16, y: 628, w: 300, h: 80 },
+  nearThumbAction: { x: 326, y: 624, w: 408, h: 88 },
+  bowlShelf: { x: 18, y: 720, w: 714, h: 130 },
+  oldManPocket: { x: 18, y: 856, w: 164, h: 112 },
+  sauceCaddy: { x: 192, y: 856, w: 366, h: 112 },
+  grillButton: { x: 568, y: 856, w: 164, h: 112 },
+  flatbreadBoard: { x: 18, y: 976, w: 164, h: 162 },
+  stagingCradles: { x: 18, y: 1146, w: 164, h: 160 },
+  linenMat: { x: 192, y: 976, w: 366, h: 330 },
+  sideTray: { x: 568, y: 976, w: 164, h: 330 },
 } as const;
 
 /**
- * Authentic V4 6-Step Shawarma Butcher-Block Workbench (Y: 852..1334, matches design_v4_stall_cutaway_battle.jpg):
- * - Top Raised Wooden Shelf (Y: 856..968): Open unglazed terracotta clay bowls (left/center) + upright matte squeeze sauce bottles (right, Z-drizzle or tap!)
- * - Bottom-Left: Peeking hungry Red-Fez Old Man (drag mistake/burned wrap here for +8s speed buff — ZERO trash button!) + Blistered Flatbread Stack on wood board
- * - Bottom-Center: Dark charcoal woven linen wrap mat (layered open wrap with Z-sauce ribbons -> bare rolled wrap -> grill / red-white paper sleeve!)
- * - Center-Right: Crisp stack of Red-and-White Striped Paper Sleeves + Dual Wooden Wrap Staging Cradles A/B (for Grill G returns)
- * - Far-Right: Partitioned Walnut Side-Dish Serving Tray (drag to customer or 1-tap quick serve)
+ * V5.1 Mobile-Ergonomic Foreground Workbench (Y: 620..1334, 53.5% of screen!):
+ * - Near-Thumb Hearth & Unified Action Beam (Y: 620..716): Left Brass Hearth Heat + Right 204×44pt Big Action Pill!
+ * - Row 1 (Y: 720..850): 2..5 oversized circular Two-Tier Terracotta Bowls (>= 71×63pt: 🔥鲜料 vs 常备∞ — ZERO lockout!)
+ * - Row 2 (Y: 856..968): Left Red-Fez Old Man (喂错饼·10s旋风) + Center 1..3 Squeeze Sauces (>= 59×56pt above mat!) + Right dedicated [压烤铁板槽]!
+ * - Row 3 (Y: 976..1306): Left Flatbread Stack + Crispy Return Cradle / Center Huge Hero Wrap Mat (tap empty=slap, swipe up=roll+sleeve, tap ready=fly-serve!) / Right 1-Tap Side-Dish Tiles!
  */
 export class WorkbenchView {
   public readonly view = new Container();
@@ -86,10 +96,11 @@ export class WorkbenchView {
   private readonly mods: UpgradeModifiers;
   private readonly callbacks: WorkbenchCallbacks;
 
+  private readonly hearthBeamLayer = new Container();
   private readonly shelfLayer = new Container();
-  private readonly leftZoneLayer = new Container();
+  private readonly row2Layer = new Container();
+  private readonly leftRow3Layer = new Container();
   private readonly wrapMatLayer = new Container();
-  private readonly sleeveAndStageLayer = new Container();
   private readonly sidesLayer = new Container();
 
   private readonly bowlCenters = new Map<keyof WorkbenchTrays, { x: number; y: number }>();
@@ -97,6 +108,7 @@ export class WorkbenchView {
   private lastDigest = '';
   private flashTray: keyof WorkbenchTrays | null = null;
   private flashTimer = 0;
+  private pulseClock = 0;
 
   constructor(
     catalog: GameCatalog,
@@ -113,10 +125,11 @@ export class WorkbenchView {
 
     this.buildStaticBenchBackdrop();
     this.view.addChild(
+      this.hearthBeamLayer,
       this.shelfLayer,
-      this.leftZoneLayer,
+      this.row2Layer,
+      this.leftRow3Layer,
       this.wrapMatLayer,
-      this.sleeveAndStageLayer,
       this.sidesLayer,
     );
   }
@@ -128,33 +141,41 @@ export class WorkbenchView {
   }
 
   public getTrayScreenCenter(tray: keyof WorkbenchTrays): { x: number; y: number } {
-    return this.bowlCenters.get(tray) ?? { x: 302, y: 1140 };
+    return this.bowlCenters.get(tray) ?? { x: 375, y: 785 };
   }
 
   private buildStaticBenchBackdrop(): void {
+    // Near-thumb Pass-Through Walnut Beam (Y: 620..716)
+    const beamBg = new Graphics();
+    beamBg.rect(0, 620, 750, 96).fill({ color: 0x4b2e1b });
+    beamBg.rect(0, 620, 750, 5).fill({ color: 0x26160c });
+    beamBg.rect(0, 712, 750, 4).fill({ color: 0x26160c });
+    this.view.addChild(beamBg);
+
+    // Warm butcher-block wooden workbench surface (Y: 716..1334)
     const bgTex = this.atlases.getCraftBackdrop('bg_workbench');
     if (bgTex) {
       const sp = new Sprite(bgTex);
-      sp.position.set(0, WORKBENCH_TOP_Y);
+      sp.position.set(0, 716);
       sp.width = 750;
-      sp.height = WORKBENCH_HEIGHT;
+      sp.height = 1334 - 716;
       this.view.addChild(sp);
     } else {
       const bg = new Graphics();
-      bg.rect(0, WORKBENCH_TOP_Y, 750, WORKBENCH_HEIGHT).fill({ color: 0x9e7147 });
-      bg.rect(0, WORKBENCH_TOP_Y, 750, 114).fill({ color: 0xc9a578 });
+      bg.rect(0, 716, 750, 1334 - 716).fill({ color: 0x9e7147 });
+      bg.rect(0, 716, 750, 136).fill({ color: 0xc9a578 });
       this.view.addChild(bg);
     }
 
-    // Top walnut rim joining back-kitchen floor seamlessly into foreground butcher block
+    // Raised shelf shadow divider under Row 1 bowls + bottom 26px Home-Indicator safe wood skirt
     const lip = new Graphics();
-    lip.rect(0, WORKBENCH_TOP_Y, 750, 5).fill({ color: CRAFT_PALETTE.espresso, alpha: 0.78 });
-    // Bottom 26px Home-Indicator non-interactive walnut skirt guard (Y: 1308..1334)
-    lip.rect(0, 1308, 750, 26).fill({ color: 0x3b2416, alpha: 0.55 });
+    lip.rect(0, 848, 750, 6).fill({ color: 0x2a180d, alpha: 0.45 });
+    lip.rect(0, 1308, 750, 26).fill({ color: 0x3b2416, alpha: 0.62 });
     this.view.addChild(lip);
   }
 
   public sync(state: StageState, dt: number): void {
+    this.pulseClock += dt;
     if (this.flashTimer > 0) {
       this.flashTimer = Math.max(0, this.flashTimer - dt);
       if (this.flashTimer <= 0) {
@@ -165,9 +186,33 @@ export class WorkbenchView {
 
     const wb = state.workbench;
     const t = wb.trays;
+    const f = wb.freshTrays;
     const activeMatch = findMatchingCustomerSlots(state.customers, wb.activeWrap);
     const hasMatchTarget = activeMatch.bestServeSlot !== null ? 1 : 0;
     const oldManBuffed = state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0;
+
+    // Inspect Grill G status for the dedicated [压烤铁板槽] button
+    let grillProgress = -1;
+    let hasGrillStation = false;
+    for (const s of state.stations.values()) {
+      if (s.type === 'GRILL') {
+        hasGrillStation = true;
+        if (s.state === 'PROCESSING') {
+          grillProgress = Math.round(s.progress * 10);
+        }
+      }
+    }
+    const anyCustomerWantsGrill = state.customers.some(
+      (c) =>
+        c &&
+        c.phase === 'WAITING' &&
+        c.items.some(
+          (it) =>
+            it.kind === 'wrap' &&
+            !it.fulfilled &&
+            (it.requiresGrill || it.modifiers.includes('MOD_EXTRA_CRISPY')),
+        ),
+    );
 
     // Collect focused customer taboos for UPG_TOP_05 red anti-mistake ring
     const tabooSet = new Set<string>();
@@ -179,6 +224,10 @@ export class WorkbenchView {
         }
       }
     }
+
+    const promptSig = state.nearThumbPrompt
+      ? `${state.nearThumbPrompt.kind}:${state.nearThumbPrompt.label}:${Math.floor(this.pulseClock * 4) % 2}`
+      : 'idle';
 
     const digest = [
       t.tortilla,
@@ -195,17 +244,28 @@ export class WorkbenchView {
       t.kibbeh,
       t.basbousa,
       t.soup,
+      f.meat,
+      f.pickle,
+      f.mayo,
+      f.fries,
+      f.tomatoOnion,
+      f.cheese,
+      f.pomegranate,
+      f.harissa,
       wb.activeWrap
-        ? `${wb.activeWrap.id}:${wb.activeWrap.bitmask}:${wb.activeWrap.rolled ? 1 : 0}:${wb.activeWrap.packaged ? 1 : 0}:${wb.activeWrap.grilled ? 1 : 0}:${wb.activeWrap.burned ? 1 : 0}`
+        ? `${wb.activeWrap.id}:${wb.activeWrap.bitmask}:${wb.activeWrap.freshCount}:${wb.activeWrap.rolled ? 1 : 0}:${wb.activeWrap.packaged ? 1 : 0}:${wb.activeWrap.grilled ? 1 : 0}:${wb.activeWrap.burned ? 1 : 0}`
         : 'none',
       wb.stagingSlots[0]
-        ? `${wb.stagingSlots[0].id}:${wb.stagingSlots[0].packaged ? 1 : 0}:${wb.stagingSlots[0].grilled ? 1 : 0}`
+        ? `${wb.stagingSlots[0].id}:${wb.stagingSlots[0].grilled ? 1 : 0}:${wb.stagingSlots[0].freshCount}`
         : '-',
-      wb.stagingSlots[1]
-        ? `${wb.stagingSlots[1].id}:${wb.stagingSlots[1].packaged ? 1 : 0}:${wb.stagingSlots[1].grilled ? 1 : 0}`
-        : '-',
+      wb.stagingSlots[1] ? `${wb.stagingSlots[1].id}` : '-',
       hasMatchTarget,
       oldManBuffed,
+      Math.round(state.hearthHeat / 4),
+      state.hearthFeverTimer > 0 ? Math.ceil(state.hearthFeverTimer) : 0,
+      promptSig,
+      grillProgress,
+      anyCustomerWantsGrill ? 1 : 0,
       Array.from(tabooSet).join(','),
       this.flashTray ?? '',
     ].join('|');
@@ -222,192 +282,240 @@ export class WorkbenchView {
     );
 
     this.bowlCenters.clear();
-    this.renderUpperShelfBowlsAndSauces(state, solidKeys, sauceKeys, tabooSet);
-    this.renderLeftOldManAndFlatbread(state);
-    this.renderCenterLinenWrapMat(state, activeMatch.bestServeSlot !== null);
-    this.renderPaperSleevesAndStagingCradles(state);
-    this.renderRightSideDishTray(state, scope.sideTrays);
+    this.renderNearThumbHearthBeam(state);
+    this.renderRow1SolidTerracottaBowls(state, solidKeys, tabooSet);
+    this.renderRow2OldManSaucesAndGrill(
+      state,
+      sauceKeys,
+      tabooSet,
+      hasGrillStation,
+      grillProgress,
+      anyCustomerWantsGrill,
+    );
+    this.renderRow3LeftFlatbreadAndCrispyCradle(state);
+    this.renderRow3CenterHeroWrapMat(state, activeMatch.bestServeSlot !== null);
+    this.renderRow3RightSideDishTray(state, scope.sideTrays);
   }
 
-  /** Upper Wooden Shelf (Y: 856..968): Open Terracotta Clay Bowls + Upright Squeeze Sauce Bottles */
-  private renderUpperShelfBowlsAndSauces(
+  /** Near-Thumb Hearth Heat Gauge + Single 204×44pt Big Action Pill (`Y: 620..716`) */
+  private renderNearThumbHearthBeam(state: StageState): void {
+    this.hearthBeamLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    // 1. Left Brass & Ember Hearth Heat Gauge (`X: 16..316, Y: 628..708`)
+    const gz = WORKBENCH_ZONES.hearthGauge;
+    const isFever = state.hearthFeverTimer > 0;
+    const heatRatio = Math.max(0, Math.min(1, state.hearthHeat / 100));
+
+    const gauge = new Graphics();
+    gauge
+      .roundRect(gz.x, gz.y, gz.w, gz.h, 12)
+      .fill({ color: isFever ? 0x7c2d12 : 0x2d1a0f })
+      .stroke({ color: isFever ? 0xfde047 : 0xb5894d, width: isFever ? 3 : 2.2 });
+    // Inner ember track
+    const barX = gz.x + 12;
+    const barY = gz.y + 42;
+    const barW = gz.w - 24;
+    const barH = 24;
+    gauge.roundRect(barX, barY, barW, barH, 8).fill({ color: 0x1a0e07 });
+    if (heatRatio > 0.02) {
+      const fillColor = isFever ? 0xfacc15 : state.hearthHeat >= 50 ? 0xea580c : 0xd97706;
+      gauge
+        .roundRect(barX + 2, barY + 2, Math.max(10, (barW - 4) * heatRatio), barH - 4, 6)
+        .fill({ color: fillColor });
+    }
+    this.hearthBeamLayer.addChild(gauge);
+
+    const gTitle = new Text({
+      text: isFever
+        ? `炉火狂热 ×1.5 (${Math.ceil(state.hearthFeverTimer)}s)`
+        : state.hearthHeat >= 50
+          ? `旺火提速 · 炉火热度 ${Math.round(state.hearthHeat)}%`
+          : `炉火热度 ${Math.round(state.hearthHeat)}%`,
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 15,
+        fontWeight: '900',
+        fill: isFever ? 0xfef08a : 0xf6e3c2,
+      },
+    });
+    gTitle.position.set(gz.x + 14, gz.y + 12);
+    this.hearthBeamLayer.addChild(gTitle);
+
+    // 2. Right Oversized 204×44pt Unified Near-Thumb Kitchen Boost Button (`X: 326..734, Y: 624..712`)
+    const az = WORKBENCH_ZONES.nearThumbAction;
+    const prompt = state.nearThumbPrompt;
+    const btn = new Container();
+    btn.position.set(az.x, az.y);
+
+    const bg = new Graphics();
+    if (prompt) {
+      const pulse = Math.floor(this.pulseClock * 4) % 2 === 0;
+      const fillCol =
+        prompt.kind === 'EXTINGUISH'
+          ? pulse
+            ? 0xb91c1c
+            : 0x991b1b
+          : prompt.kind === 'GOLDEN_SIZZLE'
+            ? pulse
+              ? 0xeab308
+              : 0xd97706
+            : pulse
+              ? 0x2f7d4f
+              : 0x23623d;
+      const strokeCol = prompt.kind === 'EXTINGUISH' ? 0xfef08a : 0xfbf7ee;
+      const textCol = prompt.kind === 'GOLDEN_SIZZLE' ? 0x2b1708 : 0xfbf7ee;
+
+      bg.roundRect(2, 4, az.w, az.h, 14).fill({ color: 0x160d08, alpha: 0.42 });
+      bg.roundRect(0, 0, az.w, az.h, 14)
+        .fill({ color: fillCol })
+        .stroke({ color: strokeCol, width: 3.2 });
+      drawDashedRect(bg, 6, 6, az.w - 12, az.h - 12, strokeCol, 7, 5, 1.4);
+      btn.addChild(bg);
+
+      const mainTxt = new Text({
+        text: prompt.label,
+        style: { fontFamily: CRAFT_FONT, fontSize: 22, fontWeight: '900', fill: textCol },
+      });
+      mainTxt.anchor.set(0.5);
+      mainTxt.position.set(az.w / 2, 32);
+
+      const subTxt = new Text({
+        text: prompt.sublabel,
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: textCol, wordWrap: false },
+      });
+      subTxt.anchor.set(0.5);
+      subTxt.position.set(az.w / 2, 62);
+      btn.addChild(mainTxt, subTxt);
+
+      btn.eventMode = 'static';
+      btn.cursor = 'pointer';
+      btn.on('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.callbacks.onTriggerNearThumbBoost();
+      });
+    } else {
+      bg.roundRect(0, 4, az.w, az.h - 8, 12)
+        .fill({ color: 0x352013, alpha: 0.92 })
+        .stroke({ color: 0x7a5535, width: 1.8 });
+      drawDashedRect(bg, 6, 10, az.w - 12, az.h - 20, 0x8f6b47, 6, 5, 1.0);
+      btn.addChild(bg);
+
+      const idleTxt = new Text({
+        text: '双厨自动备料中 · 专心搓卷叠炉温',
+        style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '800', fill: 0xd9c2a3 },
+      });
+      idleTxt.anchor.set(0.5);
+      idleTxt.position.set(az.w / 2, az.h / 2);
+      btn.addChild(idleTxt);
+    }
+
+    this.hearthBeamLayer.addChild(btn);
+  }
+
+  /** Row 1 (`Y: 720..850`): 2..5 Oversized Open Circular Two-Tier Terracotta Bowls (>= 71×63 CSS pt!) */
+  private renderRow1SolidTerracottaBowls(
     state: StageState,
     solidKeys: Array<keyof WorkbenchTrays>,
-    sauceKeys: SauceTrayKey[],
     tabooSet: ReadonlySet<string>,
   ): void {
     this.shelfLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    const sauceZoneW = sauceKeys.length > 0 ? Math.max(82, sauceKeys.length * 70 + 10) : 0;
-    const solidZoneW = 750 - 28 - (sauceZoneW > 0 ? sauceZoneW + 10 : 0);
-    const bowlSlotW = Math.min(112, Math.floor(solidZoneW / Math.max(1, solidKeys.length)));
-    const solidStartX = 14 + Math.round((solidZoneW - bowlSlotW * solidKeys.length) / 2);
-    const shelfCenterY = 910;
+    const bz = WORKBENCH_ZONES.bowlShelf;
+    const count = Math.max(1, solidKeys.length);
+    const slotW = Math.min(168, Math.floor(bz.w / count));
+    const startX = bz.x + Math.round((bz.w - slotW * count) / 2);
+    const centerY = bz.y + 62;
 
-    // 1. Open Unglazed Terracotta Clay Bowls
     solidKeys.forEach((key, idx) => {
       const meta = SOLID_BOWL_META[key];
       if (!meta) return;
-      const cx = solidStartX + idx * bowlSlotW + Math.round(bowlSlotW / 2);
-      const cy = shelfCenterY;
-      this.bowlCenters.set(key, { x: cx, y: cy });
+      const cx = startX + idx * slotW + Math.round(slotW / 2);
+      this.bowlCenters.set(key, { x: cx, y: centerY });
 
-      const stock = state.workbench.trays[key];
-      const isEmpty = stock <= 0;
-      const isFlash = this.flashTray === key;
+      const freshStock = state.workbench.freshTrays[key];
+      const isGoldenFresh = freshStock > 0;
       const isTaboo = Boolean(meta.tabooMod && tabooSet.has(meta.tabooMod));
 
       const bowl = new Container();
-      bowl.position.set(cx, cy);
+      bowl.position.set(cx, centerY);
       bowl.eventMode = 'static';
       bowl.cursor = 'pointer';
       bowl.on('pointerdown', () => this.callbacks.onTapTray(key));
 
-      const r = Math.min(43, Math.floor(bowlSlotW * 0.44));
+      const r = Math.min(48, Math.floor(slotW * 0.36));
       const g = new Graphics();
       // Ground shadow on wooden shelf
-      g.ellipse(2, 10, r + 2, r * 0.72).fill({ color: 0x160d08, alpha: 0.36 });
-      // Unglazed terracotta bowl exterior rim
+      g.ellipse(2, 12, r + 4, r * 0.72).fill({ color: 0x160d08, alpha: 0.34 });
+      // Subtle warm golden aura + cotton steam wisps when Fresh Golden Stock > 0!
+      if (isGoldenFresh) {
+        g.circle(0, -2, r + 5).fill({ color: 0xf5c542, alpha: 0.24 });
+        g.circle(-16, -r - 4, 6).fill({ color: 0xfef3c7, alpha: 0.55 });
+        g.circle(14, -r - 7, 5).fill({ color: 0xfef3c7, alpha: 0.45 });
+      }
+      // Unglazed terracotta bowl exterior rim (brass-trimmed when fresh!)
       g.circle(0, -2, r)
-        .fill({ color: isFlash || isEmpty ? 0xb8523d : 0xc06843 })
-        .stroke({ color: isTaboo ? 0xef4444 : CRAFT_PALETTE.espresso, width: isTaboo ? 3.5 : 2.2 });
-      // Inner matte clay hollow recess
-      g.circle(0, -3, r - 6).fill({ color: isEmpty ? 0x7c3e2a : 0x8f4c30 });
-      g.circle(0, -4, r - 9).fill({ color: isEmpty ? 0x673120 : 0x5c301e, alpha: 0.55 });
+        .fill({ color: 0xc06843 })
+        .stroke({
+          color: isTaboo ? 0xef4444 : isGoldenFresh ? 0xf5c542 : CRAFT_PALETTE.espresso,
+          width: isTaboo ? 4 : isGoldenFresh ? 3.8 : 2.2,
+        });
+      // Matte clay interior recess
+      g.circle(0, -3, r - 6).fill({ color: 0x8f4c30 });
+      g.circle(0, -4, r - 10).fill({ color: 0x5c301e, alpha: 0.52 });
       bowl.addChild(g);
 
       const spTex = this.atlases.getCraftSprite(meta.sprite);
       if (spTex) {
         const sp = new Sprite(spTex);
         sp.anchor.set(0.5);
-        const dim = Math.round(r * 1.48);
+        const dim = Math.round(r * 1.54);
         sp.width = dim;
         sp.height = dim;
         sp.position.set(0, -5);
-        sp.alpha = isEmpty ? 0.25 : 1.0;
+        sp.alpha = isGoldenFresh ? 1.0 : 0.92; // Base stock is ALWAYS full & ready!
         bowl.addChild(sp);
       }
 
-      // Compact stitched quantity pill nestled neatly at bowl base
-      const pillText = isEmpty ? `${meta.label} 空` : `${meta.label} ${stock}`;
-      const pillW = Math.max(58, pillText.length * 12 + 12);
+      // Crisp stitched Two-Tier label: `鲜肉 ×4` (gold) vs `黄瓜 常备∞` (calm linen)
+      const pillText = isGoldenFresh ? `${meta.label} ×${freshStock}` : `${meta.label} 常备∞`;
+      const pillW = Math.max(88, Math.min(slotW - 10, pillText.length * 14 + 18));
       const pill = new Graphics();
       pill
-        .roundRect(-pillW / 2, r - 12, pillW, 22, 6)
-        .fill({ color: isEmpty ? 0xb91c1c : stock <= 2 ? 0xd97706 : CRAFT_PALETTE.linen })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+        .roundRect(-pillW / 2, r - 10, pillW, 26, 7)
+        .fill({ color: isGoldenFresh ? 0xf6c945 : CRAFT_PALETTE.linen })
+        .stroke({ color: isGoldenFresh ? 0x7c2d12 : CRAFT_PALETTE.espresso, width: 1.8 });
       bowl.addChild(pill);
 
       const lbl = new Text({
         text: pillText,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: '900',
-          fill: isEmpty || stock <= 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso,
+          fill: isGoldenFresh ? 0x3b1708 : CRAFT_PALETTE.espresso,
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(0, r - 1);
+      lbl.position.set(0, r + 3);
+      if (lbl.width > pillW - 10) lbl.scale.set((pillW - 10) / lbl.width);
       bowl.addChild(lbl);
 
       this.shelfLayer.addChild(bowl);
     });
-
-    // 2. Upright Soft-Squeeze Sauce Bottles (tap OR hold-and-drag Z-drizzle over flatbread!)
-    if (sauceKeys.length > 0) {
-      const bottleStartX = 750 - 14 - sauceZoneW;
-      const bStep = Math.floor(sauceZoneW / sauceKeys.length);
-
-      sauceKeys.forEach((sKey, idx) => {
-        const meta = SAUCE_BOTTLE_META[sKey];
-        const cx = bottleStartX + idx * bStep + Math.round(bStep / 2);
-        const cy = shelfCenterY;
-        this.bowlCenters.set(sKey, { x: cx, y: cy });
-
-        const stock = state.workbench.trays[sKey];
-        const isInfinite = sKey === 'pomegranate' && this.mods.pomegranateInfinite;
-        const isEmpty = !isInfinite && stock <= 0;
-        const isTaboo = Boolean(meta.tabooMod && tabooSet.has(meta.tabooMod));
-
-        const bottle = new Container();
-        bottle.position.set(cx, cy);
-        bottle.eventMode = 'static';
-        bottle.cursor = 'grab';
-
-        const g = new Graphics();
-        g.ellipse(2, 24, 22, 8).fill({ color: 0x160d08, alpha: 0.34 });
-        if (isTaboo || this.flashTray === sKey || isEmpty) {
-          g.roundRect(-28, -46, 56, 82, 10)
-            .stroke({ color: 0xef4444, width: 2.8, alpha: 0.9 });
-        }
-        bottle.addChild(g);
-
-        const bTex = this.atlases.getCraftSprite(meta.sprite);
-        if (bTex) {
-          const sp = new Sprite(bTex);
-          sp.anchor.set(0.5);
-          const ratio = bTex.width / Math.max(1, bTex.height);
-          sp.height = 82;
-          sp.width = Math.round(82 * ratio);
-          sp.position.set(0, -8);
-          sp.alpha = isEmpty ? 0.3 : 1.0;
-          bottle.addChild(sp);
-        }
-
-        const pillText = isInfinite ? `${meta.label} ∞` : isEmpty ? `${meta.label} 空` : `${meta.label} ${stock}`;
-        const pillW = Math.max(54, pillText.length * 11 + 8);
-        const pill = new Graphics();
-        pill
-          .roundRect(-pillW / 2, 26, pillW, 20, 6)
-          .fill({ color: isEmpty ? 0xb91c1c : CRAFT_PALETTE.linen })
-          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
-        bottle.addChild(pill);
-
-        const lbl = new Text({
-          text: pillText,
-          style: {
-            fontFamily: CRAFT_FONT,
-            fontSize: 11,
-            fontWeight: '900',
-            fill: isEmpty ? 0xfbf7ee : CRAFT_PALETTE.espresso,
-          },
-        });
-        lbl.anchor.set(0.5);
-        lbl.position.set(0, 36);
-        bottle.addChild(lbl);
-
-        let downAt: { x: number; y: number } | null = null;
-        let dragStarted = false;
-        bottle.on('pointerdown', (ev) => {
-          downAt = { x: ev.global.x, y: ev.global.y };
-          dragStarted = false;
-        });
-        bottle.on('pointermove', (ev) => {
-          if (!downAt || dragStarted || isEmpty) return;
-          if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
-            dragStarted = true;
-            this.callbacks.onDragStartItem({ kind: 'sauce', sauce: sKey }, ev.global.x, ev.global.y);
-          }
-        });
-        bottle.on('pointerup', () => {
-          if (!dragStarted && downAt) {
-            this.callbacks.onDrizzleSauce(sKey);
-          }
-          downAt = null;
-          dragStarted = false;
-        });
-
-        this.shelfLayer.addChild(bottle);
-      });
-    }
   }
 
-  /** Bottom-Left: Peeking Hungry Red-Fez Old Man (No Trash Can!) + Layered Blistered Flatbread Stack */
-  private renderLeftOldManAndFlatbread(state: StageState): void {
-    this.leftZoneLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+  /** Row 2 (`Y: 856..968`): Left Peeking Old Man + Center Above-Mat Squeeze Sauces + Right Dedicated [压烤铁板槽] */
+  private renderRow2OldManSaucesAndGrill(
+    state: StageState,
+    sauceKeys: SauceTrayKey[],
+    tabooSet: ReadonlySet<string>,
+    hasGrillStation: boolean,
+    grillProgress: number,
+    anyCustomerWantsGrill: boolean,
+  ): void {
+    this.row2Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    // 1. Peeking Red-Fez Old Man pocket (`X: 14..152, Y: 976..1084`)
+    // 1. Left Peeking Red-Fez Old Man (`X: 18..182, Y: 856..968`, 82×56 CSS pt!)
     const oz = WORKBENCH_ZONES.oldManPocket;
     const isBuffed = state.actors.AI_OR_P2.speedBuffTimer > 0;
     const hasWrap = Boolean(state.workbench.activeWrap);
@@ -428,9 +536,12 @@ export class WorkbenchView {
     const omBg = new Graphics();
     omBg
       .roundRect(0, 0, oz.w, oz.h, 12)
-      .fill({ color: isBuffed ? 0x3f6237 : 0x5c3c24, alpha: 0.88 })
-      .stroke({ color: isBuffed ? 0x86efac : hasWrap ? 0xd4a373 : CRAFT_PALETTE.espresso, width: 2.4 });
-    drawDashedRect(omBg, 4, 4, oz.w - 8, oz.h - 8, isBuffed ? 0x86efac : 0xe6cca0, 5, 4, 1.1);
+      .fill({ color: isBuffed ? 0xb45309 : 0x5c3c24, alpha: 0.92 })
+      .stroke({
+        color: isBuffed ? 0xfde047 : hasWrap ? 0xd4a373 : CRAFT_PALETTE.espresso,
+        width: isBuffed ? 3.2 : 2.2,
+      });
+    drawDashedRect(omBg, 5, 5, oz.w - 10, oz.h - 10, isBuffed ? 0xfef08a : 0xe6cca0, 5, 4, 1.2);
     oldManBox.addChild(omBg);
 
     const omTex = this.atlases.getCraftSprite('portrait_oldman');
@@ -445,92 +556,352 @@ export class WorkbenchView {
 
     const omTag = new Graphics();
     omTag
-      .roundRect(8, oz.h - 28, oz.w - 16, 22, 6)
-      .fill({ color: isBuffed ? 0x166534 : CRAFT_PALETTE.linen })
-      .stroke({ color: CRAFT_PALETTE.espresso, width: 1.4 });
+      .roundRect(8, oz.h - 30, oz.w - 16, 24, 6)
+      .fill({ color: isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
+      .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
     oldManBox.addChild(omTag);
 
     const omLbl = new Text({
-      text: isBuffed ? '饱餐加速 +8s!' : '喂废饼 +8s',
+      text: isBuffed ? `旋风暴击 ${Math.ceil(state.actors.AI_OR_P2.speedBuffTimer)}s` : '喂错饼·10s旋风',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 12,
         fontWeight: '900',
-        fill: isBuffed ? 0xfbf7ee : CRAFT_PALETTE.espresso,
+        fill: CRAFT_PALETTE.espresso,
       },
     });
     omLbl.anchor.set(0.5);
-    omLbl.position.set(oz.w / 2, oz.h - 17);
+    omLbl.position.set(oz.w / 2, oz.h - 18);
+    if (omLbl.width > oz.w - 22) omLbl.scale.set((oz.w - 22) / omLbl.width);
     oldManBox.addChild(omLbl);
-    this.leftZoneLayer.addChild(oldManBox);
+    this.row2Layer.addChild(oldManBox);
 
-    // 2. Layered Blistered Flatbread Stack on Wooden Paddle (`X: 14..152, Y: 1092..1306`)
+    // 2. Center Above-Mat Squeeze Sauce Bottles (`X: 192..558, Y: 856..968` — >= 59×56 pt, ZERO right-edge palm mis-tap!)
+    const scz = WORKBENCH_ZONES.sauceCaddy;
+    const caddyBg = new Graphics();
+    caddyBg
+      .roundRect(scz.x, scz.y, scz.w, scz.h, 12)
+      .fill({ color: 0x734b2b, alpha: 0.65 })
+      .stroke({ color: 0x4b2f1c, width: 2 });
+    this.row2Layer.addChild(caddyBg);
+
+    if (sauceKeys.length > 0) {
+      const bStep = Math.floor(scz.w / sauceKeys.length);
+      sauceKeys.forEach((sKey, idx) => {
+        const meta = SAUCE_BOTTLE_META[sKey];
+        const cx = scz.x + idx * bStep + Math.round(bStep / 2);
+        const cy = scz.y + scz.h / 2;
+        this.bowlCenters.set(sKey, { x: cx, y: cy });
+
+        const freshStock = state.workbench.freshTrays[sKey];
+        const isGolden = freshStock > 0 || (sKey === 'pomegranate' && this.mods.pomegranateInfinite);
+        const isTaboo = Boolean(meta.tabooMod && tabooSet.has(meta.tabooMod));
+
+        const bottle = new Container();
+        bottle.position.set(cx, cy);
+        bottle.eventMode = 'static';
+        bottle.cursor = 'pointer';
+
+        const cardW = Math.min(114, bStep - 8);
+        const card = new Graphics();
+        card
+          .roundRect(-cardW / 2, -50, cardW, 100, 10)
+          .fill({ color: isTaboo ? 0x7f1d1d : isGolden ? 0xf6e6c2 : CRAFT_PALETTE.linen, alpha: 0.94 })
+          .stroke({
+            color: isTaboo ? 0xef4444 : isGolden ? 0xd97706 : CRAFT_PALETTE.kraftEdge,
+            width: isTaboo ? 3.2 : 2.2,
+          });
+        bottle.addChild(card);
+
+        const bTex = this.atlases.getCraftSprite(meta.sprite);
+        if (bTex) {
+          const sp = new Sprite(bTex);
+          sp.anchor.set(0.5);
+          const ratio = bTex.width / Math.max(1, bTex.height);
+          sp.height = 68;
+          sp.width = Math.round(68 * ratio);
+          sp.position.set(0, -14);
+          bottle.addChild(sp);
+        }
+
+        const pillText = isGolden ? `${meta.label} 鲜` : `${meta.label} ∞`;
+        const lbl = new Text({
+          text: pillText,
+          style: {
+            fontFamily: CRAFT_FONT,
+            fontSize: 13,
+            fontWeight: '900',
+            fill: isTaboo ? 0xfef2f2 : CRAFT_PALETTE.espresso,
+          },
+        });
+        lbl.anchor.set(0.5);
+        lbl.position.set(0, 34);
+        bottle.addChild(lbl);
+
+        let downAt: { x: number; y: number } | null = null;
+        let dragStarted = false;
+        bottle.on('pointerdown', (ev) => {
+          downAt = { x: ev.global.x, y: ev.global.y };
+          dragStarted = false;
+        });
+        bottle.on('pointermove', (ev) => {
+          if (!downAt || dragStarted) return;
+          if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
+            dragStarted = true;
+            this.callbacks.onDragStartItem({ kind: 'sauce', sauce: sKey }, ev.global.x, ev.global.y);
+          }
+        });
+        bottle.on('pointerup', () => {
+          if (!dragStarted && downAt) {
+            this.callbacks.onDrizzleSauce(sKey);
+          }
+          downAt = null;
+          dragStarted = false;
+        });
+
+        this.row2Layer.addChild(bottle);
+      });
+    }
+
+    // 3. Right Dedicated [压烤铁板槽] Button (`X: 568..732, Y: 856..968`, 82×56 CSS pt — ZERO swipe collision!)
+    const grz = WORKBENCH_ZONES.grillButton;
+    const grillBox = new Container();
+    grillBox.position.set(grz.x, grz.y);
+
+    const activeWrap = state.workbench.activeWrap;
+    const canSendGrill = Boolean(
+      hasGrillStation && activeWrap && activeWrap.bitmask !== 0 && !activeWrap.grilled && !activeWrap.burned,
+    );
+    const isSearing = grillProgress >= 0;
+    const shouldGlow = canSendGrill && anyCustomerWantsGrill;
+
+    const gBg = new Graphics();
+    gBg
+      .roundRect(0, 0, grz.w, grz.h, 12)
+      .fill({
+        color: !hasGrillStation
+          ? 0x4a3425
+          : isSearing
+            ? 0x7c2d12
+            : shouldGlow
+              ? 0xb45309
+              : 0x3b2d26,
+        alpha: hasGrillStation ? 0.95 : 0.6,
+      })
+      .stroke({
+        color: shouldGlow || isSearing ? 0xfde047 : CRAFT_PALETTE.kraftEdge,
+        width: shouldGlow || isSearing ? 3.2 : 2,
+      });
+    drawDashedRect(gBg, 5, 5, grz.w - 10, grz.h - 10, shouldGlow ? 0xfef08a : 0xa38b75, 5, 4, 1.1);
+    grillBox.addChild(gBg);
+
+    const grillTex = this.atlases.getCraftSprite('st_grill');
+    if (grillTex) {
+      const sp = new Sprite(grillTex);
+      sp.anchor.set(0.5);
+      sp.width = 66;
+      sp.height = 56;
+      sp.position.set(grz.w / 2, 38);
+      sp.alpha = hasGrillStation ? 1 : 0.35;
+      grillBox.addChild(sp);
+    }
+
+    if (isSearing) {
+      const bar = new Graphics();
+      bar.roundRect(14, 64, grz.w - 28, 10, 4).fill({ color: 0x1c0f08 });
+      bar
+        .roundRect(16, 66, Math.max(6, (grz.w - 32) * (grillProgress / 10)), 6, 3)
+        .fill({ color: 0xfacc15 });
+      grillBox.addChild(bar);
+    }
+
+    const gTag = new Graphics();
+    gTag
+      .roundRect(8, grz.h - 30, grz.w - 16, 24, 6)
+      .fill({ color: shouldGlow ? 0xfacc15 : CRAFT_PALETTE.linen })
+      .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
+    grillBox.addChild(gTag);
+
+    const gLbl = new Text({
+      text: !hasGrillStation
+        ? '本关无压烤'
+        : isSearing
+          ? '铁板滋滋压烤…'
+          : shouldGlow
+            ? '点此压烤焦香!'
+            : '压烤铁板槽',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 12,
+        fontWeight: '900',
+        fill: CRAFT_PALETTE.espresso,
+      },
+    });
+    gLbl.anchor.set(0.5);
+    gLbl.position.set(grz.w / 2, grz.h - 18);
+    if (gLbl.width > grz.w - 22) gLbl.scale.set((grz.w - 22) / gLbl.width);
+    grillBox.addChild(gLbl);
+
+    if (hasGrillStation) {
+      grillBox.eventMode = 'static';
+      grillBox.cursor = 'pointer';
+      grillBox.on('pointerdown', () => this.callbacks.onSendToGrill(-1));
+    }
+    this.row2Layer.addChild(grillBox);
+  }
+
+  /** Row 3 Left (`X: 18..182, Y: 976..1306`): Blistered Flatbread Stack + Crispy Grilled Return Cradle */
+  private renderRow3LeftFlatbreadAndCrispyCradle(state: StageState): void {
+    this.leftRow3Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    // 1. Blistered Flatbread Stack (`X: 18..182, Y: 976..1138`, 82×81 CSS pt!)
     const fz = WORKBENCH_ZONES.flatbreadBoard;
-    const pitaStock = state.workbench.trays.tortilla;
-    const isEmpty = pitaStock <= 0;
-    const needsFlatbread = !state.workbench.activeWrap && !isEmpty;
+    const needsFlatbread = !state.workbench.activeWrap;
     this.bowlCenters.set('tortilla', { x: fz.x + fz.w / 2, y: fz.y + fz.h / 2 });
 
     const pitaBoard = new Container();
     pitaBoard.position.set(fz.x, fz.y);
     pitaBoard.eventMode = 'static';
     pitaBoard.cursor = 'pointer';
-    pitaBoard.on('pointerdown', () => this.callbacks.onTapTray('tortilla'));
+    pitaBoard.on('pointerdown', () => this.callbacks.onTapMat());
 
     const boardG = new Graphics();
     boardG.roundRect(2, 5, fz.w, fz.h, 12).fill({ color: 0x160d08, alpha: 0.36 });
     boardG
       .roundRect(0, 0, fz.w, fz.h, 12)
-      .fill({ color: isEmpty ? 0x9b4d3a : 0xb68857 })
+      .fill({ color: 0xb68857 })
       .stroke({
-        color: isEmpty ? 0xef4444 : needsFlatbread ? 0xf5c542 : CRAFT_PALETTE.espresso,
-        width: needsFlatbread || isEmpty ? 3.2 : 2.2,
+        color: needsFlatbread ? 0xf5c542 : CRAFT_PALETTE.espresso,
+        width: needsFlatbread ? 3.2 : 2.2,
       });
     drawDashedRect(boardG, 6, 6, fz.w - 12, fz.h - 12, needsFlatbread ? 0xfde047 : 0x6b4528, 6, 4, 1.2);
     pitaBoard.addChild(boardG);
 
     const pitaTex = this.atlases.getCraftSprite('food_tortilla');
     if (pitaTex) {
-      const stackLayers = isEmpty ? 1 : Math.min(4, Math.max(1, Math.ceil(pitaStock / 2)));
-      for (let i = 0; i < stackLayers; i++) {
+      for (let i = 0; i < 3; i++) {
         const sp = new Sprite(pitaTex);
         sp.anchor.set(0.5);
-        sp.width = 104;
-        sp.height = 104;
-        sp.position.set(fz.w / 2 + (i % 2 === 0 ? -2 : 2), 102 - i * 8);
-        sp.alpha = isEmpty ? 0.25 : 1;
+        sp.width = 96;
+        sp.height = 96;
+        sp.position.set(fz.w / 2 + (i % 2 === 0 ? -2 : 2), 70 - i * 7);
         pitaBoard.addChild(sp);
       }
     }
 
     const pTag = new Graphics();
     pTag
-      .roundRect(10, fz.h - 46, fz.w - 20, 34, 8)
-      .fill({ color: isEmpty ? 0xb91c1c : needsFlatbread ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.linen })
+      .roundRect(10, fz.h - 38, fz.w - 20, 28, 7)
+      .fill({ color: needsFlatbread ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.linen })
       .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
     pitaBoard.addChild(pTag);
 
     const pLbl = new Text({
-      text: isEmpty ? '面饼空!' : `拍面饼 ×${pitaStock}`,
+      text: '拍面饼 ∞',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
+        fontSize: 14,
         fontWeight: '900',
-        fill: isEmpty || needsFlatbread ? 0xfbf7ee : CRAFT_PALETTE.espresso,
+        fill: needsFlatbread ? 0xfbf7ee : CRAFT_PALETTE.espresso,
       },
     });
     pLbl.anchor.set(0.5);
-    pLbl.position.set(fz.w / 2, fz.h - 29);
+    pLbl.position.set(fz.w / 2, fz.h - 24);
     pitaBoard.addChild(pLbl);
+    this.leftRow3Layer.addChild(pitaBoard);
 
-    this.leftZoneLayer.addChild(pitaBoard);
+    // 2. Crispy Grilled Return Cradle (`X: 18..182, Y: 1146..1306`, 82×80 CSS pt — 1-Tap Instant Serve!)
+    const sz = WORKBENCH_ZONES.stagingCradles;
+    const wb = state.workbench;
+    const activeSlotIdx: 0 | 1 | null = wb.stagingSlots[0] ? 0 : wb.stagingSlots[1] ? 1 : null;
+    const readyWrap = activeSlotIdx !== null ? wb.stagingSlots[activeSlotIdx] : null;
+    const countReady = (wb.stagingSlots[0] ? 1 : 0) + (wb.stagingSlots[1] ? 1 : 0);
+
+    const cradle = new Container();
+    cradle.position.set(sz.x, sz.y);
+
+    const cBg = new Graphics();
+    cBg.roundRect(2, 5, sz.w, sz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
+    cBg
+      .roundRect(0, 0, sz.w, sz.h, 12)
+      .fill({ color: readyWrap ? (readyWrap.burned ? 0x7f1d1d : 0x4d7343) : 0x744f2e, alpha: 0.94 })
+      .stroke({
+        color: readyWrap ? 0xfde047 : CRAFT_PALETTE.espresso,
+        width: readyWrap ? 3.2 : 2,
+      });
+    drawDashedRect(cBg, 6, 6, sz.w - 12, sz.h - 12, readyWrap ? 0xfef08a : 0xa38b75, 5, 4, 1.1);
+    cradle.addChild(cBg);
+
+    if (readyWrap && activeSlotIdx !== null) {
+      const wTex = this.atlases.getCraftSprite('food_wrap_sleeved');
+      if (wTex) {
+        const sp = new Sprite(wTex);
+        sp.anchor.set(0.5);
+        sp.width = 92;
+        sp.height = 92;
+        sp.position.set(sz.w / 2, 62);
+        if (readyWrap.burned) sp.tint = 0x453b36;
+        else sp.tint = 0xf2cfa0;
+        cradle.addChild(sp);
+      }
+
+      const tag = new Graphics();
+      tag
+        .roundRect(10, sz.h - 38, sz.w - 20, 28, 7)
+        .fill({ color: readyWrap.burned ? 0xb91c1c : 0xfacc15 })
+        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
+      cradle.addChild(tag);
+
+      const lbl = new Text({
+        text: readyWrap.burned
+          ? '烤糊·喂老头'
+          : countReady > 1
+            ? `焦香出炉×${countReady} 飞送!`
+            : '焦香卷·轻点飞送!',
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 12,
+          fontWeight: '900',
+          fill: readyWrap.burned ? 0xfbf7ee : 0x2b1708,
+        },
+      });
+      lbl.anchor.set(0.5);
+      lbl.position.set(sz.w / 2, sz.h - 24);
+      if (lbl.width > sz.w - 26) lbl.scale.set((sz.w - 26) / lbl.width);
+      cradle.addChild(lbl);
+
+      cradle.eventMode = 'static';
+      cradle.cursor = 'pointer';
+      const src = activeSlotIdx === 0 ? 'staging0' : 'staging1';
+      cradle.on('pointerdown', () => {
+        if (readyWrap.burned) this.callbacks.onFeedOldMan(activeSlotIdx);
+        else this.callbacks.onAutoServeWrap(src);
+      });
+    } else {
+      const emptyBox = new Graphics();
+      emptyBox.roundRect(22, 26, sz.w - 44, 72, 10).fill({ color: 0x5c3c20, alpha: 0.7 });
+      cradle.addChild(emptyBox);
+      const lbl = new Text({
+        text: '焦香出炉架\n(压烤后自动落此)',
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 12,
+          fontWeight: '800',
+          fill: 0xe6d2b5,
+          align: 'center',
+          lineHeight: 19,
+        },
+      });
+      lbl.anchor.set(0.5);
+      lbl.position.set(sz.w / 2, sz.h - 32);
+      cradle.addChild(lbl);
+    }
+
+    this.leftRow3Layer.addChild(cradle);
   }
 
-  /** Bottom-Center: Home-Screen Dark Charcoal Woven Linen Wrap Mat (`X: 162..442, Y: 976..1306`) */
-  private renderCenterLinenWrapMat(
-    state: StageState,
-    hasMatchingCustomer: boolean,
-  ): void {
+  /** Row 3 Center (`X: 192..558, Y: 976..1306`, 183×165 CSS pt!): Hero Dark Charcoal Woven Linen Wrap Mat */
+  private renderRow3CenterHeroWrapMat(state: StageState, hasMatchingCustomer: boolean): void {
     this.wrapMatLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
     const mz = WORKBENCH_ZONES.linenMat;
@@ -538,120 +909,120 @@ export class WorkbenchView {
     mat.position.set(mz.x, mz.y);
 
     const matShadow = new Graphics();
-    matShadow.roundRect(3, 6, mz.w, mz.h, 14).fill({ color: 0x160d08, alpha: 0.44 });
+    matShadow.roundRect(3, 6, mz.w, mz.h, 16).fill({ color: 0x160d08, alpha: 0.44 });
     mat.addChild(matShadow);
+
+    const wrap = state.workbench.activeWrap;
+    const isFever = state.hearthFeverTimer > 0;
 
     const matBg = new Graphics();
     matBg
-      .roundRect(0, 0, mz.w, mz.h, 14)
+      .roundRect(0, 0, mz.w, mz.h, 16)
       .fill({ color: 0x36312e, alpha: 0.96 })
-      .stroke({ color: 0x6f5e53, width: 2.5 });
-    drawDashedRect(matBg, 7, 7, mz.w - 14, mz.h - 14, 0xd4c3ae, 8, 5, 1.4);
+      .stroke({ color: isFever ? 0xf5c542 : 0x7c685c, width: isFever ? 3.5 : 2.5 });
+    drawDashedRect(matBg, 8, 8, mz.w - 16, mz.h - 16, isFever ? 0xfef08a : 0xd4c3ae, 8, 5, 1.4);
     mat.addChild(matBg);
 
-    const wrap = state.workbench.activeWrap;
     if (!wrap) {
       const hintCircle = new Graphics();
       hintCircle
-        .circle(mz.w / 2, mz.h / 2 - 14, 72)
-        .stroke({ color: 0x9c8b7a, width: 2.2, alpha: 0.55 });
+        .circle(mz.w / 2, mz.h / 2 - 12, 86)
+        .fill({ color: 0x48403b, alpha: 0.45 })
+        .stroke({ color: 0xe5d3bc, width: 2.6, alpha: 0.7 });
       mat.addChild(hintCircle);
 
       const emptyTxt = new Text({
-        text: '← 点左下【拍面饼】\n开始手搓沙威玛',
+        text: '轻点此处\n直接铺面饼',
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 18,
+          fontSize: 24,
           fontWeight: '900',
-          fill: 0xd6c7b4,
+          fill: 0xf4e6d2,
           align: 'center',
-          lineHeight: 28,
+          lineHeight: 34,
         },
       });
       emptyTxt.anchor.set(0.5);
-      emptyTxt.position.set(mz.w / 2, mz.h / 2 - 10);
+      emptyTxt.position.set(mz.w / 2, mz.h / 2 - 12);
       mat.addChild(emptyTxt);
 
-      // Gentle tap convenience: tapping empty mat ALSO slaps flatbread if stock > 0
       mat.eventMode = 'static';
       mat.cursor = 'pointer';
-      mat.on('pointerdown', () => this.callbacks.onTapTray('tortilla'));
+      mat.on('pointerdown', () => this.callbacks.onTapMat());
       this.wrapMatLayer.addChild(mat);
       return;
     }
 
-    // Active wrap visual stack (open layered flatbread with Z-sauce OR bare rolled wrap OR red-white sleeved wrap!)
+    // Active wrap visual stack (open flatbread with golden flecks & Z-sauce OR crisp red-white sleeved wrap!)
     const stack = this.buildRealClayWrapStack(wrap);
-    stack.position.set(mz.w / 2, Math.round(mz.h * 0.44));
+    stack.position.set(mz.w / 2, Math.round(mz.h * 0.43));
     mat.addChild(stack);
 
-    // Upward roll stitch arrow visual when open wrap has fillings
+    // Upward roll stitch arrow guide when open wrap has fillings
     if (!wrap.rolled && wrap.bitmask !== 0) {
       const arrow = new Graphics();
       arrow
-        .moveTo(mz.w - 30, 198)
-        .lineTo(mz.w - 30, 108)
-        .stroke({ color: 0xfbf7ee, width: 3.5, alpha: 0.85, cap: 'round' });
-      arrow.poly([mz.w - 38, 118, mz.w - 22, 118, mz.w - 30, 100]).fill({ color: 0xfbf7ee, alpha: 0.9 });
+        .moveTo(mz.w - 34, 210)
+        .lineTo(mz.w - 34, 108)
+        .stroke({ color: 0xfbf7ee, width: 4, alpha: 0.88, cap: 'round' });
+      arrow.poly([mz.w - 43, 120, mz.w - 25, 120, mz.w - 34, 98]).fill({ color: 0xfbf7ee, alpha: 0.92 });
       mat.addChild(arrow);
     }
 
-    // Grill press badge when rolled & bare & map contains Grill G
-    let hasGrill = false;
-    for (const s of state.stations.values()) {
-      if (s.type === 'GRILL') {
-        hasGrill = true;
-        break;
-      }
-    }
-    if (wrap.rolled && !wrap.grilled && !wrap.burned && hasGrill) {
-      const grillPill = this.buildMiniCornerPill(mz.w - 92, 12, 80, 34, 0x9a3412, '送压烤G', () =>
-        this.callbacks.onSendToGrill(-1),
-      );
-      mat.addChild(grillPill);
+    // Golden freshness seal badge right on the mat when freshCount > 0!
+    if (wrap.freshCount > 0 && !wrap.burned) {
+      const bonusPct = wrap.freshCount >= 3 ? 65 : wrap.freshCount === 2 ? 45 : 25;
+      const seal = new Graphics();
+      seal
+        .roundRect(14, 14, 114, 30, 8)
+        .fill({ color: 0xb91c1c })
+        .stroke({ color: 0xfde047, width: 2 });
+      const sTxt = new Text({
+        text: `金签鲜料 +${bonusPct}%`,
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfef08a },
+      });
+      sTxt.anchor.set(0.5);
+      sTxt.position.set(71, 29);
+      mat.addChild(seal, sTxt);
     }
 
-    // Bottom tactile action pill inside the linen mat
-    const isBareRolled = wrap.rolled && !wrap.packaged && !wrap.burned;
-    const isPackagedReady = wrap.rolled && wrap.packaged && !wrap.burned;
-
+    // Bottom tactile action CTA inside hero mat
+    const isReadyWrap = wrap.rolled && !wrap.burned;
     const ctaFill = wrap.burned
       ? 0xb91c1c
-      : isPackagedReady
+      : isReadyWrap
         ? hasMatchingCustomer
           ? CRAFT_PALETTE.sage
-          : CRAFT_PALETTE.terracotta
-        : isBareRolled
-          ? 0xd97706
+          : 0xb45309
+        : wrap.bitmask === 0
+          ? 0x6b5849
           : CRAFT_PALETTE.terracotta;
     const ctaLabel = wrap.burned
-      ? '烤糊啦 · 拖喂左老头'
-      : isPackagedReady
+      ? '烤糊啦 · 点此喂老头'
+      : isReadyWrap
         ? hasMatchingCustomer
-          ? '↑ 拖出 / 轻划直飞金边客'
-          : '↑ 拖给窗口客人出餐'
-        : isBareRolled
-          ? '→ 点右侧红白纸袋套袋'
-          : this.mods.wrapAutoRoll
-            ? '点此一键卷紧'
-            : '↑ 向上滑动卷紧';
+          ? '轻点飞送匹配顾客!'
+          : '轻点飞送 / 点右上压烤'
+        : wrap.bitmask === 0
+          ? '点上方大陶碗抓料'
+          : '↑ 上滑一步卷紧套纸袋';
 
     const ctaBtn = new Container();
-    ctaBtn.position.set(16, mz.h - 56);
+    ctaBtn.position.set(18, mz.h - 62);
     const cBg = new Graphics();
     cBg
-      .roundRect(0, 0, mz.w - 32, 44, 11)
+      .roundRect(0, 0, mz.w - 36, 48, 12)
       .fill({ color: ctaFill })
-      .stroke({ color: CRAFT_PALETTE.linenLight, width: 1.8 });
-    drawDashedRect(cBg, 4, 4, mz.w - 40, 36, 0xfbf7ee, 5, 4, 1.0);
+      .stroke({ color: CRAFT_PALETTE.linenLight, width: 2 });
+    drawDashedRect(cBg, 5, 5, mz.w - 46, 38, 0xfbf7ee, 6, 4, 1.1);
     ctaBtn.addChild(cBg);
 
     const cTxt = new Text({
       text: ctaLabel,
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: 0xfbf7ee },
+      style: { fontFamily: CRAFT_FONT, fontSize: 18, fontWeight: '900', fill: 0xfbf7ee },
     });
     cTxt.anchor.set(0.5);
-    cTxt.position.set((mz.w - 32) / 2, 22);
+    cTxt.position.set((mz.w - 36) / 2, 24);
     ctaBtn.addChild(cTxt);
     ctaBtn.eventMode = 'static';
     ctaBtn.cursor = 'pointer';
@@ -660,23 +1031,20 @@ export class WorkbenchView {
       if (wrap.burned) {
         this.callbacks.onFeedOldMan(-1);
       } else if (!wrap.rolled) {
-        this.callbacks.onSwipeRoll();
-      } else if (!wrap.packaged) {
-        this.callbacks.onPackageWrap(-1);
+        if (wrap.bitmask !== 0) this.callbacks.onSwipeRoll();
       } else {
         this.callbacks.onAutoServeWrap('active');
       }
     });
     mat.addChild(ctaBtn);
 
-    // Rich gesture handling on the linen mat:
-    // - Open wrap: swipe up >= 42px rolls tight; drag left >= 30px drags mistake wrap to peeking Old Man!
-    // - Bare rolled wrap: drag anywhere starts wrap drag (drop right onto Paper Sleeves / left onto Old Man / up onto Grill G)!
-    // - Packaged wrap: drag up starts targeted customer drag OR quick upward flick launches to matching customer!
+    // Decoupled Mobile Gestures on the Hero Mat:
+    // - Open wrap: swipe up >= 32px -> 1-step roll + auto red-white paper sleeve! Drag left >= 34px -> drag to Old Man!
+    // - Finished sleeved wrap: simple tap OR short upward flick (>= 24px) -> instant parabolic auto-serve to matching customer (ZERO 9cm drag!). Long drag still supported for targeted drop!
     let downPos: { x: number; y: number } | null = null;
     let consumed = false;
     mat.eventMode = 'static';
-    mat.cursor = 'grab';
+    mat.cursor = 'pointer';
     mat.on('pointerdown', (ev) => {
       downPos = { x: ev.global.x, y: ev.global.y };
       consumed = false;
@@ -686,24 +1054,36 @@ export class WorkbenchView {
       const dx = ev.global.x - downPos.x;
       const dyUp = downPos.y - ev.global.y;
       if (!wrap.rolled) {
-        if (dyUp >= 40) {
+        if (dyUp >= 32 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
           this.callbacks.onSwipeRoll();
-        } else if (dx <= -34) {
+        } else if (dx <= -36) {
           consumed = true;
           downPos = null;
           this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
         }
-      } else if (Math.hypot(dx, dyUp) >= 18) {
+      } else if (dyUp >= 26 && Math.abs(dx) < 36) {
+        // Short upward flick -> instant auto-serve!
+        consumed = true;
+        downPos = null;
+        this.callbacks.onAutoServeWrap('active');
+      } else if (Math.hypot(dx, dyUp) >= 34) {
         consumed = true;
         downPos = null;
         this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
       }
     });
     mat.on('pointerup', () => {
-      if (!consumed && downPos && !wrap.rolled && this.mods.wrapAutoRoll) {
-        this.callbacks.onSwipeRoll();
+      if (!consumed && downPos) {
+        if (wrap.burned) {
+          this.callbacks.onFeedOldMan(-1);
+        } else if (wrap.rolled) {
+          // 1-Tap instant fly-to-customer!
+          this.callbacks.onAutoServeWrap('active');
+        } else if (this.mods.wrapAutoRoll && wrap.bitmask !== 0) {
+          this.callbacks.onSwipeRoll();
+        }
       }
       downPos = null;
       consumed = false;
@@ -712,62 +1092,29 @@ export class WorkbenchView {
     this.wrapMatLayer.addChild(mat);
   }
 
-  private buildMiniCornerPill(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    color: number,
-    text: string,
-    onTap: () => void,
-  ): Container {
-    const c = new Container();
-    c.position.set(x, y);
-    const bg = new Graphics();
-    bg.roundRect(0, 0, w, h, 8)
-      .fill({ color })
-      .stroke({ color: CRAFT_PALETTE.linenLight, width: 1.6 });
-    const lbl = new Text({
-      text,
-      style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfbf7ee },
-    });
-    lbl.anchor.set(0.5);
-    lbl.position.set(w / 2, h / 2);
-    c.addChild(bg, lbl);
-    c.eventMode = 'static';
-    c.cursor = 'pointer';
-    c.on('pointerdown', (ev) => {
-      ev.stopPropagation();
-      onTap();
-    });
-    return c;
-  }
-
   private buildRealClayWrapStack(wrap: WrapState): Container {
     const g = new Container();
 
     if (wrap.rolled) {
-      // Visually distinct bare rolled pita (`food_wrap_bare`) BEFORE paper sleeve vs crisp striped (`food_wrap_sleeved`) AFTER!
-      const key = wrap.packaged ? 'food_wrap_sleeved' : 'food_wrap_bare';
-      const tex = this.atlases.getCraftSprite(key) ?? this.atlases.getCraftSprite('food_wrap_sleeved');
+      const tex = this.atlases.getCraftSprite('food_wrap_sleeved');
       if (tex) {
         const sp = new Sprite(tex);
         sp.anchor.set(0.5);
-        sp.width = 152;
-        sp.height = 152;
+        sp.width = 166;
+        sp.height = 166;
         if (wrap.burned) sp.tint = 0x453b36;
         else if (wrap.grilled) sp.tint = 0xe8be88;
         g.addChild(sp);
       }
       if (wrap.grilled && !wrap.burned) {
         const tag = new Graphics();
-        tag.roundRect(-42, -68, 84, 22, 6).fill({ color: 0xb45309 });
+        tag.roundRect(-48, -76, 96, 24, 6).fill({ color: 0xb45309 });
         const txt = new Text({
           text: '焦香压烤 ✓',
-          style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0xfbf7ee },
+          style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0xfbf7ee },
         });
         txt.anchor.set(0.5);
-        txt.position.set(0, -57);
+        txt.position.set(0, -64);
         g.addChild(tag, txt);
       }
       return g;
@@ -777,18 +1124,18 @@ export class WorkbenchView {
     if (pitaTex) {
       const pita = new Sprite(pitaTex);
       pita.anchor.set(0.5);
-      pita.width = 180;
-      pita.height = 180;
+      pita.width = 198;
+      pita.height = 198;
       g.addChild(pita);
     }
 
     const solidLayers: Array<{ bit: WrapBit; sprite: string; dx: number; dy: number; size: number }> = [
-      { bit: WrapBit.MEAT_1X, sprite: 'food_meat', dx: 0, dy: 4, size: 102 },
-      { bit: WrapBit.DOUBLE_MEAT, sprite: 'food_meat', dx: 14, dy: -10, size: 84 },
-      { bit: WrapBit.PICKLE, sprite: 'food_pickle', dx: -32, dy: -16, size: 62 },
-      { bit: WrapBit.FRIES, sprite: 'food_fries', dx: -24, dy: 24, size: 60 },
-      { bit: WrapBit.TOMATO_ONION, sprite: 'food_tomato_onion', dx: 28, dy: 20, size: 58 },
-      { bit: WrapBit.CHEESE, sprite: 'food_cheese', dx: 4, dy: -30, size: 58 },
+      { bit: WrapBit.MEAT_1X, sprite: 'food_meat', dx: 0, dy: 4, size: 112 },
+      { bit: WrapBit.DOUBLE_MEAT, sprite: 'food_meat', dx: 16, dy: -10, size: 92 },
+      { bit: WrapBit.PICKLE, sprite: 'food_pickle', dx: -36, dy: -18, size: 68 },
+      { bit: WrapBit.FRIES, sprite: 'food_fries', dx: -26, dy: 26, size: 66 },
+      { bit: WrapBit.TOMATO_ONION, sprite: 'food_tomato_onion', dx: 30, dy: 22, size: 64 },
+      { bit: WrapBit.CHEESE, sprite: 'food_cheese', dx: 4, dy: -32, size: 64 },
     ];
 
     for (const l of solidLayers) {
@@ -803,222 +1150,73 @@ export class WorkbenchView {
       g.addChild(sp);
     }
 
-    // Authentic Z-shaped glossy sauce ribbons drizzled over the layered fillings!
     const drawZigzagSauce = (color: number, offsetY: number, strokeW: number): void => {
       const sg = new Graphics();
-      sg.moveTo(-48, -32 + offsetY)
-        .lineTo(42, -18 + offsetY)
-        .lineTo(-42, 0 + offsetY)
-        .lineTo(44, 16 + offsetY)
-        .lineTo(-34, 34 + offsetY)
+      sg.moveTo(-52, -34 + offsetY)
+        .lineTo(46, -18 + offsetY)
+        .lineTo(-46, 0 + offsetY)
+        .lineTo(48, 18 + offsetY)
+        .lineTo(-38, 36 + offsetY)
         .stroke({ color, width: strokeW, alpha: 0.94, cap: 'round', join: 'round' });
       g.addChild(sg);
     };
-    if ((wrap.bitmask & WrapBit.MAYO) !== 0) drawZigzagSauce(0xfaf3e0, 0, 8);
-    if ((wrap.bitmask & WrapBit.POMEGRANATE) !== 0) drawZigzagSauce(0x881337, 5, 6);
-    if ((wrap.bitmask & WrapBit.HARISSA) !== 0) drawZigzagSauce(0xdc2626, -5, 6);
+    if ((wrap.bitmask & WrapBit.MAYO) !== 0) drawZigzagSauce(0xfaf3e0, 0, 9);
+    if ((wrap.bitmask & WrapBit.POMEGRANATE) !== 0) drawZigzagSauce(0x881337, 5, 7);
+    if ((wrap.bitmask & WrapBit.HARISSA) !== 0) drawZigzagSauce(0xdc2626, -5, 7);
+
+    // Golden sparkle flecks on open wrap when fresh golden ingredients were added!
+    if (wrap.freshCount > 0) {
+      const spark = new Graphics();
+      for (const [sx, sy] of [
+        [-44, -44],
+        [48, -32],
+        [-38, 42],
+        [44, 36],
+      ] as const) {
+        spark.circle(sx, sy, 4).fill({ color: 0xfef08a, alpha: 0.9 });
+      }
+      g.addChild(spark);
+    }
 
     return g;
   }
 
-  /** Center-Right: Red-and-White Striped Paper Sleeve Stack + Dual Wooden Wrap Staging Cradles A/B */
-  private renderPaperSleevesAndStagingCradles(state: StageState): void {
-    this.sleeveAndStageLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-
-    // 1. Red-and-White Striped Paper Sleeves (`X: 452..574, Y: 976..1118`)
-    const pz = WORKBENCH_ZONES.paperSleeves;
-    const wb = state.workbench;
-    const bareSlot: -1 | 0 | 1 | null =
-      wb.activeWrap?.rolled && !wb.activeWrap.packaged && !wb.activeWrap.burned
-        ? -1
-        : wb.stagingSlots[0]?.rolled && !wb.stagingSlots[0].packaged && !wb.stagingSlots[0].burned
-          ? 0
-          : wb.stagingSlots[1]?.rolled && !wb.stagingSlots[1].packaged && !wb.stagingSlots[1].burned
-            ? 1
-            : null;
-
-    const sleeves = new Container();
-    sleeves.position.set(pz.x, pz.y);
-    sleeves.eventMode = 'static';
-    sleeves.cursor = 'pointer';
-    sleeves.on('pointerdown', () => {
-      if (bareSlot !== null) {
-        this.callbacks.onPackageWrap(bareSlot);
-      }
-    });
-
-    const pBg = new Graphics();
-    pBg.roundRect(2, 5, pz.w, pz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
-    pBg
-      .roundRect(0, 0, pz.w, pz.h, 12)
-      .fill({ color: bareSlot !== null ? 0xfcf2d6 : CRAFT_PALETTE.linen })
-      .stroke({
-        color: bareSlot !== null ? 0xd97706 : CRAFT_PALETTE.kraftEdge,
-        width: bareSlot !== null ? 3.5 : 2.2,
-      });
-    drawDashedRect(pBg, 5, 5, pz.w - 10, pz.h - 10, bareSlot !== null ? 0xd97706 : CRAFT_PALETTE.stitchRed, 5, 4, 1.2);
-    sleeves.addChild(pBg);
-
-    const sleeveTex = this.atlases.getCraftSprite('prop_paper_sleeves');
-    if (sleeveTex) {
-      const sp = new Sprite(sleeveTex);
-      sp.anchor.set(0.5);
-      sp.width = 96;
-      sp.height = 80;
-      sp.position.set(pz.w / 2, 54);
-      sleeves.addChild(sp);
-    }
-
-    const sTag = new Graphics();
-    sTag
-      .roundRect(8, pz.h - 34, pz.w - 16, 26, 7)
-      .fill({ color: bareSlot !== null ? CRAFT_PALETTE.terracotta : 0xe6dac5 })
-      .stroke({ color: CRAFT_PALETTE.espresso, width: 1.4 });
-    sleeves.addChild(sTag);
-
-    const sLbl = new Text({
-      text: bareSlot !== null ? '点此套袋!' : '红白纸袋',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 13,
-        fontWeight: '900',
-        fill: bareSlot !== null ? 0xfbf7ee : CRAFT_PALETTE.espresso,
-      },
-    });
-    sLbl.anchor.set(0.5);
-    sLbl.position.set(pz.w / 2, pz.h - 21);
-    sleeves.addChild(sLbl);
-    this.sleeveAndStageLayer.addChild(sleeves);
-
-    // 2. Dual Wooden Wrap Staging Cradles A / B (`X: 452..574, Y: 1126..1306`)
-    const sz = WORKBENCH_ZONES.stagingCradles;
-    const cradleH = 84;
-    const slots: Array<{ idx: 0 | 1; label: string; wrap: WrapState | null }> = [
-      { idx: 0, label: '暂存架 A', wrap: wb.stagingSlots[0] },
-      { idx: 1, label: '暂存架 B', wrap: wb.stagingSlots[1] },
-    ];
-
-    slots.forEach(({ idx, label, wrap }) => {
-      const cy = sz.y + idx * (cradleH + 12);
-      const cradle = new Container();
-      cradle.position.set(sz.x, cy);
-
-      const bg = new Graphics();
-      bg.roundRect(1, 4, sz.w, cradleH, 10).fill({ color: 0x160d08, alpha: 0.34 });
-      bg.roundRect(0, 0, sz.w, cradleH, 10)
-        .fill({
-          color: !wrap
-            ? 0x8d633d
-            : wrap.burned
-              ? 0xb91c1c
-              : wrap.packaged
-                ? CRAFT_PALETTE.sage
-                : 0xd97706,
-        })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 2 });
-      // Carved V-notch highlight representing a wooden cradle
-      if (!wrap) {
-        bg.roundRect(10, 12, sz.w - 20, 34, 8).fill({ color: 0x6f4a2a, alpha: 0.72 });
-      }
-      cradle.addChild(bg);
-
-      if (!wrap) {
-        const emptyLbl = new Text({
-          text: label,
-          style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: 0xecdcc4 },
-        });
-        emptyLbl.anchor.set(0.5);
-        emptyLbl.position.set(sz.w / 2, cradleH - 19);
-        cradle.addChild(emptyLbl);
-      } else {
-        const spriteKey = wrap.packaged ? 'food_wrap_sleeved' : 'food_wrap_bare';
-        const wTex = this.atlases.getCraftSprite(spriteKey);
-        if (wTex) {
-          const sp = new Sprite(wTex);
-          sp.anchor.set(0.5);
-          sp.width = 56;
-          sp.height = 56;
-          sp.position.set(sz.w / 2, 32);
-          if (wrap.burned) sp.tint = 0x453b36;
-          cradle.addChild(sp);
-        }
-        const txt = new Text({
-          text: wrap.burned ? '糊卷·喂老头' : wrap.packaged ? '烤卷·拖出!' : '焦香·点套袋',
-          style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0xfbf7ee },
-        });
-        txt.anchor.set(0.5);
-        txt.position.set(sz.w / 2, cradleH - 14);
-        cradle.addChild(txt);
-
-        cradle.eventMode = 'static';
-        cradle.cursor = 'grab';
-        let downAt: { x: number; y: number } | null = null;
-        let dragging = false;
-        const srcName = idx === 0 ? 'staging0' : 'staging1';
-        cradle.on('pointerdown', (ev) => {
-          downAt = { x: ev.global.x, y: ev.global.y };
-          dragging = false;
-        });
-        cradle.on('pointermove', (ev) => {
-          if (!downAt || dragging) return;
-          if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
-            dragging = true;
-            this.callbacks.onDragStartItem({ kind: 'wrap', source: srcName }, ev.global.x, ev.global.y);
-          }
-        });
-        cradle.on('pointerup', () => {
-          if (!dragging && downAt) {
-            if (wrap.burned) this.callbacks.onFeedOldMan(idx);
-            else if (!wrap.packaged) this.callbacks.onPackageWrap(idx);
-            else this.callbacks.onAutoServeWrap(srcName);
-          }
-          downAt = null;
-          dragging = false;
-        });
-      }
-
-      this.sleeveAndStageLayer.addChild(cradle);
-    });
-  }
-
-  /** Far-Right: Partitioned Walnut Side-Dish Serving Tray (`X: 584..738, Y: 976..1306`) */
-  private renderRightSideDishTray(state: StageState, sides: SideServeKind[]): void {
+  /** Row 3 Right (`X: 568..732, Y: 976..1306`): Big 1-Tap Side-Dish Tray */
+  private renderRow3RightSideDishTray(
+    state: StageState,
+    unlockedSides: SideServeKind[],
+  ): void {
     this.sidesLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
-    const rz = WORKBENCH_ZONES.sideTray;
+    const tz = WORKBENCH_ZONES.sideTray;
 
-    // Outer carved walnut serving tray frame
-    const trayFrame = new Graphics();
-    trayFrame.roundRect(rz.x + 2, rz.y + 5, rz.w, rz.h, 12).fill({ color: 0x160d08, alpha: 0.4 });
-    trayFrame
-      .roundRect(rz.x, rz.y, rz.w, rz.h, 12)
-      .fill({ color: 0x6b4528 })
-      .stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
-    trayFrame
-      .roundRect(rz.x + 6, rz.y + 6, rz.w - 12, rz.h - 12, 8)
-      .fill({ color: 0x4f321c });
-    this.sidesLayer.addChild(trayFrame);
+    const frame = new Graphics();
+    frame.roundRect(tz.x + 2, tz.y + 5, tz.w, tz.h, 12).fill({ color: 0x160d08, alpha: 0.34 });
+    frame
+      .roundRect(tz.x, tz.y, tz.w, tz.h, 12)
+      .fill({ color: 0x744f2e })
+      .stroke({ color: CRAFT_PALETTE.espresso, width: 2.2 });
+    frame.roundRect(tz.x + 6, tz.y + 6, tz.w - 12, tz.h - 12, 8).fill({ color: 0x9b7049 });
+    this.sidesLayer.addChild(frame);
 
-    if (sides.length === 0) {
-      // Clean stitched 6-step craft reminder card on 1-1 when no side dishes exist yet
+    if (unlockedSides.length === 0) {
       const card = new Graphics();
       card
-        .roundRect(rz.x + 10, rz.y + 10, rz.w - 20, rz.h - 20, 8)
+        .roundRect(tz.x + 10, tz.y + 12, tz.w - 20, tz.h - 24, 10)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 1.8 });
-      drawDashedRect(card, rz.x + 15, rz.y + 15, rz.w - 30, rz.h - 30, CRAFT_PALETTE.stitchRed, 5, 4, 1.1);
+      drawDashedRect(card, tz.x + 14, tz.y + 16, tz.w - 28, tz.h - 32, CRAFT_PALETTE.stitchRed, 5, 4, 1.1);
       this.sidesLayer.addChild(card);
 
       const title = new Text({
-        text: '手搓 6 步',
+        text: '丝滑四步',
         style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
       });
-      title.anchor.set(0.5, 0);
-      title.position.set(rz.x + rz.w / 2, rz.y + 24);
-      this.sidesLayer.addChild(title);
+      title.anchor.set(0.5);
+      title.position.set(tz.x + tz.w / 2, tz.y + 38);
 
-      const stepsTxt = new Text({
-        text: '① 拍左面饼\n② 粗陶碗抓料\n③ 酱瓶淋酱\n④ 上滑卷紧\n⑤ 点红白纸袋\n⑥ 拖给客人!\n\n错饼拖喂\n左下红帽老头',
+      const guide = new Text({
+        text: '① 点空垫铺饼\n② 大陶碗抓料\n③ 上滑卷紧套袋\n④ 轻点飞送!\n\n上方金钮亮起\n顺手一拍\n收黄金鲜料!',
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 13,
@@ -1027,95 +1225,91 @@ export class WorkbenchView {
           lineHeight: 24,
         },
       });
-      stepsTxt.position.set(rz.x + 20, rz.y + 58);
-      this.sidesLayer.addChild(stepsTxt);
+      guide.position.set(tz.x + 20, tz.y + 66);
+      this.sidesLayer.addChild(title, guide);
       return;
     }
 
-    const innerX = rz.x + 10;
-    const innerY = rz.y + 10;
-    const innerW = rz.w - 20;
-    const innerH = rz.h - 20;
-    const cols = sides.length <= 3 ? 1 : 2;
-    const rows = Math.ceil(sides.length / cols);
-    const gap = 8;
-    const cellW = Math.floor((innerW - gap * (cols - 1)) / cols);
-    const cellH = Math.floor((innerH - gap * (rows - 1)) / Math.max(1, rows));
+    const wantedSides = new Set<SideServeKind>();
+    for (const c of state.customers) {
+      if (!c || c.phase !== 'WAITING') continue;
+      for (const it of c.items) {
+        if (!it.fulfilled && it.kind !== 'wrap') wantedSides.add(it.kind);
+      }
+    }
 
-    sides.forEach((sideKind, idx) => {
-      const meta = SIDE_META[sideKind];
+    const pad = 10;
+    const gap = 8;
+    const cols = unlockedSides.length >= 4 ? 2 : 1;
+    const rows = Math.ceil(unlockedSides.length / cols);
+    const cellW = Math.floor((tz.w - pad * 2 - gap * (cols - 1)) / cols);
+    const cellH = Math.floor((tz.h - pad * 2 - gap * (rows - 1)) / rows);
+
+    unlockedSides.forEach((sideKey, idx) => {
+      const meta = SIDE_META[sideKey];
       const stock = state.workbench.trays[meta.tray];
       const isEmpty = stock <= 0;
+      const isWanted = wantedSides.has(sideKey);
+
       const col = idx % cols;
       const row = Math.floor(idx / cols);
-      const x = innerX + col * (cellW + gap);
-      const y = innerY + row * (cellH + gap);
-      this.bowlCenters.set(meta.tray, { x: x + cellW / 2, y: y + cellH / 2 });
+      const sx = tz.x + pad + col * (cellW + gap);
+      const sy = tz.y + pad + row * (cellH + gap);
+      this.bowlCenters.set(meta.tray, { x: sx + cellW / 2, y: sy + cellH / 2 });
 
-      const cell = new Container();
-      cell.position.set(x, y);
-      cell.eventMode = 'static';
-      cell.cursor = isEmpty ? 'pointer' : 'grab';
+      const slot = new Container();
+      slot.position.set(sx, sy);
 
-      const bg = new Graphics();
-      bg.roundRect(0, 0, cellW, cellH, 8)
-        .fill({ color: isEmpty ? 0x7c3e2a : 0xb78b5e })
-        .stroke({ color: isEmpty ? 0xef4444 : 0x3b2416, width: isEmpty ? 2.2 : 1.6 });
-      cell.addChild(bg);
+      const sBg = new Graphics();
+      sBg
+        .roundRect(0, 0, cellW, cellH, 9)
+        .fill({ color: isEmpty ? 0x5c3c24 : isWanted ? 0xfcf2d6 : 0xb58a5e, alpha: isEmpty ? 0.72 : 0.95 })
+        .stroke({
+          color: isWanted && !isEmpty ? 0xf5c542 : CRAFT_PALETTE.espresso,
+          width: isWanted && !isEmpty ? 2.8 : 1.5,
+        });
+      slot.addChild(sBg);
 
-      const sTex = this.atlases.getCraftSprite(meta.sprite);
-      if (sTex) {
-        const sp = new Sprite(sTex);
+      const tex = this.atlases.getCraftSprite(meta.sprite);
+      if (tex) {
+        const sp = new Sprite(tex);
         sp.anchor.set(0.5);
-        const dim = Math.min(cellW - 10, cellH - 28, 54);
+        const dim = Math.min(cols === 1 ? 66 : 48, cellH - 36);
         sp.width = dim;
         sp.height = dim;
-        sp.position.set(cellW / 2, Math.max(24, cellH / 2 - 10));
-        sp.alpha = isEmpty ? 0.3 : 1;
-        cell.addChild(sp);
+        sp.position.set(cellW / 2, Math.round((cellH - 22) / 2));
+        sp.alpha = isEmpty ? 0.32 : 1;
+        slot.addChild(sp);
       }
 
       const tag = new Graphics();
       tag
-        .roundRect(3, cellH - 22, cellW - 6, 19, 5)
-        .fill({ color: isEmpty ? 0xb91c1c : CRAFT_PALETTE.linen });
-      cell.addChild(tag);
+        .roundRect(3, cellH - 24, cellW - 6, 20, 5)
+        .fill({ color: isEmpty ? 0x7c5333 : CRAFT_PALETTE.linen })
+        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.1 });
+      slot.addChild(tag);
 
       const lbl = new Text({
-        text: cols === 1 ? `${meta.label} ×${stock}` : `${stock}`,
+        text: isEmpty ? '备料中' : `${meta.label}${cols === 1 ? ` ×${stock}` : stock}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: cols === 1 ? 12 : 12,
+          fontSize: cols === 1 ? 13 : 11,
           fontWeight: '900',
-          fill: isEmpty ? 0xfbf7ee : CRAFT_PALETTE.espresso,
+          fill: isEmpty ? 0xf4e6d2 : CRAFT_PALETTE.espresso,
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(cellW / 2, cellH - 12.5);
-      cell.addChild(lbl);
+      lbl.position.set(cellW / 2, cellH - 14);
+      if (lbl.width > cellW - 10) lbl.scale.set((cellW - 10) / lbl.width);
+      slot.addChild(lbl);
 
-      let downAt: { x: number; y: number } | null = null;
-      let dragging = false;
-      cell.on('pointerdown', (ev) => {
-        downAt = { x: ev.global.x, y: ev.global.y };
-        dragging = false;
-      });
-      cell.on('pointermove', (ev) => {
-        if (!downAt || dragging || isEmpty) return;
-        if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
-          dragging = true;
-          this.callbacks.onDragStartItem({ kind: 'side', side: sideKind }, ev.global.x, ev.global.y);
-        }
-      });
-      cell.on('pointerup', () => {
-        if (!dragging && downAt) {
-          this.callbacks.onAutoServeSide(sideKind);
-        }
-        downAt = null;
-        dragging = false;
+      slot.eventMode = 'static';
+      slot.cursor = 'pointer';
+      slot.on('pointerdown', () => {
+        if (!isEmpty) this.callbacks.onAutoServeSide(sideKey);
       });
 
-      this.sidesLayer.addChild(cell);
+      this.sidesLayer.addChild(slot);
     });
   }
 }

@@ -15,11 +15,13 @@ import {
   getStationAt,
   tileKey,
 } from './GridNav';
-import { grantOldManSnackBuff, tickOldManAI } from './OldManAI';
+import { grantOldManSnackBuff, tickAutonomousBrigade } from './OldManAI';
 import {
   depositCarryIntoPass,
   interactWithStation,
+  returnGrilledWrapToWorkbench,
   stepActorContinuousWork,
+  TRAY_MAX,
   TRAY_SOURCE_STATION,
   tickStations,
 } from './StationFSM';
@@ -110,6 +112,7 @@ function createActor(
     dashDirY: 0,
     respawnTimer: 0,
     speedBuffTimer: 0,
+    manualControlTimer: 0,
     walkCycle: 0,
     interactProgress: 0,
   };
@@ -281,6 +284,26 @@ export class StageSimulation {
       }
     }
 
+    // V5.1: Ensure Red-Fez Old Man (AI_OR_P2) spawns on-grid from 1-1 onward so the dual-chef brigade runs immediately!
+    if (mode !== 'coop_2p' && (sp2.x < 0 || sp2.y < 0)) {
+      let bestSpot: { x: number; y: number } | null = null;
+      let bestScore = Infinity;
+      for (let y = 0; y < rows; y++) {
+        const row = asciiMap[y] ?? '';
+        for (let x = 0; x < cols; x++) {
+          if (row[x] !== '.') continue;
+          if (x === sp1.x && y === sp1.y) continue;
+          const dist = Math.hypot(x - sp1.x, y - sp1.y);
+          const score = Math.abs(dist - 2.6);
+          if (score < bestScore) {
+            bestScore = score;
+            bestSpot = { x, y };
+          }
+        }
+      }
+      if (bestSpot) sp2 = bestSpot;
+    }
+
     this.spawnP1 = sp1;
     this.spawnP2 = sp2;
 
@@ -307,6 +330,23 @@ export class StageSimulation {
       soup: hasSide('soup') ? 1 : 0,
     };
 
+    const initialFreshTrays: WorkbenchTrays = {
+      tortilla: 8,
+      meat: 4,
+      pickle: hasWrapTray('pickle') ? 4 : 0,
+      mayo: hasWrapTray('mayo') ? 8 : 0,
+      fries: hasWrapTray('fries') || hasSide('fries') ? 3 : 0,
+      tomatoOnion: hasWrapTray('tomatoOnion') ? 3 : 0,
+      cheese: hasWrapTray('cheese') ? 3 : 0,
+      pomegranate: hasWrapTray('pomegranate') ? 8 : 0,
+      harissa: hasWrapTray('harissa') ? 8 : 0,
+      orangeJuice: 0,
+      cola: 0,
+      kibbeh: 0,
+      basbousa: 0,
+      soup: 0,
+    };
+
     this.state = {
       mode,
       levelId,
@@ -329,6 +369,7 @@ export class StageSimulation {
       projectiles: [],
       workbench: {
         trays: initialTrays,
+        freshTrays: initialFreshTrays,
         activeWrap: this.mods.autoTortilla ? createFreshWrap() : null,
         stagingSlots: [null, null],
       },
@@ -374,6 +415,9 @@ export class StageSimulation {
       servedOrders: 0,
       perfectOrders: 0,
       feverTimer: 0,
+      hearthHeat: 0,
+      hearthFeverTimer: 0,
+      nearThumbPrompt: null,
       endlessHearts: catalog.endlessMode.reputation_hearts,
       endlessMaxHearts: catalog.endlessMode.reputation_hearts,
       endlessWave: 1,
@@ -416,21 +460,26 @@ export class StageSimulation {
 
     switch (cmd.type) {
       case 'TAP_TILE':
+        actor.manualControlTimer = 8.0;
         this.handleTapTile(actor, cmd.x, cmd.y);
         break;
       case 'KITCHEN_SMART_DISPATCH':
         this.handleSmartKitchenDispatch(cmd.x, cmd.y, cmd.actorId);
         break;
       case 'DOUBLE_TAP_DASH':
+        actor.manualControlTimer = 4.0;
         this.handleDash(actor, cmd.dirX, cmd.dirY);
         break;
       case 'JOYSTICK_MOVE':
+        actor.manualControlTimer = 6.0;
         this.handleJoystickMove(actor, cmd.dx, cmd.dy);
         break;
       case 'ACTION_BUTTON':
+        actor.manualControlTimer = 8.0;
         this.handleActionButton(actor);
         break;
       case 'THROW_RAW':
+        actor.manualControlTimer = 4.0;
         this.handleThrowRaw(actor, cmd.targetX, cmd.targetY);
         break;
       case 'SWAP_CONTROLLED_ACTOR':
@@ -438,6 +487,12 @@ export class StageSimulation {
         break;
       case 'SPIT_SWIPE_STROKE':
         this.handleSpitSwipeStroke();
+        break;
+      case 'TRIGGER_NEAR_THUMB_BOOST':
+        this.handleTriggerNearThumbBoost();
+        break;
+      case 'WB_TAP_MAT':
+        this.handleWorkbenchTapMat();
         break;
       case 'WB_TAP_TRAY':
         this.handleWorkbenchTapTray(cmd.tray);
@@ -540,12 +595,46 @@ export class StageSimulation {
       this.eventQueue,
     );
 
-    // 6. Step actors (movement, dash, pathfollowing, portal warp, respawn)
+    // 6. Step actors (movement, dash, pathfollowing, portal warp, respawn) & decay manual override
+    if (st.actors.P1.manualControlTimer > 0) {
+      st.actors.P1.manualControlTimer = Math.max(0, st.actors.P1.manualControlTimer - dt);
+    }
+    if (st.actors.AI_OR_P2.manualControlTimer > 0) {
+      st.actors.AI_OR_P2.manualControlTimer = Math.max(0, st.actors.AI_OR_P2.manualControlTimer - dt);
+    }
     this.stepActor(st.actors.P1, dt);
     this.stepActor(st.actors.AI_OR_P2, dt);
 
-    // 7. Tick Old Man AI when not player-controlled
-    tickOldManAI(st, this.asciiMap, this.hasTruckSplit, this.mods, dt, this.eventQueue);
+    // 7. V5.1 Order-Aware Autonomous Dual-Chef Brigade (drives both chefs seamlessly in solo play!)
+    tickAutonomousBrigade(st, this.asciiMap, this.hasTruckSplit, this.mods, dt, this.eventQueue);
+
+    // 7b. V5.1 Hearth Fever timer (10s auto-tortilla + x1.5 payout + auto coin magnet!)
+    if (st.hearthFeverTimer > 0) {
+      st.hearthFeverTimer = Math.max(0, st.hearthFeverTimer - dt);
+      st.hearthHeat = Math.round((st.hearthFeverTimer / 10.0) * 100);
+      if (st.coinPiles.length > 0) {
+        let swept = 0;
+        for (let i = st.coinPiles.length - 1; i >= 0; i--) {
+          if (st.coinPiles[i]!.age >= 0.3) {
+            swept += Math.round(st.coinPiles[i]!.amount * 1.25);
+            st.coinPiles.splice(i, 1);
+          }
+        }
+        if (swept > 0) {
+          st.collectedGold += swept;
+          st.score += swept;
+          this.eventQueue.push({ type: 'SFX', cue: 'SFX_COIN_SWEEP' });
+          this.eventQueue.push({
+            type: 'FLOATING_TEXT',
+            zone: 'upper',
+            x: 375,
+            y: 280,
+            text: `狂热磁吸 +${swept}`,
+            color: 0xfde047,
+          });
+        }
+      }
+    }
 
     // 8. Step flying raw-ingredient projectiles
     this.stepProjectiles(dt);
@@ -576,7 +665,8 @@ export class StageSimulation {
       return;
     }
 
-    // 12. Evaluate non-blocking white-glove tutorial prompt
+    // 12. Evaluate V5.1 Unified Near-Thumb Boost Prompt & non-blocking tutorial hint
+    this.updateNearThumbPrompt();
     this.updateTutorialHint();
   }
 
@@ -607,10 +697,15 @@ export class StageSimulation {
       this.state.activeSpitShave = null;
     }
 
+    const hearthSpeed =
+      this.state.hearthFeverTimer > 0 ? 1.45 : this.state.hearthHeat >= 50 ? 1.25 : 1.0;
     const baseSpeed =
       actor.id === 'P1'
-        ? 4.6
-        : 3.6 * this.mods.oldManSpeedMult * (actor.speedBuffTimer > 0 ? 1.3 : 1.0);
+        ? 4.6 * hearthSpeed
+        : 3.9 *
+          this.mods.oldManSpeedMult *
+          hearthSpeed *
+          (actor.speedBuffTimer > 0 ? 2.2 : 1.0);
 
     // Dash impulse
     if (actor.dashTimer > 0) {
@@ -914,6 +1009,7 @@ export class StageSimulation {
       });
       return;
     }
+    actor.manualControlTimer = 8.0;
 
     // Priority 1: Burning station -> 1-tap Auto-Extinguish sequence placed at front of queue!
     if (st.onFire || st.state === 'BURNED_ON_FIRE') {
@@ -1445,44 +1541,38 @@ export class StageSimulation {
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
   }
 
+  /** V5.1: Direct 1-tap on empty wrap mat (or flatbread stack) always lays a fresh flatbread immediately (常备 ∞)! */
+  private handleWorkbenchTapMat(): void {
+    const wb = this.state.workbench;
+    if (wb.activeWrap) return;
+    wb.trays.tortilla = Math.max(0, wb.trays.tortilla - 1);
+    wb.activeWrap = createFreshWrap();
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP', combo: 1 });
+    this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+  }
+
   private handleWorkbenchTapTray(tray: keyof WorkbenchTrays): void {
     const wb = this.state.workbench;
     const trays = wb.trays;
+    const fresh = wb.freshTrays;
 
     if (tray === 'tortilla') {
-      if (wb.activeWrap) return;
-      if (trays.tortilla <= 0) {
-        this.emitEmptyTray(tray);
-        this.handleRefillEmptyTray(tray);
-        return;
-      }
-      trays.tortilla -= 1;
-      wb.activeWrap = createFreshWrap();
-      this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP', combo: 1 });
+      this.handleWorkbenchTapMat();
       return;
     }
 
-    // Empty ceramic bowl -> non-cheating upstream kitchen pulse guide!
-    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
-    if (!isInfiniteSauce && trays[tray] <= 0) {
-      this.emitEmptyTray(tray);
-      this.handleRefillEmptyTray(tray);
-      return;
-    }
-
-    // Step 14: Require explicit flatbread slap from left stack unless UPG_WRAP_01 (autoTortilla) is owned!
+    // V5.1: Auto-lay flatbread when autoTortilla OR Hearth Fever is active, else gentle hint to tap mat/flatbread!
     if (!wb.activeWrap) {
-      if (this.mods.autoTortilla && trays.tortilla > 0) {
-        trays.tortilla -= 1;
-        wb.activeWrap = createFreshWrap();
+      if (this.mods.autoTortilla || this.state.hearthFeverTimer > 0) {
+        this.handleWorkbenchTapMat();
       } else {
         this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
         this.eventQueue.push({
           type: 'FLOATING_TEXT',
           zone: 'lower',
-          x: 240,
+          x: 375,
           y: 1090,
-          text: '请先点左下【面饼叠】铺饼！',
+          text: '轻点中央卷饼垫（或左下面饼）铺饼！',
           color: 0xfde047,
         });
         return;
@@ -1508,12 +1598,21 @@ export class StageSimulation {
     const res = addIngredientToWrap(wrap, bit);
     if (!res.changed) return;
 
-    if (!isInfiniteSauce) trays[tray] -= 1;
+    // V5.1 Two-Tier Bowl Logic: NEVER blocks on 0! Consumes golden fresh charge for +25%/+45%/+65% bonus when available!
+    const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
+    if (fresh[tray] > 0 || isInfiniteSauce) {
+      if (!isInfiniteSauce) fresh[tray] -= 1;
+      trays[tray] = Math.max(0, trays[tray] - 1);
+      wrap.freshCount += 1;
+    } else {
+      trays[tray] = Math.max(0, trays[tray] - 1);
+    }
+
     const isSauce = tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa';
     this.eventQueue.push({
       type: 'SFX',
       cue: isSauce ? 'SFX_SAUCE_SQUIRT' : 'SFX_TORTILLA_SLAP',
-      combo: 2,
+      combo: wrap.freshCount > 0 ? 3 : 2,
     });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
   }
@@ -1532,15 +1631,13 @@ export class StageSimulation {
     });
   }
 
+  /** V5.1 Step 17: 1 upward swipe smoothly rolls AND tucks into the red-white striped paper sleeve in ONE gesture! */
   private handleWorkbenchSwipeRoll(): void {
     const wrap = this.state.workbench.activeWrap;
     if (!wrap || !wrap.tortillaLaid || wrap.rolled) return;
     wrap.rolled = true;
-    wrap.rollAnimTimer = 0.18;
-    // Smooth flow: Lv3 auto-package OR default tap-to-package (auto-package when no grill needed on 1-1? Let's keep explicit tap OR auto when wrapAutoPackage; actually let's allow immediate tap on paper bag OR auto-package if upgraded!)
-    if (this.mods.wrapAutoPackage) {
-      wrap.packaged = true;
-    }
+    wrap.packaged = true;
+    wrap.rollAnimTimer = 0.16;
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_WRAP_ROLL_SWOOSH' });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
   }
@@ -1555,7 +1652,22 @@ export class StageSimulation {
 
   private handleSendWrapToGrill(slotIndex: -1 | 0 | 1): void {
     const wrap = this.getWrapFromSource(slotIndex);
-    if (!wrap || !wrap.rolled || wrap.grilled || wrap.burned) return;
+    if (!wrap || wrap.grilled || wrap.burned || wrap.bitmask === 0) {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 640,
+        y: 920,
+        text: '先往面饼里加料再压烤！',
+        color: 0xfde047,
+      });
+      return;
+    }
+    // Auto-roll open wrap cleanly when player taps dedicated [压烤铁板槽] button!
+    if (!wrap.rolled) {
+      wrap.rolled = true;
+    }
+    wrap.packaged = false;
 
     // Find an idle Grill G on the kitchen map
     let idleGrill: StationRuntime | null = null;
@@ -1566,12 +1678,13 @@ export class StageSimulation {
       }
     }
     if (!idleGrill) {
+      wrap.packaged = true;
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
         zone: 'lower',
-        x: 375,
-        y: 1050,
-        text: '没有空闲的压烤盘 G！',
+        x: 640,
+        y: 920,
+        text: '压烤铁板正忙，请稍候！',
         color: 0xfca5a5,
       });
       return;
@@ -1582,11 +1695,11 @@ export class StageSimulation {
     idleGrill.state = 'PROCESSING';
     idleGrill.progress = 0;
     idleGrill.overcookTimer = 0;
-    idleGrill.cookDuration = this.mods.grillDuration;
+    idleGrill.startedByBrigade = true;
+    idleGrill.cookDuration = Math.min(2.6, this.mods.grillDuration);
 
-    if (this.mods.autoTortilla && !this.state.workbench.activeWrap && this.state.workbench.trays.tortilla > 0) {
-      this.state.workbench.trays.tortilla -= 1;
-      this.state.workbench.activeWrap = createFreshWrap();
+    if ((this.mods.autoTortilla || this.state.hearthFeverTimer > 0) && !this.state.workbench.activeWrap) {
+      this.handleWorkbenchTapMat();
     }
 
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
@@ -1595,7 +1708,7 @@ export class StageSimulation {
       zone: 'middle',
       x: idleGrill.x,
       y: idleGrill.y,
-      text: '压烤中…主案板已空出！',
+      text: '焦香压烤中…主垫已空出！',
       color: 0xfde047,
     });
   }
@@ -1605,9 +1718,8 @@ export class StageSimulation {
     if (!wrap) return;
     this.clearWrapFromSource(slotIndex);
     grantOldManSnackBuff(this.state.actors.AI_OR_P2, this.eventQueue);
-    if (this.mods.autoTortilla && !this.state.workbench.activeWrap && this.state.workbench.trays.tortilla > 0) {
-      this.state.workbench.trays.tortilla -= 1;
-      this.state.workbench.activeWrap = createFreshWrap();
+    if ((this.mods.autoTortilla || this.state.hearthFeverTimer > 0) && !this.state.workbench.activeWrap) {
+      this.handleWorkbenchTapMat();
     }
   }
 
@@ -1633,22 +1745,9 @@ export class StageSimulation {
     const wrap = this.getWrapFromSource(slotIdx);
     if (!wrap) return;
 
-    // Step 18: Enforce explicit Red-and-White Striped Paper Sleeve packaging unless UPG_WRAP_04 (wrapAutoPackage) is owned!
+    // V5.1: Rolled wraps are automatically sleeved in red-white paper bags in 1 step!
     if (wrap.rolled && !wrap.packaged) {
-      if (this.mods.wrapAutoPackage) {
-        wrap.packaged = true;
-      } else {
-        this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
-        this.eventQueue.push({
-          type: 'FLOATING_TEXT',
-          zone: 'lower',
-          x: 420,
-          y: 1050,
-          text: '请先点右侧【红白纸袋】套袋！',
-          color: 0xfde047,
-        });
-        return;
-      }
+      wrap.packaged = true;
     }
 
     const wrapOrder = cust.items.find((it) => it.kind === 'wrap' && !it.fulfilled);
@@ -1675,49 +1774,33 @@ export class StageSimulation {
       return;
     }
 
-    // Accepted! Emit parabolic wrap flight arc straight into customer card!
+    // Accepted! Emit parabolic wrap flight arc straight into customer card + auto-sweep slot coins!
     this.clearWrapFromSource(slotIdx);
     this.eventQueue.push({
       type: 'FLY_SERVE',
       spriteKey: 'food_wrap_sleeved',
-      fromX: slotIdx === -1 ? 204 : 560,
-      fromY: slotIdx === -1 ? 1185 : 1270,
+      fromX: slotIdx === -1 ? 375 : 100,
+      fromY: slotIdx === -1 ? 1140 : 1220,
       customerSlot,
     });
-    this.fulfillOrderItem(cust, wrapOrder, evalRes.verdict === 'perfect');
+    this.fulfillOrderItem(cust, wrapOrder, evalRes.verdict === 'perfect', wrap.freshCount);
+    this.collectSlotCoins(customerSlot);
 
-    if (
-      slotIdx === -1 &&
-      this.mods.autoTortilla &&
-      this.state.workbench.trays.tortilla > 0
-    ) {
-      this.state.workbench.trays.tortilla -= 1;
-      this.state.workbench.activeWrap = createFreshWrap();
+    if (slotIdx === -1 && (this.mods.autoTortilla || this.state.hearthFeverTimer > 0)) {
+      this.handleWorkbenchTapMat();
     }
   }
 
   /**
-   * 60px Upward Flick Auto-Serve:
-   * Launches rolled wrap along a parabolic arc straight to the best golden-highlighted matching customer!
+   * V5.1 1-Tap / Short-Flick Instant Auto-Serve:
+   * Launches sleeved wrap along a parabolic arc straight to the best golden-highlighted matching customer!
    */
   private handleAutoServeWrap(wrapSource: 'active' | 'staging0' | 'staging1'): void {
     const slotIdx: -1 | 0 | 1 =
       wrapSource === 'active' ? -1 : wrapSource === 'staging0' ? 0 : 1;
     const wrap = this.getWrapFromSource(slotIdx);
     if (!wrap || !wrap.rolled || wrap.burned) return;
-
-    if (!wrap.packaged && !this.mods.wrapAutoPackage) {
-      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
-      this.eventQueue.push({
-        type: 'FLOATING_TEXT',
-        zone: 'lower',
-        x: 420,
-        y: 1050,
-        text: '请先套上右侧【红白纸袋】再出餐！',
-        color: 0xfde047,
-      });
-      return;
-    }
+    wrap.packaged = true;
 
     const match = findMatchingCustomerSlots(this.state.customers, wrap);
     if (match.bestServeSlot !== null) {
@@ -1725,13 +1808,31 @@ export class StageSimulation {
       return;
     }
 
+    // Smart grill guard: if matching customer wants it grilled, guide player gently to dedicated [压烤铁板槽]!
+    if (!wrap.grilled) {
+      const grilledProbe = { ...wrap, grilled: true };
+      const grillMatch = findMatchingCustomerSlots(this.state.customers, grilledProbe);
+      if (grillMatch.bestServeSlot !== null) {
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'lower',
+          x: 640,
+          y: 920,
+          text: '客人要焦香烤卷！点右侧【压烤铁板槽】',
+          color: 0xfde047,
+        });
+        return;
+      }
+    }
+
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
     this.eventQueue.push({
       type: 'FLOATING_TEXT',
       zone: 'lower',
-      x: 280,
+      x: 375,
       y: 1120,
-      text: '暂无匹配客单（可压烤或拖喂左下红帽老头）',
+      text: '暂无匹配客单（可点右上压烤或左上喂老头）',
       color: 0xfca5a5,
     });
   }
@@ -1791,11 +1892,12 @@ export class StageSimulation {
     this.eventQueue.push({
       type: 'FLY_SERVE',
       spriteKey: spriteMap[side],
-      fromX: 565,
-      fromY: 1170,
+      fromX: 650,
+      fromY: 1140,
       customerSlot,
     });
-    this.fulfillOrderItem(cust, itemOrder, true);
+    this.fulfillOrderItem(cust, itemOrder, true, 0);
+    this.collectSlotCoins(customerSlot);
   }
 
   /**
@@ -1870,6 +1972,7 @@ export class StageSimulation {
     cust: NonNullable<StageState['customers'][number]>,
     item: OrderItemSpec,
     isPerfect: boolean,
+    freshCount = 0,
   ): void {
     item.fulfilled = true;
 
@@ -1886,18 +1989,41 @@ export class StageSimulation {
       this.state.combo += 1;
       this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
       this.state.perfectOrders += 1;
+      this.addHearthHeat(18);
     } else {
       this.state.combo = 0;
     }
 
+    // V5.1 Golden Freshness Bonus (+25% / +45% / +65%) & +15% customer patience heal!
+    const freshMult =
+      isPerfect && freshCount > 0
+        ? freshCount >= 3
+          ? 1.65
+          : freshCount === 2
+            ? 1.45
+            : 1.25
+        : 1.0;
+    if (isPerfect && freshCount > 0) {
+      cust.patience = Math.min(cust.maxPatience, cust.patience + cust.maxPatience * 0.15);
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'upper',
+        x: 110 + cust.slotIndex * 175,
+        y: 162,
+        text: `黄金鲜料 +${Math.round((freshMult - 1) * 100)}%!`,
+        color: 0xfde047,
+      });
+    }
+
     const comboMult = isPerfect ? getComboMultiplier(this.state.combo) : 1.0;
     const basePart = isPerfect ? item.basePrice : Math.round(item.basePrice * 0.55);
-    const feverMult = this.state.feverTimer > 0 ? 2.0 : 1.0;
+    const feverMult =
+      this.state.feverTimer > 0 ? 2.0 : this.state.hearthFeverTimer > 0 ? 1.5 : 1.0;
     const endlessMult =
       this.state.mode === 'endless' ? 1.0 + 0.08 * (this.state.endlessWave - 1) : 1.0;
 
     const payout = Math.round(
-      (basePart + speedTip * cust.tipMultiplier) * comboMult * feverMult * endlessMult,
+      (basePart + speedTip * cust.tipMultiplier) * comboMult * freshMult * feverMult * endlessMult,
     );
     cust.pendingGold += payout;
 
@@ -2088,6 +2214,306 @@ export class StageSimulation {
     });
   }
 
+  /** V5.1: Automatically sweeps any existing brass coin pile sitting in front of the served customer slot! */
+  private collectSlotCoins(slotIndex: number): void {
+    let collected = 0;
+    for (let i = this.state.coinPiles.length - 1; i >= 0; i--) {
+      if (this.state.coinPiles[i]!.slotIndex === slotIndex) {
+        collected += this.state.coinPiles[i]!.amount;
+        this.state.coinPiles.splice(i, 1);
+      }
+    }
+    if (collected > 0) {
+      this.state.collectedGold += collected;
+      this.state.score += collected;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_COIN_SWEEP' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'upper',
+        x: 110 + slotIndex * 175,
+        y: 280,
+        text: `顺手收币 +${collected}`,
+        color: 0xfde047,
+      });
+    }
+  }
+
+  /** V5.1: Positive-feedback Hearth Heat (0..100 -> triggers 10s Hearth Fever!) */
+  private addHearthHeat(amount: number): void {
+    const st = this.state;
+    if (st.hearthFeverTimer > 0) return;
+    st.hearthHeat = Math.min(100, st.hearthHeat + amount);
+    if (st.hearthHeat >= 100) {
+      st.hearthFeverTimer = 10.0;
+      if (!st.workbench.activeWrap) {
+        this.handleWorkbenchTapMat();
+      }
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 4 });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'heavy' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 375,
+        y: 660,
+        text: '炉火狂热 10s！自动铺饼 · 全单×1.5！',
+        color: 0xfde047,
+      });
+    }
+  }
+
+  private findCompatibleRelayTarget(actor: ActorState): StationRuntime | null {
+    if (!actor.holding || !RAW_THROWABLE_KINDS.has(actor.holding.kind)) return null;
+    const k = actor.holding.kind;
+    let best: StationRuntime | null = null;
+    let bestDist = 0;
+    for (const st of this.state.stations.values()) {
+      if (st.onFire) continue;
+      const dist = Math.hypot(st.x - actor.x, st.y - actor.y);
+      if (dist < 1.8) continue;
+      const matches =
+        ((k === 'RAW_POTATO' || k === 'RAW_TOMATO_ONION' || k === 'RAW_CHEESE') &&
+          st.type === 'CHOP' &&
+          st.state === 'IDLE' &&
+          !st.item) ||
+        ((k === 'CHOPPED_POTATO' || k === 'RAW_KIBBEH') &&
+          st.type === 'FRYER' &&
+          st.state === 'IDLE' &&
+          !st.item) ||
+        (k === 'LENTIL_PACK' && st.type === 'SOUP_POT' && !st.soupHasLentil) ||
+        (k === 'CHOPPED_TOMATO_ONION' && st.type === 'SOUP_POT' && !st.soupHasVeg) ||
+        (k === 'DIRTY_BOWL' && st.type === 'SINK') ||
+        (k === 'RAW_MEAT_CONE' && st.type === 'SPIT' && st.spitPortions <= 0);
+      if (matches && dist > bestDist) {
+        bestDist = dist;
+        best = st;
+      }
+    }
+    return best;
+  }
+
+  /** V5.1: Converges all back-kitchen highlights into ONE big near-thumb action pill above the bowls! */
+  private updateNearThumbPrompt(): void {
+    const st = this.state;
+
+    // Priority 1: Fire or Overcook Crisis
+    for (const s of st.stations.values()) {
+      if (s.onFire || s.state === 'BURNED_ON_FIRE') {
+        st.nearThumbPrompt = {
+          kind: 'EXTINGUISH',
+          label: '一键灭火抢险!',
+          sublabel: '双厨疾冲扑灭 · +15炉温',
+          stationKey: s.key,
+        };
+        return;
+      }
+      if (s.state === 'OVERCOOK_WARN') {
+        st.nearThumbPrompt = {
+          kind: 'EXTINGUISH',
+          label: '抢救出锅防烧焦!',
+          sublabel: '即刻收鲜料 · +18炉温',
+          stationKey: s.key,
+        };
+        return;
+      }
+    }
+
+    // Priority 2: Golden Sizzle Window (FRYER / CHOP / SODA / SOUP_POT READY or >= 68% processing!)
+    for (const s of st.stations.values()) {
+      if (s.onFire) continue;
+      const isGoldenHot =
+        (s.type === 'FRYER' || s.type === 'SODA_MACHINE' || s.type === 'CHOP') &&
+        (s.state === 'READY' || (s.state === 'PROCESSING' && s.progress >= 0.68));
+      const isGoldenSoup = s.type === 'SOUP_POT' && s.soupServingsLeft > 0;
+      if (isGoldenHot || isGoldenSoup) {
+        const itemLabel =
+          s.type === 'FRYER'
+            ? s.item?.kind === 'RAW_KIBBEH' || s.item?.kind === 'COOKED_KIBBEH'
+              ? '克比'
+              : '脆薯'
+            : s.type === 'CHOP'
+              ? s.item?.kind === 'RAW_CHEESE' || s.item?.kind === 'SLICED_CHEESE'
+                ? '芝士'
+                : s.item?.kind === 'RAW_POTATO' || s.item?.kind === 'CHOPPED_POTATO'
+                  ? '薯条'
+                  : '鲜蔬'
+              : s.type === 'SODA_MACHINE'
+                ? '冰可乐'
+                : '扁豆汤';
+        st.nearThumbPrompt = {
+          kind: 'GOLDEN_SIZZLE',
+          label: `收黄金${itemLabel} +4!`,
+          sublabel: '0秒飞入陶碗 · 售价最高+65%',
+          stationKey: s.key,
+        };
+        return;
+      }
+    }
+
+    // Priority 3: 1-Tap Aerial Relay Slingshot!
+    for (const act of [st.actors.P1, st.actors.AI_OR_P2]) {
+      const target = this.findCompatibleRelayTarget(act);
+      if (target) {
+        st.nearThumbPrompt = {
+          kind: 'AERIAL_RELAY',
+          label: '一键凌空飞投!',
+          sublabel: '跳过走路直入锅 · +22炉温',
+          actorId: act.id,
+          targetX: target.x,
+          targetY: target.y,
+        };
+        return;
+      }
+    }
+
+    st.nearThumbPrompt = null;
+  }
+
+  /** V5.1: Executes the single unified Near-Thumb Kitchen Boost button right above the bowls! */
+  private handleTriggerNearThumbBoost(): void {
+    this.updateNearThumbPrompt();
+    const prompt = this.state.nearThumbPrompt;
+    if (!prompt) return;
+
+    if (prompt.kind === 'EXTINGUISH' && prompt.stationKey) {
+      const s = this.state.stations.get(prompt.stationKey);
+      if (!s) return;
+      if (s.state === 'OVERCOOK_WARN' && !s.onFire) {
+        if (s.type === 'GRILL' && s.item?.wrap) {
+          returnGrilledWrapToWorkbench(this.state, s.item.wrap, true, this.eventQueue);
+          s.item = null;
+          s.state = 'IDLE';
+          s.progress = 0;
+          s.overcookTimer = 0;
+        } else if (s.type === 'FRYER' && s.item) {
+          const out =
+            s.item.kind === 'RAW_KIBBEH' || s.item.kind === 'COOKED_KIBBEH'
+              ? ({ kind: 'COOKED_KIBBEH' } as const)
+              : ({ kind: 'COOKED_FRIES' } as const);
+          s.item = null;
+          s.state = 'IDLE';
+          s.progress = 0;
+          s.overcookTimer = 0;
+          depositCarryIntoPass(this.state, out, this.mods, this.eventQueue, s, true);
+        } else {
+          s.state = 'IDLE';
+          s.overcookTimer = 0;
+        }
+        this.addHearthHeat(18);
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 3 });
+        this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+        this.updateNearThumbPrompt();
+        return;
+      }
+
+      // On fire -> dispatch instant high-speed auto-extinguish!
+      this.handleSmartKitchenDispatch(s.x, s.y);
+      this.addHearthHeat(15);
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      return;
+    }
+
+    if (prompt.kind === 'GOLDEN_SIZZLE' && prompt.stationKey) {
+      const s = this.state.stations.get(prompt.stationKey);
+      if (!s || s.onFire) return;
+
+      const addGolden = (tray: keyof WorkbenchTrays, spriteKey: string, amount: number) => {
+        this.state.workbench.trays[tray] = Math.min(TRAY_MAX[tray], this.state.workbench.trays[tray] + amount);
+        this.state.workbench.freshTrays[tray] = Math.min(
+          TRAY_MAX[tray],
+          this.state.workbench.freshTrays[tray] + amount,
+        );
+        this.eventQueue.push({
+          type: 'FLY_RESTOCK',
+          spriteKey,
+          fromGridX: s.x,
+          fromGridY: s.y,
+          tray,
+          isGolden: true,
+        });
+      };
+
+      if (s.type === 'FRYER') {
+        const isKibbeh = s.item?.kind === 'RAW_KIBBEH' || s.item?.kind === 'COOKED_KIBBEH';
+        addGolden(isKibbeh ? 'kibbeh' : 'fries', isKibbeh ? 'food_kibbeh' : 'food_fries', 4);
+        s.item = null;
+        s.state = 'IDLE';
+        s.progress = 0;
+        s.overcookTimer = 0;
+        s.startedByBrigade = false;
+      } else if (s.type === 'CHOP') {
+        const k = s.item?.kind;
+        if (k === 'RAW_CHEESE' || k === 'SLICED_CHEESE') {
+          addGolden('cheese', 'food_cheese', 4);
+        } else if (k === 'RAW_POTATO' || k === 'CHOPPED_POTATO') {
+          addGolden('fries', 'food_fries', 4);
+        } else {
+          addGolden('tomatoOnion', 'food_tomato_onion', 4);
+        }
+        s.item = null;
+        s.state = 'IDLE';
+        s.progress = 0;
+      } else if (s.type === 'SODA_MACHINE') {
+        addGolden('cola', 'food_cola', 2);
+        s.item = null;
+        s.state = 'IDLE';
+        s.progress = 0;
+      } else if (s.type === 'SOUP_POT' && s.soupServingsLeft > 0) {
+        s.soupServingsLeft -= 1;
+        if (s.soupServingsLeft <= 0) {
+          s.state = 'IDLE';
+          s.soupHasLentil = false;
+          s.soupHasVeg = false;
+          s.progress = 0;
+        }
+        addGolden('soup', 'food_soup_bowl', 1);
+      }
+
+      this.addHearthHeat(22);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 4 });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: s.x,
+        y: s.y,
+        text: '黄金鲜料直飞入碗！+4',
+        color: 0xfde047,
+      });
+      this.updateNearThumbPrompt();
+      return;
+    }
+
+    if (
+      prompt.kind === 'AERIAL_RELAY' &&
+      prompt.actorId &&
+      prompt.targetX !== undefined &&
+      prompt.targetY !== undefined
+    ) {
+      const actor = this.state.actors[prompt.actorId];
+      if (!actor.holding || !RAW_THROWABLE_KINDS.has(actor.holding.kind)) return;
+      const targetSt = getStationAt(this.state, prompt.targetX, prompt.targetY);
+      if (targetSt) targetSt.goldenBoosted = true;
+      actor.path = [];
+      actor.pendingInteractTarget = null;
+      this.handleThrowRaw(actor, prompt.targetX, prompt.targetY);
+      actor.manualControlTimer = 0; // Keep brigade fluid immediately after aerial relay!
+      if (this.hasTruckSplit && this.state.gimmicks.truckSplitActive) {
+        this.state.score += 15;
+        this.state.collectedGold += 15;
+      }
+      this.addHearthHeat(22);
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: prompt.targetX,
+        y: prompt.targetY,
+        text: '凌空飞投接力！+22炉温',
+        color: 0x86efac,
+      });
+      this.updateNearThumbPrompt();
+    }
+  }
+
   private updateTutorialHint(): void {
     const st = this.state;
     if (st.mode !== 'campaign') {
@@ -2095,34 +2521,14 @@ export class StageSimulation {
       return;
     }
 
-    // Level 1-1 step-by-step non-blocking white-glove tutorial (full 6-step Shawarma + Spit Shave!)
+    // Level 1-1 V5.1 streamlined 4-step ergonomic onboarding (ZERO kitchen walking clutter!)
     if (st.levelId === '1-1') {
       const wb = st.workbench;
-      if (st.activeSpitShave) {
-        st.activeTutorial = {
-          id: 'tut_1_1_spit_swipe',
-          text: '按住削肉刀向下滑动，削落喷香烤肉片！',
-          targetZone: 'middle',
-          gesture: 'drag',
-          targetKey: 'SPIT',
-        };
-        return;
-      }
-      if (st.actors.P1.holding?.kind === 'COOKED_MEAT_PORTION') {
-        st.activeTutorial = {
-          id: 'tut_1_1_pass',
-          text: '烤肉削好啦！点击中景木质【传菜窗 P】送入前景陶碗！',
-          targetZone: 'middle',
-          gesture: 'tap',
-          targetKey: 'PASS',
-        };
-        return;
-      }
       if (st.servedOrders === 0) {
         if (!wb.activeWrap) {
           st.activeTutorial = {
             id: 'tut_1_1_lay',
-            text: '① 点左下【面饼叠】拍铺面饼到中央深灰亚麻垫！',
+            text: '① 直接轻点下方中央【卷饼垫】（或左下面饼）铺饼！',
             targetZone: 'lower',
             gesture: 'tap',
             targetKey: 'tortilla',
@@ -2132,7 +2538,7 @@ export class StageSimulation {
         if ((wb.activeWrap.bitmask & WrapBit.MEAT_1X) === 0) {
           st.activeTutorial = {
             id: 'tut_1_1_meat',
-            text: '② 点击上排【烤肉】粗陶大碗抓肉铺饼！',
+            text: '② 点击大号【烤肉】粗陶碗抓肉（常备不断供，鲜料享溢价）！',
             targetZone: 'lower',
             gesture: 'tap',
             targetKey: 'meat',
@@ -2142,63 +2548,31 @@ export class StageSimulation {
         if (!wb.activeWrap.rolled) {
           st.activeTutorial = {
             id: 'tut_1_1_roll',
-            text: '③ 在亚麻垫向上滑动，折边卷紧沙威玛！',
+            text: '③ 在卷饼垫向上一滑，一步完成卷紧 + 自动套红白纸袋！',
             targetZone: 'lower',
             gesture: 'swipe_up',
             targetKey: 'wrap_mat',
           };
           return;
         }
-        if (!wb.activeWrap.packaged) {
-          st.activeTutorial = {
-            id: 'tut_1_1_sleeve',
-            text: '④ 点击右侧【红白条纹纸袋叠】（或拖入纸袋）套袋！',
-            targetZone: 'lower',
-            gesture: 'tap',
-            targetKey: 'paper_sleeves',
-          };
-          return;
-        }
         st.activeTutorial = {
           id: 'tut_1_1_serve',
-          text: '⑤ 将套好纸袋的卷饼拖给窗口客人（或向上轻划直出）！',
-          targetZone: 'upper',
-          gesture: 'drag',
-          targetKey: 'customer_0',
-        };
-        return;
-      }
-
-      if (st.coinPiles.length > 0 && st.collectedGold === 0) {
-        st.activeTutorial = {
-          id: 'tut_1_1_coins',
-          text: '⑥ 横划木窗台扫收散落黄铜金币！打烊前漏收会作废',
-          targetZone: 'upper',
-          gesture: 'swipe_horiz',
-          targetKey: 'coins',
-        };
-        return;
-      }
-
-      if (wb.trays.meat <= 2) {
-        st.activeTutorial = {
-          id: 'tut_1_1_spit',
-          text: '烤肉快见底啦！点中景立式【烤肉柱 S】下滑削肉，再端去【传菜窗 P】！',
-          targetZone: 'middle',
+          text: '④ 原地轻点成品卷，自动抛物线飞送窗口顾客！',
+          targetZone: 'lower',
           gesture: 'tap',
-          targetKey: 'SPIT',
+          targetKey: 'wrap_mat',
         };
         return;
       }
     }
 
-    // Dynamic fire / beggar / thief contextual hints (ZERO OS emojis!)
+    // Dynamic fire / thief contextual hints (ZERO OS emojis!)
     for (const s of st.stations.values()) {
       if (s.onFire || s.state === 'BURNED_ON_FIRE') {
         st.activeTutorial = {
           id: 'tut_fire',
-          text: '灶台起火！直接点着火灶台，主厨自动取灭火器抢险！',
-          targetZone: 'middle',
+          text: '灶台起火！轻点陶碗上方【一键灭火抢险】大钮！',
+          targetZone: 'lower',
           gesture: 'tap',
           targetKey: 'EXTINGUISHER',
         };

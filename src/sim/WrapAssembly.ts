@@ -7,6 +7,7 @@ export function createFreshWrap(): WrapState {
     id: nextWrapId++,
     tortillaLaid: true,
     bitmask: 0,
+    freshCount: 0,
     rolled: false,
     rollAnimTimer: 0,
     grilled: false,

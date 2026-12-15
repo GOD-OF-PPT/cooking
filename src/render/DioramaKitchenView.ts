@@ -330,11 +330,11 @@ export class DioramaKitchenView {
     if (tex) {
       mainSprite = new Sprite(tex);
       mainSprite.anchor.set(0.5, 0.88);
-      const targetH = Math.round(92 * Math.min(1.12, this.proj.scale));
+      const targetH = Math.max(54, Math.round(96 * Math.min(1.05, this.proj.scale * 1.42)));
       const ratio = tex.width / Math.max(1, tex.height);
       mainSprite.height = targetH;
       mainSprite.width = Math.round(targetH * ratio);
-      mainSprite.position.set(0, 16);
+      mainSprite.position.set(0, 14);
       root.addChild(mainSprite);
     }
 
@@ -345,7 +345,7 @@ export class DioramaKitchenView {
 
     const marker = new Graphics();
     marker.label = 'marker';
-    const topY = -Math.round(78 * Math.min(1.12, this.proj.scale));
+    const topY = -Math.max(46, Math.round(78 * Math.min(1.05, this.proj.scale * 1.42)));
     marker
       .poly([-8, topY - 11, 8, topY - 11, 0, topY])
       .fill({ color: 0xe5b84f })
@@ -375,7 +375,7 @@ export class DioramaKitchenView {
       this.drawFloorDecals(state);
     }
 
-    // Draw golden stitched refill link beam from tapped empty foreground bowl to kitchen station!
+    // Draw golden stitched refill link beam & V5.1 Near-Thumb Boost showcase highlight ring / aerial arc!
     this.refillBeamLayer.clear();
     if (this.hintSourceType && this.hintTimer > 0) {
       let targetSt: StationRuntime | null = null;
@@ -388,7 +388,53 @@ export class DioramaKitchenView {
       if (targetSt) {
         const dst = gridToScreen(this.proj, targetSt.x, targetSt.y);
         const alpha = Math.min(1, this.hintTimer / 0.6) * (0.65 + 0.35 * Math.sin(this.animClock * 10));
-        this.drawStitchedLine(this.refillBeamLayer, this.hintFromX, 856, dst.x, dst.y, 0xf5c542, 4, alpha);
+        this.drawStitchedLine(this.refillBeamLayer, this.hintFromX, 622, dst.x, dst.y, 0xf5c542, 4, alpha);
+      }
+    }
+    const prompt = state.nearThumbPrompt;
+    if (prompt) {
+      const pulse = 0.62 + 0.38 * Math.sin(this.animClock * 10);
+      if (prompt.stationKey) {
+        const st = state.stations.get(prompt.stationKey);
+        if (st) {
+          const p = gridToScreen(this.proj, st.x, st.y);
+          const truckShift = this.hasTruckSplit ? (st.x <= 2 ? -splitPx : st.x >= 4 ? splitPx : 0) : 0;
+          const col = prompt.kind === 'EXTINGUISH' ? 0xef4444 : 0xfacc15;
+          this.refillBeamLayer
+            .circle(p.x + truckShift, p.y - 4, 24 + pulse * 6)
+            .fill({ color: col, alpha: 0.22 * pulse })
+            .stroke({ color: col, width: 3.5, alpha: pulse });
+        }
+      } else if (
+        prompt.kind === 'AERIAL_RELAY' &&
+        prompt.actorId &&
+        prompt.targetX !== undefined &&
+        prompt.targetY !== undefined
+      ) {
+        const act = state.actors[prompt.actorId];
+        const from = gridToScreen(this.proj, act.x, act.y);
+        const dst = gridToScreen(this.proj, prompt.targetX, prompt.targetY);
+        const fShift = this.hasTruckSplit ? (act.x <= 2.5 ? -splitPx : act.x >= 3.5 ? splitPx : 0) : 0;
+        const dShift = this.hasTruckSplit ? (prompt.targetX <= 2 ? -splitPx : prompt.targetX >= 4 ? splitPx : 0) : 0;
+        const fx = from.x + fShift;
+        const dx = dst.x + dShift;
+        const midX = (fx + dx) / 2;
+        const midY = Math.min(from.y, dst.y) - 42;
+        const segs = 10;
+        for (let i = 0; i < segs; i += 2) {
+          const t0 = i / segs;
+          const t1 = Math.min(1, (i + 1.2) / segs);
+          const qx = (t: number) => (1 - t) * (1 - t) * fx + 2 * (1 - t) * t * midX + t * t * dx;
+          const qy = (t: number) => (1 - t) * (1 - t) * (from.y - 12) + 2 * (1 - t) * t * midY + t * t * dst.y;
+          this.refillBeamLayer
+            .moveTo(qx(t0), qy(t0))
+            .lineTo(qx(t1), qy(t1))
+            .stroke({ color: 0xfde047, width: 3.5, alpha: pulse, cap: 'round' });
+        }
+        this.refillBeamLayer
+          .circle(dx, dst.y, 16)
+          .fill({ color: 0x86efac, alpha: 0.25 * pulse })
+          .stroke({ color: 0x86efac, width: 3, alpha: pulse });
       }
     }
 
@@ -1055,52 +1101,11 @@ export class DioramaKitchenView {
     this.spitShaveLayer.addChild(card);
   }
 
-  /** Step 12: Right-Pillar Dual-Chef Swap Badge (`切老头 / 切主厨`) */
-  private syncSwapActorButton(state: StageState): void {
-    const show = state.actors.AI_OR_P2.x >= 0 && state.mode !== 'coop_2p';
-    const digest = show ? `${state.activeControlledId}:${state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0}` : 'hide';
-    if (digest === this.lastSwapDigest) return;
-    this.lastSwapDigest = digest;
-
+  /** V5.1: Hide tiny corner swap button in solo mode (dual chefs run autonomously without micro-button clutter!) */
+  private syncSwapActorButton(_state: StageState): void {
+    if (this.lastSwapDigest === 'hide') return;
+    this.lastSwapDigest = 'hide';
     this.swapActorBtn.removeChildren().forEach((c) => c.destroy({ children: true }));
-    if (!show) return;
-
-    const btn = new Container();
-    btn.position.set(674, KITCHEN_TOP_Y + 12);
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.on('pointerdown', (ev) => {
-      ev.stopPropagation();
-      this.callbacks.onSwapActor();
-    });
-
-    const isOldMan = state.activeControlledId === 'AI_OR_P2';
-    const bg = new Graphics();
-    bg.roundRect(0, 0, 64, 68, 12)
-      .fill({ color: isOldMan ? 0xf6e3a8 : CRAFT_PALETTE.linen })
-      .stroke({ color: isOldMan ? 0xd97706 : CRAFT_PALETTE.kraftEdge, width: 2.4 });
-    drawDashedRect(bg, 4, 4, 56, 60, CRAFT_PALETTE.stitchRed, 4, 3, 1.1);
-    btn.addChild(bg);
-
-    const pTex = this.atlases.getCraftSprite(isOldMan ? 'char_chef_main' : 'portrait_oldman');
-    if (pTex) {
-      const sp = new Sprite(pTex);
-      sp.anchor.set(0.5);
-      sp.width = 38;
-      sp.height = 38;
-      sp.position.set(32, 24);
-      btn.addChild(sp);
-    }
-
-    const lbl = new Text({
-      text: isOldMan ? '切主厨' : '切老头',
-      style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
-    });
-    lbl.anchor.set(0.5);
-    lbl.position.set(32, 54);
-    btn.addChild(lbl);
-
-    this.swapActorBtn.addChild(btn);
   }
 
   public destroy(): void {

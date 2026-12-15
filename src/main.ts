@@ -247,6 +247,7 @@ async function bootstrap(): Promise<void> {
       id: 701,
       tortillaLaid: true,
       bitmask: 0x000d,
+      freshCount: 2,
       rolled: true,
       rollAnimTimer: 0,
       grilled: true,
@@ -300,7 +301,32 @@ async function bootstrap(): Promise<void> {
     stage.sim.state.gimmicks.truckTimer = 16.0;
     stage.sim.state.gimmicks.truckSplitActive = true;
     stage.sim.state.gimmicks.truckSplitOffset = 1.0;
-    stage.sim.state.actors.P1.holding = { kind: 'RAW_POTATO' };
+    stage.sim.state.actors.P1.holding = { kind: 'CHOPPED_POTATO' };
+    stage.sim.tick(0.05);
+  } else if (qaPreset === '4-5-full-bench') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '4-5', seed: 45 });
+    stage.sim.state.countdownTimer = 0;
+    for (let i = 0; i < 25; i++) stage.sim.tick(0.1);
+    stage.sim.state.hearthHeat = 82;
+    stage.sim.state.workbench.freshTrays.meat = 4;
+    stage.sim.state.workbench.freshTrays.fries = 3;
+    stage.sim.state.workbench.freshTrays.pickle = 0;
+    stage.sim.state.workbench.freshTrays.tomatoOnion = 0;
+    stage.sim.state.workbench.freshTrays.cheese = 0;
+    for (const st of stage.sim.state.stations.values()) {
+      if (st.type === 'FRYER') {
+        st.state = 'READY';
+        st.item = { kind: 'COOKED_FRIES' };
+        st.overcookTimer = 0.5;
+        break;
+      }
+    }
+    stage.sim.dispatch({ type: 'WB_TAP_MAT' });
+    stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'fries' });
+    stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+    stage.sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
+    stage.sim.tick(0.05);
   }
 
   // Optional direct settlement preview URL param for automated visual QA (`?previewSettlement=3star|0star`)

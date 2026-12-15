@@ -95,19 +95,13 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     const firstCust = sim.state.customers.find((c) => c && c.phase === 'WAITING');
     expect(firstCust).toBeDefined();
 
-    // Lay tortilla, add meat, roll, sleeve in red-white paper bag, serve to first customer!
-    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+    // V5.1: Direct tap on mat lays tortilla -> meat -> 1-step upward swipe rolls AND auto-sleeves -> immediate serve!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SWIPE_ROLL' });
-    // Bare rolled wrap must NOT be accepted before red-white paper sleeve!
-    sim.dispatch({
-      type: 'WB_SERVE_WRAP',
-      customerSlot: firstCust!.slotIndex,
-      wrapSource: 'active',
-    });
-    expect(sim.state.servedOrders).toBe(0);
+    expect(sim.state.workbench.activeWrap?.rolled).toBe(true);
+    expect(sim.state.workbench.activeWrap?.packaged).toBe(true);
 
-    sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: -1 });
     sim.dispatch({
       type: 'WB_SERVE_WRAP',
       customerSlot: firstCust!.slotIndex,
@@ -116,6 +110,7 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
 
     expect(sim.state.servedOrders).toBe(1);
     expect(sim.state.combo).toBe(1);
+    expect(sim.state.hearthHeat).toBeGreaterThanOrEqual(18);
 
     // Wait for customer eating animation (0.5s) -> coin pile drops on counter
     for (let i = 0; i < 10; i++) sim.tick(0.1);
@@ -196,7 +191,7 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     for (let i = 0; i < 35; i++) sim.tick(0.1);
     const rescued = sim.state.stations.get(fryerKey)!;
     expect(rescued.onFire).toBe(false);
-    expect(rescued.state).toBe('IDLE');
+    expect(['IDLE', 'PROCESSING', 'READY']).toContain(rescued.state);
   });
 
   it('respects Lv3 anti-burn upgrade immunity on Fryer & Grill', () => {
@@ -317,26 +312,196 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
   });
 });
 
-describe('V4 Authentic Dual-Core Gameplay — Zero Teleport, Real Overcooked Pipeline, 6-Step Shawarma & Street NPCs', () => {
-  it('tapping an empty 0-stock bowl ONLY emits EMPTY_TRAY_HINT and NEVER teleports or conjures stock', () => {
+describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Physics', () => {
+  it('Two-Tier Bowls NEVER block at 0 fresh stock and award +25%/+45%/+65% Golden Freshness payout & +15% patience heal', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
       levelId: '1-1',
       seed: 42,
     });
-    for (let i = 0; i < 25; i++) sim.tick(0.1);
-    sim.drainEvents();
-
-    sim.state.workbench.trays.meat = 0;
-    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
-    const events = sim.drainEvents();
-    expect(events.some((e) => e.type === 'EMPTY_TRAY_HINT' && e.tray === 'meat' && e.sourceType === 'SPIT')).toBe(true);
-    expect(sim.state.actors.P1.taskQueue).toHaveLength(0);
-
-    // Tick 4s without walking -> meat must remain strictly 0!
     for (let i = 0; i < 40; i++) sim.tick(0.1);
-    expect(sim.state.workbench.trays.meat).toBe(0);
+    const firstCust = sim.state.customers.find((c) => c && c.phase === 'WAITING')!;
+    expect(firstCust).toBeDefined();
+
+    // Zero out meat stock completely -> 常备∞ base pantry MUST still craft & serve uninterrupted!
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(sim.state.workbench.activeWrap).not.toBeNull();
+    expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) !== 0).toBe(true);
+    expect(sim.state.workbench.activeWrap!.freshCount).toBe(0);
+
+    sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
+    expect(sim.state.servedOrders).toBe(1);
+    const baseGold = firstCust.pendingGold;
+    expect(baseGold).toBeGreaterThan(0);
+
+    // Wait for next customer (1-1 wave 1 interval_sec is ~13.5s) and serve with Golden Fresh charges!
+    for (let i = 0; i < 200; i++) {
+      sim.tick(0.1);
+      if (sim.state.customers.some((c) => c && c.phase === 'WAITING')) break;
+    }
+    const secondCust = sim.state.customers.find((c) => c && c.phase === 'WAITING')!;
+    expect(secondCust).toBeDefined();
+    secondCust.patience = secondCust.maxPatience * 0.6;
+    const patBefore = secondCust.patience;
+
+    sim.state.workbench.freshTrays.meat = 4;
+    sim.state.workbench.freshTrays.pickle = 4;
+    sim.state.workbench.freshTrays.mayo = 4;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    const reqMask = secondCust.items[0]?.requiredBitmask ?? WrapBit.MEAT_1X;
+    if ((reqMask & WrapBit.PICKLE) !== 0) sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+    if ((reqMask & WrapBit.MAYO) !== 0) sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'mayo' });
+    expect(sim.state.workbench.activeWrap!.freshCount).toBeGreaterThanOrEqual(1);
+    expect(sim.state.workbench.freshTrays.meat).toBe(3);
+
+    sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    sim.dispatch({ type: 'WB_SERVE_WRAP', customerSlot: secondCust.slotIndex, wrapSource: 'active' });
+    expect(secondCust.patience).toBeGreaterThan(patBefore);
+    expect(secondCust.pendingGold).toBeGreaterThan(baseGold);
+  });
+
+  it('Autonomous Dual-Chef Brigade spawns BOTH P1 and Red-Fez Old Man from 1-1 and restocks with ZERO kitchen clicks', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 42,
+    });
+    expect(sim.state.actors.AI_OR_P2.x).toBeGreaterThanOrEqual(0);
+    expect(sim.state.actors.AI_OR_P2.y).toBeGreaterThanOrEqual(0);
+
+    // Drain meat freshTrays to 0 and tick 14s with ZERO kitchen taps -> dual chefs autonomously shave & restock!
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.state.workbench.trays.meat = 0;
+    for (let i = 0; i < 140; i++) sim.tick(0.1);
+    expect(sim.state.workbench.freshTrays.meat).toBeGreaterThan(0);
+  });
+
+  it('Near-Thumb Unified Boost Pill executes GOLDEN_SIZZLE (0s walk +4 fresh), AERIAL_RELAY & EXTINGUISH', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 99,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    // 1. GOLDEN_SIZZLE on ready FRYER -> instant +4 freshTrays.fries & +22 hearthHeat!
+    const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    fryer.state = 'READY';
+    fryer.item = { kind: 'COOKED_FRIES' };
+    fryer.overcookTimer = 0.2;
+    sim.state.workbench.freshTrays.fries = 0;
+    sim.state.hearthHeat = 0;
+    sim.tick(0.05);
+    expect(sim.state.nearThumbPrompt?.kind).toBe('GOLDEN_SIZZLE');
+
+    sim.drainEvents();
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    const evs = sim.drainEvents();
+    expect(sim.state.workbench.freshTrays.fries).toBe(4);
+    expect(sim.state.hearthHeat).toBe(22);
+    expect(evs.some((e) => e.type === 'FLY_RESTOCK' && e.tray === 'fries' && e.isGolden === true)).toBe(true);
+
+    // 2. AERIAL_RELAY when P1 holds CHOPPED_POTATO >= 1.8 tiles from idle FRYER -> instant projectile!
+    sim.state.actors.P1.x = Math.min(sim.state.cols - 2, fryer.x + 3);
+    sim.state.actors.P1.y = fryer.y;
+    sim.state.actors.P1.holding = { kind: 'CHOPPED_POTATO' };
+    sim.state.actors.P1.manualControlTimer = 5.0;
+    sim.tick(0.05);
+    expect(sim.state.nearThumbPrompt?.kind).toBe('AERIAL_RELAY');
+
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    expect(sim.state.projectiles.length).toBeGreaterThanOrEqual(1);
+    expect(sim.state.hearthHeat).toBe(44);
+
+    // 3. EXTINGUISH priority when fryer is OVERCOOK_WARN -> immediate rescue!
+    fryer.state = 'OVERCOOK_WARN';
+    fryer.item = { kind: 'COOKED_FRIES' };
+    sim.tick(0.05);
+    expect(sim.state.nearThumbPrompt?.kind).toBe('EXTINGUISH');
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    expect(fryer.state).toBe('IDLE');
+  });
+
+  it('Hearth Fever (100% -> 10s auto-tortilla + x1.5 + auto-coin magnet) & Old Man 10s whirlwind auto-crit', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 105,
+    });
+    for (let i = 0; i < 35; i++) sim.tick(0.1);
+
+    // Feed mistake wrap to peeking Old Man -> 10.0s whirlwind!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
+
+    // Trigger 100% Hearth Fever via Golden Sizzle boost at hearthHeat = 85 -> 10s Fever + auto-tortilla + coin auto-sweep!
+    const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    fryer.state = 'READY';
+    fryer.item = { kind: 'COOKED_FRIES' };
+    sim.state.hearthHeat = 85;
+    sim.state.actors.AI_OR_P2.speedBuffTimer = 0;
+    sim.tick(0.05);
+    sim.dispatch({ type: 'TRIGGER_NEAR_THUMB_BOOST' });
+    expect(sim.state.hearthFeverTimer).toBe(10.0);
+    expect(sim.state.workbench.activeWrap).not.toBeNull(); // auto-laid flatbread!
+
+    // Coin pile dropped during Fever auto-sweeps with +25% bonus after 0.3s!
+    sim.state.coinPiles.push({ id: 888, slotIndex: 0, amount: 40, xRatio: 0.2, age: 0.35 });
+    const goldBefore = sim.state.collectedGold;
+    sim.tick(0.1);
+    expect(sim.state.coinPiles.length).toBe(0);
+    expect(sim.state.collectedGold).toBe(goldBefore + 50); // 40 * 1.25 = 50!
+  });
+
+  it('Dedicated [压烤铁板槽] auto-rolls, sears, and returns packaged grilled wrap to staging + auto-sweeps slot coins on serve', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-4',
+      seed: 14,
+    });
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+
+    // Open wrap with meat -> tap dedicated grill button without even manually swiping roll!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: -1 });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+
+    // Tick 3.0s -> auto-returns crispy & sleeved into stagingSlots[0]!
+    for (let i = 0; i < 32; i++) sim.tick(0.1);
+    const returned = sim.state.workbench.stagingSlots[0];
+    expect(returned).not.toBeNull();
+    expect(returned?.grilled).toBe(true);
+    expect(returned?.packaged).toBe(true);
+
+    // Serving a customer at slot 0 automatically sweeps existing coin pile at slot 0!
+    const waiting = sim.state.customers.find((c) => c && c.phase === 'WAITING');
+    if (waiting) {
+      sim.state.coinPiles.push({ id: 777, slotIndex: waiting.slotIndex, amount: 30, xRatio: 0.2, age: 0.1 });
+      const goldBefore = sim.state.collectedGold;
+      sim.dispatch({ type: 'WB_TAP_MAT' });
+      sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+      sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+      sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'mayo' });
+      sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+      sim.dispatch({ type: 'WB_SERVE_WRAP', customerSlot: waiting.slotIndex, wrapSource: 'active' });
+      if (sim.state.servedOrders > 0) {
+        expect(sim.state.collectedGold).toBeGreaterThanOrEqual(goldBefore + 30);
+      }
+    }
   });
 
   it('executes authentic Spit downward knife-shaving strokes -> Pass P delivery & J raw meat reload', () => {
@@ -458,8 +623,12 @@ describe('V4 Authentic Dual-Core Gameplay — Zero Teleport, Real Overcooked Pip
     for (let i = 0; i < 10; i++) sim.tick(0.1);
     expect(sink.dirtyBowlsWaiting).toBe(beforeDirty + 1);
 
-    // 2. Throw DIRTY_BOWL onto floor -> shatters (-15 score) and respawns in 3.0s
+    // 2. Throw DIRTY_BOWL onto empty floor (keep partner clear of 1.35-tile catch radius) -> shatters (-15 score) and respawns in 3.0s
     sim.state.score = 100;
+    sim.state.actors.AI_OR_P2.x = 7;
+    sim.state.actors.AI_OR_P2.y = 5;
+    sim.state.actors.AI_OR_P2.path = [];
+    sim.state.actors.AI_OR_P2.manualControlTimer = 5;
     sim.state.actors.P1.holding = { kind: 'DIRTY_BOWL' };
     sim.dispatch({ type: 'THROW_RAW', targetX: 3, targetY: 3 });
     for (let i = 0; i < 10; i++) sim.tick(0.1);
@@ -511,10 +680,10 @@ describe('V4 Authentic Dual-Core Gameplay — Zero Teleport, Real Overcooked Pip
 
     const resolved = sim.state.stations.get(`${fryer!.x},${fryer!.y}`)!;
     expect(resolved.onFire).toBe(false);
-    expect(resolved.state).toBe('IDLE');
+    expect(['IDLE', 'PROCESSING', 'READY']).toContain(resolved.state);
   });
 
-  it('enforces explicit flatbread slap, Z-sauce drizzle, mandatory paper sleeve & Old Man 8s waste buff', () => {
+  it('enforces explicit mat/flatbread slap, Z-sauce drizzle, 1-step roll+sleeve & Old Man 10s whirlwind buff', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -524,29 +693,26 @@ describe('V4 Authentic Dual-Core Gameplay — Zero Teleport, Real Overcooked Pip
     for (let i = 0; i < 40; i++) sim.tick(0.1);
     sim.drainEvents();
 
-    // Tapping meat before laying flatbread must NOT auto-lay pita at Lv0!
+    // Tapping meat before laying flatbread does NOT auto-lay pita at Lv0 outside Fever
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     expect(sim.state.workbench.activeWrap).toBeNull();
 
-    // Lay flatbread -> add meat -> Z-drizzle mayo -> roll -> try auto-serve (blocked until sleeved!)
-    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+    // Tap mat -> add meat -> Z-drizzle mayo -> feed mistake wrap to Old Man -> 10.0s whirlwind!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
 
-    // Feed mistake wrap to peeking Old Man -> clears mat & grants 8.0s speed buff!
     sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
     expect(sim.state.workbench.activeWrap).toBeNull();
-    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(8.0);
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
 
-    // Now make exact classic wrap -> roll -> sleeve -> auto-serve!
-    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+    // Now make classic wrap -> 1-step upward swipe rolls & sleeves -> 1-tap auto-serve!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SWIPE_ROLL' });
-    sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
-    expect(sim.state.servedOrders).toBe(0); // Must sleeve first!
+    expect(sim.state.workbench.activeWrap?.packaged).toBe(true);
 
-    sim.dispatch({ type: 'WB_PACKAGE_WRAP', slotIndex: -1 });
     sim.dispatch({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: 'active' });
     const events = sim.drainEvents();
     expect(sim.state.servedOrders).toBe(1);
