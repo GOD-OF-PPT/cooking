@@ -890,4 +890,53 @@ describe('V5.1 Mobile-Ergonomic Dual-Core Silky Resonance & Authentic Station Ph
     const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
     expect(fryer.onFire).toBe(false);
   });
+
+  it('SaveStore.mergeExternalSave monotonically merges cloud/IDB saves without ever regressing progress', () => {
+    const { store: localStore } = makeFreshSave();
+    const { store: cloudStore } = makeFreshSave();
+
+    // Local has cleared 1-1 with 2 stars; cloud has cleared 1-1 (3 stars) + 1-2 (2 stars) + owns UPG_MEAT_01
+    localStore.recordStageResult('1-1', 430, 120);
+    cloudStore.recordStageResult('1-1', 560, 180);
+    cloudStore.recordStageResult('1-2', 750, 220);
+    cloudStore.addGold(500);
+    cloudStore.purchaseUpgrade('UPG_MEAT_01');
+
+    // Merge richer cloud save into local
+    const changed = localStore.mergeExternalSave(cloudStore.getState());
+    expect(changed).toBe(true);
+    expect(localStore.getState().campaign_records['1-1']?.stars).toBe(3);
+    expect(localStore.getState().campaign_records['1-1']?.best_score).toBe(560);
+    expect(localStore.getState().campaign_records['1-2']?.stars).toBe(2);
+    expect(localStore.getState().owned_upgrades).toContain('UPG_MEAT_01');
+
+    // Merging an empty default save must NEVER wipe progress!
+    const { store: emptyStore } = makeFreshSave();
+    const regressed = localStore.mergeExternalSave(emptyStore.getState());
+    expect(regressed).toBe(false);
+    expect(localStore.getTotalStars()).toBe(5);
+    expect(localStore.getState().owned_upgrades).toContain('UPG_MEAT_01');
+  });
+
+  it('CustomerDirector Zero Empty-Window Dead Air brings next customer within 1.8s when counter clears', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 53,
+    });
+    // Skip countdown + wait for first customer
+    for (let i = 0; i < 35; i++) sim.tick(0.1);
+    const firstCust = sim.state.customers.find((c) => c && c.phase === 'WAITING');
+    expect(firstCust).toBeDefined();
+
+    // Serve first customer & clear window immediately
+    sim.state.customers[firstCust!.slotIndex] = null;
+    sim.state.spawnHoldTimer = 11.0; // simulate long wave gap
+
+    // Tick just 2.0s -> Zero Empty-Window Dead Air MUST clamp wait <= 1.0s and walk in next customer!
+    for (let i = 0; i < 20; i++) sim.tick(0.1);
+    const nextCust = sim.state.customers.find((c) => c !== null);
+    expect(nextCust).toBeDefined();
+  });
 });

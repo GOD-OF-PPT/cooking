@@ -55,6 +55,10 @@ export class AudioManager {
     this.bgm.setHighEnergy(active);
   }
 
+  public setBgmSpeedMultiplier(mult: number): void {
+    this.bgm.setSpeedMultiplier(mult);
+  }
+
   public setVisibilityPaused(paused: boolean): void {
     this.bgm.setSuspended(paused);
     const ctx = this.synth.getContext();

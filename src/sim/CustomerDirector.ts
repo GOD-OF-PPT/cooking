@@ -198,13 +198,22 @@ export function tickCustomersAndThief(
       Math.floor(progressRatio * levelSpec.waves.length),
     );
     const w = levelSpec.waves[waveIdx]!;
-    intervalSec = w.interval_sec;
+    // V5.3: Brisker wave cadence (0.72x) so customers flow smoothly without long idle gaps!
+    intervalSec = Math.max(3.2, w.interval_sec * 0.72);
     maxConcurrent = Math.min(state.customers.length, w.max_concurrent);
   }
 
-  // Count occupied slots
+  // Count occupied slots and active window customers
   const occupied = state.customers.filter((c) => c !== null).length;
+  const activeWindowCustomers = state.customers.filter(
+    (c) => c !== null && (c.phase === 'SPAWNING' || c.phase === 'WAITING'),
+  ).length;
   const freeSlotIdx = state.customers.findIndex((c) => c === null);
+
+  // V5.3 Zero Empty-Window Dead Air: whenever the counter is empty, next customer walks up within 1.0s!
+  if (activeWindowCustomers === 0 && freeSlotIdx !== -1 && state.elapsedSec > 0.4) {
+    state.spawnHoldTimer = Math.min(state.spawnHoldTimer, 1.0);
+  }
 
   // Queue Hold Rule (02-interaction-and-controls.md §4.4):
   // If slots are full or at maxConcurrent, freeze timer at 0.5s ready — NEVER drain patience offscreen!

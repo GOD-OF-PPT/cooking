@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { AudioManager } from '@audio/AudioManager';
 import type { SfxCueId } from '@audio/SynthSfxBank';
+import type { CloudProfileService, GameplaySpeedMult, LeaderboardSnapshot } from '@data/cloudSync';
 import type { GameCatalog } from '@data/loader';
 import type { SaveStore } from '@data/saveStore';
 import type { AtlasRegistry } from '@render/AtlasRegistry';
@@ -26,6 +27,7 @@ import {
   drawDashedRect,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
+import { buildLevelLeaderboardOverlay } from './LeaderboardModal';
 import { SettlementView } from './SettlementView';
 
 export interface StageSceneCallbacks {
@@ -65,6 +67,7 @@ export class StageScene {
   private readonly saveStore: SaveStore;
   private readonly atlases: AtlasRegistry;
   private readonly audio: AudioManager;
+  private readonly cloudSync: CloudProfileService;
   private readonly config: StageConfig;
   private readonly callbacks: StageSceneCallbacks;
 
@@ -82,6 +85,10 @@ export class StageScene {
   private timerText!: Text;
   private comboText!: Text;
   private tutorialText!: Text;
+  private speedBtnContainer = new Container();
+  private speedMultiplier: GameplaySpeedMult = 1;
+  private latestRankSnapshot: LeaderboardSnapshot | null = null;
+  private leaderboardModalNode: Container | null = null;
 
   private activeDrag: DragPayload | null = null;
   private dragGhostSprite: Sprite | null = null;
@@ -100,6 +107,7 @@ export class StageScene {
     saveStore: SaveStore,
     atlases: AtlasRegistry,
     audio: AudioManager,
+    cloudSync: CloudProfileService,
     config: StageConfig,
     callbacks: StageSceneCallbacks,
   ) {
@@ -107,6 +115,8 @@ export class StageScene {
     this.saveStore = saveStore;
     this.atlases = atlases;
     this.audio = audio;
+    this.cloudSync = cloudSync;
+    this.speedMultiplier = cloudSync.getProfile().preferredSpeed;
     this.config = config;
     this.callbacks = callbacks;
 
@@ -196,6 +206,8 @@ export class StageScene {
         this.keysDown.add(e.code);
       } else if (e.code === 'Space' || e.code === 'Enter') {
         this.sim.dispatch({ type: 'ACTION_BUTTON' });
+      } else if (e.code === 'KeyF') {
+        this.cycleSpeedMultiplier();
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         const actor = this.sim.state.actors[this.sim.state.activeControlledId];
         const dir =
@@ -248,6 +260,56 @@ export class StageScene {
     return root;
   }
 
+  private cycleSpeedMultiplier(): void {
+    const next: GameplaySpeedMult =
+      this.speedMultiplier === 1 ? 1.5 : this.speedMultiplier === 1.5 ? 2 : 1;
+    this.speedMultiplier = next;
+    this.cloudSync.setPreferredSpeed(next);
+    this.audio.unlockOnGesture();
+    this.audio.playSfx('SFX_UI_TOGGLE');
+    this.audio.setBgmSpeedMultiplier(next);
+    this.renderSpeedToggleButton();
+    const msg =
+      next === 2 ? '极速营业 2.0x！' : next === 1.5 ? '加速营业 1.5x！' : '恢复常速 1.0x';
+    this.vfxView.spawnFloatingText(375, 118, msg, 0xfde047);
+  }
+
+  private renderSpeedToggleButton(): void {
+    this.speedBtnContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    const w = 76;
+    const h = 54;
+    const mult = this.speedMultiplier;
+    const fill =
+      mult === 2
+        ? CRAFT_PALETTE.terracotta
+        : mult === 1.5
+          ? CRAFT_PALETTE.amberGold
+          : CRAFT_PALETTE.linen;
+    const stroke = mult > 1 ? 0xfef08a : CRAFT_PALETTE.kraftEdge;
+    const stitch = mult > 1 ? 0xfbf7ee : CRAFT_PALETTE.stitchRed;
+    const txtColor = mult === 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso;
+
+    const bg = new Graphics();
+    bg.roundRect(0, 0, w, h, 10)
+      .fill({ color: fill })
+      .stroke({ color: stroke, width: 2.2 });
+    drawDashedRect(bg, 4, 4, w - 8, h - 8, stitch, 5, 4, 1.2);
+    this.speedBtnContainer.addChild(bg);
+
+    const lbl = new Text({
+      text: mult === 2 ? '2x 极速' : mult === 1.5 ? '1.5x 速' : '1x 常速',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 16,
+        fontWeight: '900',
+        fill: txtColor,
+      },
+    });
+    lbl.anchor.set(0.5);
+    lbl.position.set(w / 2, h / 2);
+    this.speedBtnContainer.addChild(lbl);
+  }
+
   /** Ultra-slim 78px Walnut HUD (strictly avoiding WeChat top-right capsule X: 550..750). */
   private buildTopHud(): void {
     const bar = new Graphics();
@@ -256,58 +318,67 @@ export class StageScene {
     this.hudLayer.addChild(bar);
 
     this.hudLayer.addChild(
-      this.buildIconPatchButton(14, 12, 52, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(12, 12, 50, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
     );
     this.hudLayer.addChild(
-      this.buildIconPatchButton(74, 12, 52, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(68, 12, 50, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
     );
 
-    // Wide stitched linen score + timer plaque (X: 136..540)
+    // Tactile 1x / 1.5x / 2x Speed Toggle Button (`X: 124..200`)
+    this.speedBtnContainer.position.set(124, 12);
+    this.speedBtnContainer.eventMode = 'static';
+    this.speedBtnContainer.cursor = 'pointer';
+    this.speedBtnContainer.on('pointertap', () => this.cycleSpeedMultiplier());
+    this.renderSpeedToggleButton();
+    this.audio.setBgmSpeedMultiplier(this.speedMultiplier);
+    this.hudLayer.addChild(this.speedBtnContainer);
+
+    // Stitched linen score + timer plaque (`X: 208..542`, 100% clear of WeChat capsule `550..750`!)
     const infoCard = new Graphics();
     infoCard
-      .roundRect(136, 10, 404, 58, 10)
+      .roundRect(208, 10, 334, 58, 10)
       .fill({ color: CRAFT_PALETTE.linen })
       .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-    drawDashedRect(infoCard, 141, 15, 394, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
-    drawCraftIcon(infoCard, 'coin', 162, 39, 22, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 376, 39, 20, CRAFT_PALETTE.terracottaDark);
+    drawDashedRect(infoCard, 213, 15, 324, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+    drawCraftIcon(infoCard, 'coin', 232, 39, 20, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 392, 39, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
       text: '0 / 300',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 20,
+        fontSize: 19,
         fontWeight: '900',
         fill: CRAFT_PALETTE.espresso,
       },
     });
     this.scoreText.anchor.set(0, 0.5);
-    this.scoreText.position.set(182, 39);
+    this.scoreText.position.set(249, 39);
 
     this.timerText = new Text({
       text: '02:30',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 20,
+        fontSize: 19,
         fontWeight: '900',
         fill: CRAFT_PALETTE.terracottaDark,
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(394, 39);
+    this.timerText.position.set(408, 39);
 
     this.comboText = new Text({
       text: '',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: '900',
         fill: CRAFT_PALETTE.terracotta,
       },
     });
     this.comboText.anchor.set(1, 0.5);
-    this.comboText.position.set(526, 39);
+    this.comboText.position.set(531, 39);
 
     this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
@@ -512,7 +583,12 @@ export class StageScene {
       }
     }
 
-    this.sim.tick(dt);
+    const mult = this.speedMultiplier;
+    const subSteps = mult > 1 ? 2 : 1;
+    const simDt = (dt * mult) / subSteps;
+    for (let i = 0; i < subSteps; i++) {
+      this.sim.tick(simDt);
+    }
     const events = this.sim.drainEvents();
     const st = this.sim.state;
 
@@ -749,8 +825,35 @@ export class StageScene {
     this.modalLayer.addChild(shell.overlay);
   }
 
+  private openStageLeaderboardModal(): void {
+    if (this.leaderboardModalNode) {
+      this.modalLayer.removeChild(this.leaderboardModalNode);
+      this.leaderboardModalNode.destroy({ children: true });
+      this.leaderboardModalNode = null;
+    }
+    const overlay = buildLevelLeaderboardOverlay({
+      catalog: this.catalog,
+      atlases: this.atlases,
+      audio: this.audio,
+      cloudSync: this.cloudSync,
+      initialLevelId: this.sim.state.levelId,
+      initialSnapshot: this.latestRankSnapshot,
+      onClose: () => {
+        if (this.leaderboardModalNode) {
+          this.modalLayer.removeChild(this.leaderboardModalNode);
+          this.leaderboardModalNode.destroy({ children: true });
+          this.leaderboardModalNode = null;
+        }
+      },
+    });
+    this.leaderboardModalNode = overlay;
+    this.modalLayer.addChild(overlay);
+  }
+
   private openSettlementModal(outcome: StageOutcome, isPreviewOnly = false): void {
     this.activeSettlement = null;
+    this.latestRankSnapshot = null;
+    this.audio.setBgmSpeedMultiplier(1);
     this.audio.setBgmHighEnergy(false);
     this.audio.setBgmTrack('menu');
     this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -791,15 +894,30 @@ export class StageScene {
       onPlayNext: (nextId) => this.callbacks.onPlayNextLevel(nextId),
       onReplay: () => this.callbacks.onReplay(this.config),
       onOpenWorkshop: () => this.callbacks.onExitToWorkshop(),
+      onOpenLeaderboard: () => this.openStageLeaderboardModal(),
       onExitToHome: () => this.callbacks.onExitToHome(),
     });
     this.activeSettlement = settlement;
     this.modalLayer.addChild(settlement.view);
+
+    if (!isPreviewOnly) {
+      void this.cloudSync.pushCloudSaveNow();
+      void this.cloudSync.submitLevelScore(this.sim.state.levelId, outcome).then((snap) => {
+        this.latestRankSnapshot = snap;
+        settlement.setRankBanner(snap?.myRank ?? null, Boolean(snap?.isNewRecord));
+      });
+    } else {
+      void this.cloudSync.fetchLevelLeaderboard(this.sim.state.levelId).then((snap) => {
+        this.latestRankSnapshot = snap;
+        settlement.setRankBanner(snap.myRank, false);
+      });
+    }
   }
 
   public destroy(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    this.audio.setBgmSpeedMultiplier(1);
     this.audio.setAlertDucking(false);
     this.dioramaView.destroy();
     this.view.destroy({ children: true });

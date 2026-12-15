@@ -348,4 +348,102 @@ export class SaveStore {
     this.state = this.createDefaultSave();
     this.emit();
   }
+
+  /**
+   * Monotonic conflict-free merge between local save and an external snapshot (IndexedDB or Cloudflare D1).
+   * Guarantees a freshly opened empty browser NEVER clobbers richer stars, scores, or upgrades!
+   */
+  public mergeExternalSave(incomingRaw: unknown): boolean {
+    if (!incomingRaw || typeof incomingRaw !== 'object') return false;
+    const remote = this.sanitize(incomingRaw);
+    const local = this.state;
+
+    const sumStars = (s: PlayerSaveData): number =>
+      Object.values(s.campaign_records).reduce((acc, r) => acc + r.stars, 0);
+    const sumBest = (s: PlayerSaveData): number =>
+      Object.values(s.campaign_records).reduce((acc, r) => acc + r.best_score, 0);
+
+    const mergedRecords: Record<string, CampaignLevelRecord> = {};
+    const allLevelIds = new Set([
+      ...Object.keys(local.campaign_records),
+      ...Object.keys(remote.campaign_records),
+    ]);
+    for (const lvlId of allLevelIds) {
+      const a = local.campaign_records[lvlId];
+      const b = remote.campaign_records[lvlId];
+      if (a && b) {
+        mergedRecords[lvlId] = {
+          stars: Math.max(a.stars, b.stars) as 0 | 1 | 2 | 3,
+          best_score: Math.max(a.best_score, b.best_score),
+          first_clear_claimed: a.first_clear_claimed || b.first_clear_claimed,
+          three_star_claimed: a.three_star_claimed || b.three_star_claimed,
+        };
+      } else if (a) {
+        mergedRecords[lvlId] = { ...a };
+      } else if (b) {
+        mergedRecords[lvlId] = { ...b };
+      }
+    }
+
+    const mergedUpgrades = Array.from(
+      new Set([...local.owned_upgrades, ...remote.owned_upgrades]),
+    );
+    const mergedTutorials = Array.from(
+      new Set([...local.tutorial_completed_flags, ...remote.tutorial_completed_flags]),
+    );
+    const mergedEndless = {
+      unlocked:
+        local.endless_record.unlocked ||
+        remote.endless_record.unlocked ||
+        (mergedRecords['1-5']?.stars ?? 0) >= 1,
+      best_wave: Math.max(local.endless_record.best_wave, remote.endless_record.best_wave),
+      best_score: Math.max(local.endless_record.best_score, remote.endless_record.best_score),
+    };
+
+    const localRank =
+      sumStars(local) * 100000 + local.owned_upgrades.length * 1000 + sumBest(local);
+    const remoteRank =
+      sumStars(remote) * 100000 + remote.owned_upgrades.length * 1000 + sumBest(remote);
+
+    const preferRemoteMeta =
+      remoteRank > localRank ||
+      (remoteRank === localRank && remote.updated_at_ms > local.updated_at_ms);
+
+    const mergedGold =
+      remoteRank > localRank
+        ? remote.wallet_gold
+        : localRank > remoteRank
+          ? local.wallet_gold
+          : Math.max(local.wallet_gold, remote.wallet_gold);
+
+    const merged: PlayerSaveData = {
+      schema_version: '1.0.0',
+      wallet_gold: mergedGold,
+      owned_upgrades: mergedUpgrades,
+      bonus_menu_toggles: preferRemoteMeta
+        ? { ...remote.bonus_menu_toggles }
+        : { ...local.bonus_menu_toggles },
+      campaign_records: mergedRecords,
+      endless_record: mergedEndless,
+      tutorial_completed_flags: mergedTutorials,
+      settings: preferRemoteMeta ? { ...remote.settings } : { ...local.settings },
+      updated_at_ms: Math.max(local.updated_at_ms, remote.updated_at_ms),
+    };
+
+    const stripTs = (s: PlayerSaveData) =>
+      JSON.stringify({ ...s, updated_at_ms: 0 });
+    if (stripTs(merged) === stripTs(local)) {
+      return false;
+    }
+
+    this.state = merged;
+    this.emit();
+    return true;
+  }
+
+  /** Replaces local save explicitly when the player restores progress via a 6-character sync code. */
+  public replaceFromExternalSave(incomingRaw: unknown): void {
+    this.state = this.sanitize(incomingRaw);
+    this.emit();
+  }
 }

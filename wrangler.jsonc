@@ -1,13 +1,23 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
   "name": "boss-one-wrap",
+  "main": "./server/worker.ts",
   "compatibility_date": "2026-12-15",
   "workers_dev": true,
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/manifest.webmanifest", "/sw.js"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "boss_one_wrap_db",
+      "database_id": "1fa38153-0e21-449a-a615-93c87cc6fa79"
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

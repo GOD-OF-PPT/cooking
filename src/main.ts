@@ -1,5 +1,6 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { AudioManager } from '@audio/AudioManager';
+import { CloudProfileService } from '@data/cloudSync';
 import { loadGameCatalog } from '@data/loader';
 import { SaveStore } from '@data/saveStore';
 import { WebPlatformAdapter } from '@platform/WebPlatformAdapter';
@@ -41,15 +42,43 @@ async function bootstrap(): Promise<void> {
     ? new WeChatPlatformAdapter()
     : new WebPlatformAdapter();
   const saveStore = new SaveStore(catalog, platform);
+  const cloudSync = new CloudProfileService(saveStore, platform);
+  void cloudSync.init();
+
+  // Register auto-updating PWA Service Worker (updateViaCache: 'none' ensures new icons & builds take effect!)
+  if (
+    !WeChatPlatformAdapter.isAvailable() &&
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator
+  ) {
+    window.addEventListener('load', () => {
+      void navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          void reg.update();
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              void reg.update();
+            }
+          });
+        })
+        .catch(() => undefined);
+    });
+  }
+
   const audio = new AudioManager(saveStore, platform);
   audio.setBgmTrack('menu');
   setCraftUiTapAudioHook(() => {
     audio.unlockOnGesture();
+    cloudSync.requestPersistentStorage();
     audio.playSfx('SFX_UI_CLICK');
   });
 
-  // Unlock WebAudio & start Bazaar BGM on the very first touch/click/key anywhere in the window
-  const unlockAudioOnce = () => audio.unlockOnGesture();
+  // Unlock WebAudio, start Bazaar BGM & request eviction-exempt persistent browser storage on first gesture
+  const unlockAudioOnce = () => {
+    audio.unlockOnGesture();
+    cloudSync.requestPersistentStorage();
+  };
   window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, capture: true });
   window.addEventListener('keydown', unlockAudioOnce, { passive: true, capture: true });
 
@@ -120,7 +149,7 @@ async function bootstrap(): Promise<void> {
     home.view.visible = false;
     audio.setBgmHighEnergy(false);
     audio.setBgmTrack('stage');
-    const stage = new StageScene(app, catalog, saveStore, atlases, audio, config, {
+    const stage = new StageScene(app, catalog, saveStore, atlases, audio, cloudSync, config, {
       onExitToHome: () => returnHome(false),
       onExitToWorkshop: () => returnHome(true),
       onPlayNextLevel: (nextId) => {
@@ -140,6 +169,7 @@ async function bootstrap(): Promise<void> {
     saveStore,
     atlases,
     audio,
+    cloudSync,
     {
       toggle: () => {
         safeAreaOverlay.visible = !safeAreaOverlay.visible;
@@ -231,6 +261,7 @@ async function bootstrap(): Promise<void> {
       loadedAtlases: atlases.getLoadedAtlasNames(),
     },
     getSave: () => saveStore.getState(),
+    getCloudProfile: () => cloudSync.getProfile(),
     getAudioState: () => audio.getDebugState(),
     getStageSnapshot: () => activeStage?.sim.exportNetworkSnapshot() ?? null,
     getActiveSim: () => activeStage?.sim ?? null,

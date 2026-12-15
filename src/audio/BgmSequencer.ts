@@ -68,6 +68,7 @@ export class BgmSequencer {
   private ducked = false;
   private suspended = false;
   private highEnergy = false;
+  private speedScale = 1.0;
 
   private timerId: number | null = null;
   private stepIndex = 0;
@@ -111,6 +112,10 @@ export class BgmSequencer {
 
   public setHighEnergy(active: boolean): void {
     this.highEnergy = active;
+  }
+
+  public setSpeedMultiplier(mult: number): void {
+    this.speedScale = mult >= 2 ? 1.14 : mult >= 1.5 ? 1.07 : 1.0;
   }
 
   public wake(): void {
@@ -192,8 +197,9 @@ export class BgmSequencer {
       this.nextStepTime = ctx.currentTime + 0.04;
     }
 
-    const bpm =
+    const baseBpm =
       this.track === 'menu' ? 102 : this.highEnergy ? 138 : 126;
+    const bpm = this.track === 'stage' ? baseBpm * this.speedScale : baseBpm;
     const stepDur = 60 / bpm / 4; // 16th note duration
 
     while (this.nextStepTime < ctx.currentTime + 0.2) {

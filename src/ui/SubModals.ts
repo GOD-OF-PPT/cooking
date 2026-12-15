@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { AudioManager } from '@audio/AudioManager';
+import type { CloudProfileService } from '@data/cloudSync';
 import { UPGRADE_BRANCH_META, type GameCatalog } from '@data/loader';
 import type { SaveStore } from '@data/saveStore';
 import type { BonusToggleId, CampaignLevelSpec, UpgradeBranchId } from '@data/types';
@@ -13,6 +14,7 @@ import {
   drawDashedRect,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
+import { buildLevelLeaderboardOverlay } from './LeaderboardModal';
 
 const CHAPTER_META: ReadonlyArray<{ chapter: number; short: string; tagline: string; prop: string }> = [
   { chapter: 1, short: '街角老店', tagline: '第一幕 · 烟火老街烤肉摊', prop: 'st_spit' },
@@ -88,6 +90,7 @@ export class ModalRouter {
   private readonly saveStore: SaveStore;
   private readonly atlases: AtlasRegistry;
   private readonly audio: AudioManager;
+  private readonly cloudSync: CloudProfileService;
   private readonly onToggleSafeArea: () => boolean;
   private readonly isSafeAreaVisible: () => boolean;
   private readonly onStartStage: (config: StageConfig) => void;
@@ -102,6 +105,7 @@ export class ModalRouter {
     saveStore: SaveStore,
     atlases: AtlasRegistry,
     audio: AudioManager,
+    cloudSync: CloudProfileService,
     safeAreaHooks: { toggle: () => boolean; isVisible: () => boolean },
     onStartStage: (config: StageConfig) => void,
   ) {
@@ -109,12 +113,31 @@ export class ModalRouter {
     this.saveStore = saveStore;
     this.atlases = atlases;
     this.audio = audio;
+    this.cloudSync = cloudSync;
     this.onToggleSafeArea = safeAreaHooks.toggle;
     this.isSafeAreaVisible = safeAreaHooks.isVisible;
     this.onStartStage = onStartStage;
     this.selectedLevelId = this.saveStore.getNextPlayableLevelId();
     const curSpec = this.catalog.levelById.get(this.selectedLevelId);
     if (curSpec) this.selectedChapter = curSpec.chapter;
+  }
+
+  public openLevelLeaderboard(levelId: string, returnToCampaign = true): void {
+    const overlay = buildLevelLeaderboardOverlay({
+      catalog: this.catalog,
+      atlases: this.atlases,
+      audio: this.audio,
+      cloudSync: this.cloudSync,
+      initialLevelId: levelId,
+      onClose: () => {
+        if (returnToCampaign) {
+          this.openCampaignMap();
+        } else {
+          this.closeCurrent();
+        }
+      },
+    });
+    this.mount(overlay);
   }
 
   public closeCurrent(silent = false): void {
@@ -592,16 +615,16 @@ export class ModalRouter {
 
     shell.content.addChild(card);
 
-    // 4. Bottom Action Bar: Shortcut to Workshop + Big Primary Start Button!
+    // 4. Bottom Action Bar: Workshop + Per-Level Leaderboard + Big Primary Start Button!
     const hasAffordable = this.catalog.upgrades.upgrades.some(
       (u) => this.saveStore.canPurchaseUpgrade(u.id).ok,
     );
     const shopBtn = createCraftButton({
       label: '升级工坊',
-      width: 184,
+      width: 148,
       height: 76,
       variant: 'sage',
-      fontSize: 21,
+      fontSize: 20,
       onTap: () => {
         this.audio.playSfx('SFX_UI_PATCH_TAP');
         this.openWorkshop();
@@ -611,7 +634,7 @@ export class ModalRouter {
     if (hasAffordable) {
       const dot = new Graphics();
       dot
-        .circle(172, 10, 13)
+        .circle(136, 10, 13)
         .fill({ color: CRAFT_PALETTE.terracotta })
         .stroke({ color: CRAFT_PALETTE.linenLight, width: 2 });
       const bang = new Text({
@@ -619,17 +642,31 @@ export class ModalRouter {
         style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: 0xfbf7ee },
       });
       bang.anchor.set(0.5);
-      bang.position.set(172, 10);
+      bang.position.set(136, 10);
       shopBtn.addChild(dot, bang);
     }
     shell.content.addChild(shopBtn);
 
+    const lbBtn = createCraftButton({
+      label: '本关排行',
+      width: 148,
+      height: 76,
+      variant: 'cork',
+      fontSize: 20,
+      onTap: () => {
+        this.audio.playSfx('SFX_UI_PATCH_TAP');
+        this.openLevelLeaderboard(lvl.id, true);
+      },
+    });
+    lbBtn.position.set(158, 824);
+    shell.content.addChild(lbBtn);
+
     const playBtn = createCraftButton({
       label: unlocked ? `立即开灶 · ${lvl.id}` : '通关前置关卡解锁',
-      width: contentW - 198,
+      width: contentW - 316,
       height: 76,
       variant: unlocked ? 'terracotta' : 'muted',
-      fontSize: 25,
+      fontSize: 23,
       disabled: !unlocked,
       onTap: () => {
         this.audio.playSfx('SFX_SERVE_COMBO', 2);
@@ -638,7 +675,7 @@ export class ModalRouter {
         this.onStartStage({ mode: 'campaign', levelId: lvl.id });
       },
     });
-    playBtn.position.set(198, 824);
+    playBtn.position.set(316, 824);
     shell.content.addChild(playBtn);
 
     this.mount(shell.overlay);
@@ -901,34 +938,129 @@ export class ModalRouter {
     body.position.set(4, 178);
     shell.content.addChild(body);
 
+    const endlessLbBtn = createCraftButton({
+      label: '无尽排行',
+      width: 176,
+      height: 74,
+      variant: 'cork',
+      fontSize: 21,
+      onTap: () => {
+        this.openLevelLeaderboard('ENDLESS', false);
+      },
+    });
+    endlessLbBtn.position.set(0, 424);
+    shell.content.addChild(endlessLbBtn);
+
     const okBtn = createCraftButton({
       label: '开启无尽巴扎 5 心挑战',
-      width: 584,
+      width: 396,
       height: 74,
       variant: 'terracotta',
-      fontSize: 23,
+      fontSize: 22,
       onTap: () => {
         this.closeCurrent(true);
         this.onStartStage({ mode: 'endless' });
       },
     });
-    okBtn.position.set(0, 424);
+    okBtn.position.set(188, 424);
     shell.content.addChild(okBtn);
 
     this.mount(shell.overlay);
   }
 
-  /** 5. Clean Player Settings Modal (zero dev/schema jargon!) */
+  /** 5. Clean Player Settings Modal with Cloud Auto-Save Status & Recovery Code */
   public openSettingsModal(): void {
     const s = this.saveStore.getState().settings;
+    const profile = this.cloudSync.getProfile();
     const shell = createCraftModal({
       title: '厨房偏好设置',
-      subtitle: '音乐、音效、震动与存档管理',
+      subtitle: '音乐、音效、云端防丢存档与引继码',
       width: 644,
-      height: 750,
+      height: 896,
       onClose: () => this.closeCurrent(),
     });
     this.addModalAwning(shell.panel, 644);
+
+    // Cloud Auto-Save Protection Plaque (`Y: 4..130`)
+    const cloudCard = new Graphics();
+    cloudCard
+      .roundRect(0, 4, 572, 122, 12)
+      .fill({ color: 0x3a2518 })
+      .stroke({ color: CRAFT_PALETTE.kraft, width: 2 });
+    drawDashedRect(cloudCard, 6, 10, 560, 110, CRAFT_PALETTE.stitchCream, 6, 4, 1.1);
+    shell.content.addChild(cloudCard);
+
+    const statusBadge =
+      profile.syncStatus === 'synced'
+        ? '云端+本地四重自动保存 ✓'
+        : profile.syncStatus === 'syncing'
+          ? '正在同步云端进度…'
+          : '本地持久存档已保护（联网自动云备份）';
+
+    const cTitle = new Text({
+      text: `${statusBadge}`,
+      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: 0x86efac },
+    });
+    cTitle.position.set(18, 18);
+
+    const cMeta = new Text({
+      text: `摊主：${profile.playerName}   ·   跨设备引继码：${profile.syncCode ?? '联网生成中'}`,
+      style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '900', fill: 0xfef08a },
+    });
+    cMeta.position.set(18, 46);
+    shell.content.addChild(cTitle, cMeta);
+
+    const renameBtn = createCraftButton({
+      label: '修改摊主昵称',
+      width: 174,
+      height: 40,
+      variant: 'linen',
+      fontSize: 15,
+      onTap: () => {
+        if (typeof window === 'undefined' || typeof window.prompt !== 'function') return;
+        const next = window.prompt('请输入烤肉摊主昵称（用于各关排行榜，最多 14 字）：', profile.playerName);
+        if (next && next.trim().length > 0) {
+          this.cloudSync.setPlayerName(next);
+          this.audio.playSfx('SFX_UI_TOGGLE');
+          this.openSettingsModal();
+        }
+      },
+    });
+    renameBtn.position.set(16, 78);
+
+    const syncNowBtn = createCraftButton({
+      label: '立即云端备份',
+      width: 174,
+      height: 40,
+      variant: 'sage',
+      fontSize: 15,
+      onTap: () => {
+        void this.cloudSync.pushCloudSaveNow(false).then(() => {
+          this.audio.playSfx('SFX_COIN_SWEEP');
+          this.openSettingsModal();
+        });
+      },
+    });
+    syncNowBtn.position.set(199, 78);
+
+    const restoreBtn = createCraftButton({
+      label: '输入引继码恢复',
+      width: 174,
+      height: 40,
+      variant: 'cork',
+      fontSize: 15,
+      onTap: () => {
+        if (typeof window === 'undefined' || typeof window.prompt !== 'function') return;
+        const code = window.prompt('请输入 6 位云端引继码（可跨域名/跨设备恢复全部星级与金币）：', '');
+        if (!code || !code.trim()) return;
+        void this.cloudSync.restoreBySyncCode(code).then((res) => {
+          if (typeof window.alert === 'function') window.alert(res.message);
+          this.openSettingsModal();
+        });
+      },
+    });
+    restoreBtn.position.set(382, 78);
+    shell.content.addChild(renameBtn, syncNowBtn, restoreBtn);
 
     const rows: Array<{
       label: string;
@@ -990,25 +1122,25 @@ export class ModalRouter {
     ];
 
     rows.forEach((r, idx) => {
-      const y = idx * 80 + 12;
+      const y = 144 + idx * 78;
       const lbl = new Text({
         text: r.label,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 22,
+          fontSize: 21,
           fontWeight: '800',
           fill: CRAFT_PALETTE.espresso,
         },
       });
-      lbl.position.set(4, y + 16);
+      lbl.position.set(4, y + 15);
       shell.content.addChild(lbl);
 
       const btn = createCraftButton({
         label: r.btnLabel,
         width: 236,
-        height: 56,
+        height: 54,
         variant: r.variant,
-        fontSize: 19,
+        fontSize: 18,
         onTap: r.onTap,
       });
       btn.position.set(336, y);
@@ -1018,7 +1150,7 @@ export class ModalRouter {
     const grantBtn = createCraftButton({
       label: '+1,000 币 · 全关自由试玩',
       width: 280,
-      height: 60,
+      height: 58,
       variant: 'linen',
       fontSize: 18,
       onTap: () => {
@@ -1032,22 +1164,23 @@ export class ModalRouter {
         this.openSettingsModal();
       },
     });
-    grantBtn.position.set(0, 446);
+    grantBtn.position.set(0, 550);
     shell.content.addChild(grantBtn);
 
     const resetBtn = createCraftButton({
       label: '重置本地存档',
       width: 280,
-      height: 60,
+      height: 58,
       variant: 'terracotta',
       fontSize: 19,
       onTap: () => {
         this.saveStore.resetSave();
+        void this.cloudSync.pushCloudSaveNow(true);
         this.audio.playSfx('SFX_SHUTTER_CLOSE');
         this.openSettingsModal();
       },
     });
-    resetBtn.position.set(292, 446);
+    resetBtn.position.set(292, 550);
     shell.content.addChild(resetBtn);
 
     this.mount(shell.overlay);

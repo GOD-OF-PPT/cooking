@@ -25,6 +25,7 @@ export interface SettlementConfig {
   onPlayNext: (nextLevelId: string) => void;
   onReplay: () => void;
   onOpenWorkshop: () => void;
+  onOpenLeaderboard?: () => void;
   onExitToHome: () => void;
 }
 
@@ -78,6 +79,7 @@ export class SettlementView {
   private scoreBarTargetRatio = 0;
   private scoreDisplayText: Text | null = null;
   private goldDisplayText: Text | null = null;
+  private rankRibbonText: Text | null = null;
   private rollCompleted = false;
 
   private elapsed = 0;
@@ -299,10 +301,45 @@ export class SettlementView {
     // 6. Visual 3-Star Progress Ruler (`Y: 382..468`)
     this.buildStarProgressRuler(cardW, 382, levelSpec, outcome);
 
-    // 7. Structured 2×2 Daily Cash Receipt Ledger (`今日收银小票`, `Y: 486..752`)
+    // 7. Structured 2×2 Daily Cash Receipt Ledger (`今日收银小票`, `Y: 486..822`)
     this.buildReceiptGrid(cardW, 486, outcome, bonusGold);
 
-    // 8. Ergonomic 2-Tier Decision Action Deck (`Y: 778..972`)
+    // 7b. Interactive Per-Level Leaderboard Rank Ribbon (`Y: 828..878`)
+    const lbBarW = cardW - 60;
+    const lbBar = new Container();
+    lbBar.position.set(30, 828);
+    const lbBg = new Graphics();
+    lbBg
+      .roundRect(0, 0, lbBarW, 48, 12)
+      .fill({ color: 0x3a2518 })
+      .stroke({ color: CRAFT_PALETTE.amberGold, width: 2.2 });
+    drawDashedRect(lbBg, 5, 5, lbBarW - 10, 38, 0xfef08a, 6, 4, 1.1);
+    lbBar.addChild(lbBg);
+
+    this.rankRibbonText = new Text({
+      text: `${levelId} 本关英雄榜 · 正在上传战绩…  [点此查看排行 ▶]`,
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 18,
+        fontWeight: '900',
+        fill: 0xfef08a,
+      },
+    });
+    this.rankRibbonText.anchor.set(0.5);
+    this.rankRibbonText.position.set(lbBarW / 2, 24);
+    lbBar.addChild(this.rankRibbonText);
+
+    if (this.cfg.onOpenLeaderboard) {
+      lbBar.eventMode = 'static';
+      lbBar.cursor = 'pointer';
+      lbBar.on('pointertap', () => {
+        this.audio.playSfx('SFX_UI_CLICK');
+        this.cfg.onOpenLeaderboard?.();
+      });
+    }
+    this.panel.addChild(lbBar);
+
+    // 8. Ergonomic 2-Tier Decision Action Deck (`Y: 886..1050`)
     const primaryW = cardW - 60;
     const primaryLabel =
       nextLevel && outcome.stars >= 1
@@ -761,6 +798,18 @@ export class SettlementView {
         p.g.destroy();
         this.sparkles.splice(i, 1);
       }
+    }
+  }
+
+  public setRankBanner(rank: number | null, isNewRecord: boolean): void {
+    if (!this.rankRibbonText) return;
+    const lvl = this.cfg.levelId;
+    if (rank !== null) {
+      this.rankRibbonText.text = isNewRecord
+        ? `${lvl} 英雄榜：新纪录！当前第 ${rank} 名  [点此查看完整榜单 ▶]`
+        : `${lvl} 英雄榜：当前第 ${rank} 名  [点此查看完整榜单 ▶]`;
+    } else {
+      this.rankRibbonText.text = `${lvl} 英雄榜：战绩已本地保存  [点此查看本关榜单 ▶]`;
     }
   }
 
