@@ -105,7 +105,15 @@ def fit_box(im: Image.Image, max_w: int, max_h: int) -> Image.Image:
     return im.resize((nw, nh), Image.Resampling.LANCZOS)
 
 
-def slice_grid(sheet_path: Path, cols: int, rows: int, names: list[str], max_dim: int, white_thresh: int = 236) -> dict[str, Image.Image]:
+def slice_grid(
+    sheet_path: Path,
+    cols: int,
+    rows: int,
+    names: list[str],
+    max_dim: int,
+    white_thresh: int = 236,
+    sat_thresh: int = 20,
+) -> dict[str, Image.Image]:
     im = Image.open(sheet_path).convert("RGB")
     sw, sh = im.size
     cw = sw / cols
@@ -118,7 +126,7 @@ def slice_grid(sheet_path: Path, cols: int, rows: int, names: list[str], max_dim
         pad_x = int(cw * 0.015)
         pad_y = int(ch * 0.015)
         cell = im.crop((int(c * cw) + pad_x, int(r * ch) + pad_y, int((c + 1) * cw) - pad_x, int((r + 1) * ch) - pad_y))
-        cut = remove_white_bg_floodfill(cell, white_thresh=white_thresh)
+        cut = remove_white_bg_floodfill(cell, white_thresh=white_thresh, sat_thresh=sat_thresh)
         out[name] = fit_box(cut, max_dim, max_dim)
     return out
 
@@ -279,6 +287,47 @@ def main() -> None:
                 white_thresh=238,
             )
         )
+
+    # Optional 3x2 stop-motion UI medals & ornaments sheet (stars, brass padlock, wax seal, awning, chest)
+    ui_medals_matches = list(BRAIN_DIR.glob("sheet_craft_ui_medals*.jpg"))
+    if ui_medals_matches:
+        medals_path = find_latest("sheet_craft_ui_medals")
+        base_medals = slice_grid(
+            medals_path,
+            cols=3,
+            rows=2,
+            names=[
+                "ui_star_lit",
+                "ui_star_empty",
+                "ui_padlock",
+                "ui_wax_seal",
+                "ui_awning_trim",
+                "ui_chest",
+            ],
+            max_dim=180,
+            white_thresh=202,
+            sat_thresh=12,
+        )
+        # Stronger neutral-gray shadow cleanup for heavy brass padlock, wooden chest & striped awning
+        deep_shadow_medals = slice_grid(
+            medals_path,
+            cols=3,
+            rows=2,
+            names=[
+                "ui_star_lit",
+                "ui_star_empty",
+                "ui_padlock",
+                "ui_wax_seal",
+                "ui_awning_trim",
+                "ui_chest",
+            ],
+            max_dim=180,
+            white_thresh=160,
+            sat_thresh=10,
+        )
+        for k in ("ui_padlock", "ui_awning_trim", "ui_chest"):
+            base_medals[k] = deep_shadow_medals[k]
+        sprites.update(base_medals)
 
     # Also save an upper-body portrait crop of each wool character for crisp customer cards!
     for key in ["char_cust_regular", "char_cust_office", "char_cust_sultan", "char_oldman", "char_thief"]:

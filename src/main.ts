@@ -85,7 +85,7 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const launchStage = async (config: StageConfig) => {
+  const launchStage = async (config: StageConfig): Promise<StageScene> => {
     modals.closeCurrent(true);
     if (activeStage) {
       sceneHost.removeChild(activeStage.view);
@@ -106,7 +106,7 @@ async function bootstrap(): Promise<void> {
     }
 
     home.view.visible = false;
-    activeStage = new StageScene(app, catalog, saveStore, atlases, audio, config, {
+    const stage = new StageScene(app, catalog, saveStore, atlases, audio, config, {
       onExitToHome: () => returnHome(false),
       onExitToWorkshop: () => returnHome(true),
       onPlayNextLevel: (nextId) => {
@@ -116,12 +116,15 @@ async function bootstrap(): Promise<void> {
         void launchStage(cfg);
       },
     });
-    sceneHost.addChild(activeStage.view);
+    activeStage = stage;
+    sceneHost.addChild(stage.view);
+    return stage;
   };
 
   const modals = new ModalRouter(
     catalog,
     saveStore,
+    atlases,
     audio,
     {
       toggle: () => {
@@ -215,9 +218,44 @@ async function bootstrap(): Promise<void> {
     getSave: () => saveStore.getState(),
     getStageSnapshot: () => activeStage?.sim.exportNetworkSnapshot() ?? null,
     launchStage: (cfg: StageConfig) => launchStage(cfg),
+    previewSettlement: (outcome: import('@sim/types').StageOutcome) =>
+      activeStage?.previewSettlement(outcome),
   };
 
   hideBootDom();
+
+  // Optional direct settlement preview URL param for automated visual QA (`?previewSettlement=3star|0star`)
+  const previewMode = params.get('previewSettlement');
+  if (previewMode === '3star' || previewMode === '0star') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-1' });
+    stage.previewSettlement(
+      previewMode === '3star'
+        ? {
+            finished: true,
+            reason: 'TIME_UP',
+            score: 580,
+            collectedGold: 420,
+            forfeitedGold: 0,
+            stars: 3,
+            servedOrders: 16,
+            perfectOrders: 15,
+            maxCombo: 9,
+            endlessWaveReached: 0,
+          }
+        : {
+            finished: true,
+            reason: 'TIME_UP',
+            score: 210,
+            collectedGold: 165,
+            forfeitedGold: 45,
+            stars: 0,
+            servedOrders: 6,
+            perfectOrders: 5,
+            maxCombo: 3,
+            endlessWaveReached: 0,
+          },
+    );
+  }
 }
 
 bootstrap().catch((err: unknown) => {

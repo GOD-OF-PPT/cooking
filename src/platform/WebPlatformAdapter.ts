@@ -35,6 +35,8 @@ export class WebPlatformAdapter implements PlatformAdapter {
 
   public vibrate(kind: HapticKind): void {
     if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return;
     const ms = kind === 'heavy' ? 36 : kind === 'medium' ? 20 : 10;
     try {
       navigator.vibrate(ms);

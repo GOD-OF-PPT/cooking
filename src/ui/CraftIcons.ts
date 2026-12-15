@@ -20,7 +20,9 @@ export function drawCraftIcon(
     | 'heart'
     | 'swap'
     | 'check'
-    | 'close',
+    | 'close'
+    | 'gear'
+    | 'play',
   cx: number,
   cy: number,
   size = 24,
@@ -112,6 +114,29 @@ export function drawCraftIcon(
     case 'close':
       g.moveTo(cx - r * 0.65, cy - r * 0.65).lineTo(cx + r * 0.65, cy + r * 0.65).stroke({ color, width: sw });
       g.moveTo(cx + r * 0.65, cy - r * 0.65).lineTo(cx - r * 0.65, cy + r * 0.65).stroke({ color, width: sw });
+      break;
+
+    case 'gear': {
+      // Hand-inked 8-tooth matte gear cog (replaces raw Unicode ⚙)
+      g.circle(cx, cy, r * 0.56).stroke({ color, width: sw });
+      g.circle(cx, cy, r * 0.22).fill({ color });
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const x1 = cx + Math.cos(ang) * r * 0.58;
+        const y1 = cy + Math.sin(ang) * r * 0.58;
+        const x2 = cx + Math.cos(ang) * r * 0.94;
+        const y2 = cy + Math.sin(ang) * r * 0.94;
+        g.moveTo(x1, y1).lineTo(x2, y2).stroke({ color, width: sw * 1.15, cap: 'round' });
+      }
+      break;
+    }
+
+    case 'play':
+      g.poly([
+        cx - r * 0.55, cy - r * 0.78,
+        cx + r * 0.78, cy,
+        cx - r * 0.55, cy + r * 0.78,
+      ]).fill({ color });
       break;
   }
 }

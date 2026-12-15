@@ -21,6 +21,7 @@ import {
   drawDashedRect,
 } from './CraftComponents';
 import { drawCraftIcon } from './CraftIcons';
+import { SettlementView } from './SettlementView';
 
 export interface StageSceneCallbacks {
   onExitToHome: () => void;
@@ -73,6 +74,7 @@ export class StageScene {
 
   private activeDrag: DragPayload | null = null;
   private dragGhostSprite: Sprite | null = null;
+  private activeSettlement: SettlementView | null = null;
   private anyAlertActive = false;
   private settled = false;
   private readonly keysDown = new Set<string>();
@@ -508,6 +510,14 @@ export class StageScene {
     this.dioramaView.sync(st, dt);
     this.workbenchView.sync(st, dt);
     this.vfxView.update(st, this.anyAlertActive, dt);
+    this.activeSettlement?.update(dt);
+  }
+
+  /** Exposes instant settlement preview for visual verification & debug testing. */
+  public previewSettlement(outcome: StageOutcome): void {
+    this.settled = true;
+    this.sim.dispatch({ type: 'SET_PAUSED', paused: true });
+    this.openSettlementModal(outcome, true);
   }
 
   private openPauseAndRecipes(): void {
@@ -594,94 +604,50 @@ export class StageScene {
     this.modalLayer.addChild(shell.overlay);
   }
 
-  private openSettlementModal(outcome: StageOutcome): void {
+  private openSettlementModal(outcome: StageOutcome, isPreviewOnly = false): void {
+    this.activeSettlement = null;
     this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
     let bonusGold = 0;
-    if (this.sim.state.mode === 'campaign' && this.sim.levelSpec) {
-      const res = this.saveStore.recordStageResult(
-        this.sim.levelSpec.id,
-        outcome.score,
-        outcome.collectedGold,
-      );
-      bonusGold = res.bonusGold;
-    } else {
-      this.saveStore.addGold(outcome.collectedGold);
+    if (!isPreviewOnly) {
+      if (this.sim.state.mode === 'campaign' && this.sim.levelSpec) {
+        const res = this.saveStore.recordStageResult(
+          this.sim.levelSpec.id,
+          outcome.score,
+          outcome.collectedGold,
+        );
+        bonusGold = res.bonusGold;
+      } else {
+        this.saveStore.addGold(outcome.collectedGold);
+      }
+    } else if (outcome.stars >= 1 && this.sim.levelSpec) {
+      bonusGold = this.sim.levelSpec.first_clear_gold;
     }
-
-    const starStr = `${'★'.repeat(outcome.stars)}${'☆'.repeat(3 - outcome.stars)}`;
-    const shell = createCraftModal({
-      title:
-        outcome.stars >= 1 || this.sim.state.mode === 'endless'
-          ? `打烊结算 · ${starStr}`
-          : '打烊结算 · 再接再厉',
-      subtitle: `${this.sim.state.levelId}《${this.sim.state.title}》`,
-      width: 650,
-      height: 760,
-      onClose: () => this.callbacks.onExitToHome(),
-    });
-
-    const summary = new Text({
-      text:
-        `本局总分：${outcome.score} 分\n` +
-        `实收金币：+${outcome.collectedGold} 币${bonusGold > 0 ? `（含首通/三星宝箱 +${bonusGold} 币！）` : ''}\n` +
-        `完成订单：${outcome.servedOrders} 单（完美 ${outcome.perfectOrders} 单 · 最高连击 x${outcome.maxCombo}）\n` +
-        (outcome.forfeitedGold > 0
-          ? `\n柜台漏收作废：${outcome.forfeitedGold} 金币（下次打烊前记得横划收钱哦！）`
-          : '\n柜台金币全部收齐，一分未漏！'),
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 20,
-        lineHeight: 34,
-        fill: CRAFT_PALETTE.espresso,
-        wordWrap: true,
-        wordWrapWidth: 576,
-        breakWords: true,
-      },
-    });
-    summary.position.set(0, 14);
-    shell.content.addChild(summary);
 
     const levels = this.catalog.levels.campaign_levels;
     const curIdx = levels.findIndex((l) => l.id === this.sim.state.levelId);
-    const nextLvl = curIdx >= 0 ? levels[curIdx + 1] : undefined;
+    const nextLvl = curIdx >= 0 ? (levels[curIdx + 1] ?? null) : null;
 
-    if (nextLvl && outcome.stars >= 1) {
-      const nextBtn = createCraftButton({
-        label: `挑战下一关 ${nextLvl.id}`,
-        width: 578,
-        height: 68,
-        variant: 'terracotta',
-        fontSize: 23,
-        onTap: () => this.callbacks.onPlayNextLevel(nextLvl.id),
-      });
-      nextBtn.position.set(0, 392);
-      shell.content.addChild(nextBtn);
-    }
+    const hasAffordableUpgrade = this.catalog.upgrades.upgrades.some(
+      (u) => this.saveStore.canPurchaseUpgrade(u.id).ok,
+    );
 
-    const shopBtn = createCraftButton({
-      label: '升级工坊',
-      width: 280,
-      height: 60,
-      variant: 'sage',
-      fontSize: 20,
-      onTap: () => this.callbacks.onExitToWorkshop(),
+    const settlement = new SettlementView(this.atlases, this.audio, {
+      mode: this.sim.state.mode,
+      levelId: this.sim.state.levelId,
+      levelTitle: this.sim.state.title,
+      outcome,
+      bonusGold,
+      levelSpec: this.sim.levelSpec,
+      nextLevel: nextLvl,
+      hasAffordableUpgrade,
+      onPlayNext: (nextId) => this.callbacks.onPlayNextLevel(nextId),
+      onReplay: () => this.callbacks.onReplay(this.config),
+      onOpenWorkshop: () => this.callbacks.onExitToWorkshop(),
+      onExitToHome: () => this.callbacks.onExitToHome(),
     });
-    shopBtn.position.set(0, 476);
-    shell.content.addChild(shopBtn);
-
-    const replayBtn = createCraftButton({
-      label: '再玩一次',
-      width: 280,
-      height: 60,
-      variant: 'linen',
-      fontSize: 20,
-      onTap: () => this.callbacks.onReplay(this.config),
-    });
-    replayBtn.position.set(298, 476);
-    shell.content.addChild(replayBtn);
-
-    this.modalLayer.addChild(shell.overlay);
+    this.activeSettlement = settlement;
+    this.modalLayer.addChild(settlement.view);
   }
 
   public destroy(): void {

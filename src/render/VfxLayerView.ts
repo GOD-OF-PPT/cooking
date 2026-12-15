@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { StageState } from '@sim/types';
-import { CRAFT_FONT, CRAFT_PALETTE } from '@ui/CraftComponents';
+import { CRAFT_FONT, CRAFT_PALETTE, drawBrassBrad, drawDashedRect } from '@ui/CraftComponents';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './ViewportScaler';
 
 interface FloatingLabel {
@@ -67,23 +67,49 @@ export class VfxLayerView {
       this.countdownBanner,
     );
 
+    // Hand-painted twine-hung wooden shop open sign for 3-2-1 countdown!
+    const ropes = new Graphics();
+    ropes
+      .moveTo(-125, -140)
+      .lineTo(-125, -72)
+      .moveTo(125, -140)
+      .lineTo(125, -72)
+      .stroke({ color: 0xc9ae84, width: 4 });
+    const shadow = new Graphics();
+    shadow.roundRect(-194, -70, 388, 152, 22).fill({ color: 0x160d08, alpha: 0.48 });
     const badge = new Graphics();
     badge
-      .roundRect(-170, -68, 340, 136, 22)
+      .roundRect(-196, -78, 392, 152, 22)
       .fill({ color: CRAFT_PALETTE.linen })
-      .stroke({ color: CRAFT_PALETTE.terracotta, width: 6 });
+      .stroke({ color: CRAFT_PALETTE.terracotta, width: 5 });
+    drawDashedRect(badge, -184, -66, 368, 128, CRAFT_PALETTE.stitchRed, 8, 5, 1.8);
+    drawBrassBrad(badge, -125, -62, 6);
+    drawBrassBrad(badge, 125, -62, 6);
+    const subTag = new Text({
+      text: '烤肉架预热中 · 准备营业',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 17,
+        fontWeight: '800',
+        fill: CRAFT_PALETTE.espressoMuted,
+        letterSpacing: 1.5,
+      },
+    });
+    subTag.anchor.set(0.5);
+    subTag.position.set(0, -40);
     this.countdownText = new Text({
       text: '3',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 64,
+        fontSize: 58,
         fontWeight: '900',
         fill: CRAFT_PALETTE.terracotta,
       },
     });
     this.countdownText.anchor.set(0.5);
-    this.countdownBanner.addChild(badge, this.countdownText);
-    this.countdownBanner.position.set(DESIGN_WIDTH / 2, DESIGN_HEIGHT / 2 - 40);
+    this.countdownText.position.set(0, 20);
+    this.countdownBanner.addChild(ropes, shadow, badge, subTag, this.countdownText);
+    this.countdownBanner.position.set(DESIGN_WIDTH / 2, DESIGN_HEIGHT / 2 - 48);
     this.countdownBanner.visible = false;
   }
 
@@ -211,13 +237,14 @@ export class VfxLayerView {
       }
     }
 
-    // 4. Countdown banner
+    // 4. Twine-hung Wooden Shop Open Sign Countdown (with gentle stop-motion swing!)
     if (state.countdownTimer > 0) {
       this.countdownBanner.visible = true;
       const sec = Math.ceil(state.countdownTimer);
-      this.countdownText.text = sec <= 1 ? '开灶！' : `${sec}`;
-      const pulse = 1 + Math.sin(state.countdownTimer * Math.PI * 2) * 0.06;
+      this.countdownText.text = sec <= 1 ? '开灶大吉！' : `${sec}`;
+      const pulse = 1 + Math.sin(state.countdownTimer * Math.PI * 2) * 0.05;
       this.countdownBanner.scale.set(pulse);
+      this.countdownBanner.rotation = Math.sin(state.countdownTimer * Math.PI * 2.5) * 0.045;
     } else {
       this.countdownBanner.visible = false;
     }

@@ -6,6 +6,7 @@ import type { SafeAreaRect } from '@platform/PlatformAdapter';
 import type { AtlasRegistry } from '@render/AtlasRegistry';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '@render/ViewportScaler';
 import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from './CraftComponents';
+import { drawCraftIcon } from './CraftIcons';
 
 /**
  * Exact 750×1334 (@2x) interactive hit regions measured directly against
@@ -14,7 +15,7 @@ import { CRAFT_FONT, CRAFT_PALETTE, drawDashedRect } from './CraftComponents';
  */
 export const HOME_HIT_RECTS = {
   hangtag: { x: 20, y: 38, w: 222, h: 161 } as SafeAreaRect,
-  settings: { x: 32, y: 214, w: 112, h: 52 } as SafeAreaRect,
+  settings: { x: 22, y: 210, w: 112, h: 48 } as SafeAreaRect,
   playCta: { x: 120, y: 985, w: 500, h: 136 } as SafeAreaRect,
   workshop: { x: 39, y: 1149, w: 205, h: 149 } as SafeAreaRect,
   coop: { x: 272, y: 1144, w: 204, h: 152 } as SafeAreaRect,
@@ -304,17 +305,21 @@ export class HomeScreen {
     drawDashedRect(bg, 6, 6, r.w - 12, r.h - 12, CRAFT_PALETTE.kraft, 5, 4, 1.3);
     body.addChild(bg);
 
+    const gearG = new Graphics();
+    drawCraftIcon(gearG, 'gear', 28, r.h / 2, 22, CRAFT_PALETTE.linen);
+    body.addChild(gearG);
+
     const label = new Text({
-      text: '⚙ 设置',
+      text: '设置',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 20,
-        fontWeight: '700',
+        fontWeight: '800',
         fill: CRAFT_PALETTE.linen,
       },
     });
-    label.anchor.set(0.5);
-    label.position.set(r.w / 2, r.h / 2);
+    label.anchor.set(0, 0.5);
+    label.position.set(46, r.h / 2);
     body.addChild(label);
     btn.addChild(body);
 
