@@ -168,6 +168,9 @@ async function bootstrap(): Promise<void> {
     }
     home.view.visible = true;
     home.syncDynamicState();
+    if (!openWorkshopAfter) {
+      home.playEntrance();
+    }
     audio.setBgmHighEnergy(false);
     audio.setBgmTrack('menu');
     if (openWorkshopAfter) {
@@ -291,6 +294,7 @@ async function bootstrap(): Promise<void> {
     } else {
       home.update(dtSec);
     }
+    modals.update(dtSec);
 
     if (debugText) {
       fpsAccum += dtSec;

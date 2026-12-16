@@ -100,6 +100,12 @@ export class ModalRouter {
 
   private activeModal: Container | null = null;
   private activeCoopLobby: CoopLobbyModal | null = null;
+  private modalAnim: {
+    overlay: Container;
+    panel: Container;
+    baseY: number;
+    elapsed: number;
+  } | null = null;
   private selectedChapter = 1;
   private selectedLevelId = '1-1';
   private selectedBranch: UpgradeBranchId = 'UPG_MEAT';
@@ -145,6 +151,7 @@ export class ModalRouter {
   }
 
   public closeCurrent(silent = false): void {
+    this.modalAnim = null;
     if (this.activeCoopLobby) {
       this.activeCoopLobby.dispose(true);
       this.activeCoopLobby = null;
@@ -156,11 +163,51 @@ export class ModalRouter {
     if (!silent) this.audio.playSfx('SFX_UI_MODAL_CLOSE');
   }
 
+  public update(dtSec: number): void {
+    if (!this.modalAnim) return;
+    const anim = this.modalAnim;
+    if (anim.overlay.destroyed || anim.panel.destroyed) {
+      this.modalAnim = null;
+      return;
+    }
+    anim.elapsed += Math.min(0.05, dtSec);
+    const dur = 0.24;
+    const t = Math.min(1, anim.elapsed / dur);
+    // Smooth back-out spring curve (1.0 -> slight tactile overshoot -> settle)
+    const c1 = 1.45;
+    const c3 = c1 + 1;
+    const easeOutBack = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    const fade = Math.min(1, t * 2.2);
+
+    const scrim = anim.overlay.children[0];
+    if (scrim) scrim.alpha = fade;
+    anim.panel.alpha = fade;
+    anim.panel.y = anim.baseY + (1 - easeOutBack) * 38;
+
+    if (t >= 1) {
+      if (scrim) scrim.alpha = 1;
+      anim.panel.alpha = 1;
+      anim.panel.y = anim.baseY;
+      this.modalAnim = null;
+    }
+  }
+
   private mount(modal: Container): void {
+    const wasClosed = !this.activeModal;
     this.closeCurrent(true);
     this.activeModal = modal;
     this.layer.addChild(modal);
     this.audio.playSfx('SFX_UI_MODAL_OPEN');
+
+    if (wasClosed && modal.children.length >= 2) {
+      const scrim = modal.children[0];
+      const panel = modal.children[1] as Container;
+      const baseY = panel.y;
+      if (scrim) scrim.alpha = 0;
+      panel.alpha = 0;
+      panel.y = baseY + 38;
+      this.modalAnim = { overlay: modal, panel, baseY, elapsed: 0 };
+    }
   }
 
   private addModalAwning(panel: Container, width: number): void {
