@@ -419,6 +419,10 @@ async function bootstrap(): Promise<void> {
     stage.sim.state.gimmicks.truckSplitOffset = 1.0;
     stage.sim.state.actors.P1.holding = { kind: 'CHOPPED_POTATO' };
     stage.sim.tick(0.05);
+  } else if (qaPreset === '1-1-live') {
+    const stage = await launchStage({ mode: 'campaign', levelId: '1-1', seed: 11, skipPreShift: true });
+    stage.sim.state.countdownTimer = 0;
+    for (let i = 0; i < 35; i++) stage.sim.tick(0.1);
   } else if (qaPreset === '4-5-full-bench') {
     const stage = await launchStage({ mode: 'campaign', levelId: '4-5', seed: 45, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
@@ -440,19 +444,24 @@ async function bootstrap(): Promise<void> {
       stage.sim.state.customers[0].nameCn = '美食评委';
     }
     if (stage.sim.state.customers[1]) {
-      stage.sim.state.customers[1].npcId = 'NPC_CUST_VIP';
-      stage.sim.state.customers[1].nameCn = '贵宾女士';
+      stage.sim.state.customers[1].npcId = 'NPC_CUST_OFFICE';
+      stage.sim.state.customers[1].nameCn = '上班族';
       stage.sim.state.customers[1].expression = 'SWEAT';
+    }
+    if (stage.sim.state.customers[2]) {
+      stage.sim.state.customers[2].npcId = 'NPC_CUST_VIP';
+      stage.sim.state.customers[2].nameCn = '贵宾女士';
     }
     for (const st of stage.sim.state.stations.values()) {
       if (st.type === 'FRYER') {
-        st.state = 'READY';
-        st.item = { kind: 'COOKED_FRIES' };
-        st.overcookTimer = 0.2;
+        st.state = 'PROCESSING';
+        st.progress = 0.62;
+        st.item = { kind: 'CHOPPED_POTATO' };
+        st.overcookTimer = 0;
       } else if (st.type === 'GRILL') {
-        st.state = 'READY';
-        st.progress = 1;
-        st.overcookTimer = 0.2;
+        st.state = 'PROCESSING';
+        st.progress = 0.72;
+        st.overcookTimer = 0;
         st.item = {
           kind: 'WRAP_ITEM',
           wrap: {

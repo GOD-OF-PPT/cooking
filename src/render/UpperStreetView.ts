@@ -6,31 +6,22 @@ import {
   CRAFT_FONT,
   CRAFT_PALETTE,
   createCraftNineSlice,
-  drawDashedRect,
   fitTextWidth,
 } from '@ui/CraftComponents';
 import { drawCraftIcon } from '@ui/CraftIcons';
 import type { AtlasRegistry } from './AtlasRegistry';
 
 export const UPPER_TOP_Y = 76;
-export const UPPER_HEIGHT = 230;
-export const UPPER_BOTTOM_Y = UPPER_TOP_Y + UPPER_HEIGHT; // 306
+export const UPPER_HEIGHT = 280;
+export const UPPER_BOTTOM_Y = UPPER_TOP_Y + UPPER_HEIGHT; // 356
 
 export interface UpperStreetCallbacks {
   onTapCustomerSlot: (slotIndex: number) => void;
   onBonkBeggar: (slotIndex: number) => void;
   onSwipeCoins: (coinId?: number) => void;
   onWhackThief: () => void;
+  onCycleOldManDuty?: () => void;
 }
-
-const NPC_SHORT_NAME: Record<string, string> = {
-  NPC_CUST_REGULAR: '街坊',
-  NPC_CUST_OFFICE: '上班族',
-  NPC_CUST_VIP: '贵宾',
-  NPC_CUST_CRITIC: '评委',
-  NPC_CUST_SULTAN: '苏丹',
-  NPC_CUST_BEGGAR: '乞丐',
-};
 
 const NPC_CHAR_KEY: Record<string, string> = {
   NPC_CUST_REGULAR: 'char_cust_regular',
@@ -41,20 +32,14 @@ const NPC_CHAR_KEY: Record<string, string> = {
   NPC_CUST_BEGGAR: 'char_beggar',
 };
 
-const MOD_BADGE_COMPACT: Record<string, string> = {
-  MOD_NO_PICKLE: '-瓜',
-  MOD_NO_SAUCE: '-酱',
-  MOD_DOUBLE_MEAT: '×2',
-  MOD_EXTRA_CRISPY: '烤',
-};
-
 /**
- * V4 Home-Screen-Matching Street Brick & Balsa-Wood Serving Window (Y: 78..308):
- * - Top Red-and-Cream Striped Woven Fabric Awning (Y: 78..116, anchor(0,0) tiled cleanly!)
- * - Standing half-body needle-felted wool customers behind the wooden sill with compact stitched cream-linen speech bubbles!
- * - Roaming lateral dine-and-dash Beggar scurrying along the sill (`BEGGAR_FLEEING`) with live moving head-bonk hit zone!
- * - Left brick-pillar creeping Corner Thief reaching toward sill coins (`2.8s` countdown ring)!
- * - Full-width vertical-plank balsa-wood counter sill (`Y: 270..308`) with scattered brass coins, horizontal swipe & <=10s closing pulse!
+ * V7.2 Option A — Stop-Motion Brick-Framed Serving Window (`Y: 76..356`, 1:1 with `v7_option_a_appliance_bay.jpg`):
+ * - Top Red-and-Cream Striped Woven Fabric Awning (`Y: 76..118`) + horizontal wooden clothespin crossbar (`Y: 118..126`)
+ * - Row A (`Y: 126..212`): Compact horizontal crinkled kraft order tickets clipped by vertical wooden clothespins
+ *   showing pure pictorial food icons + hand-drawn patience bar (ZERO inner white vector boxes!)
+ * - Row B (`Y: 200..330`): Large 148px standing half-body needle-felted wool customers behind the thick wooden sill
+ *   (ZERO chest nameplates!), plus left brick-pillar peeking Wool Thief (`char_thief`) & right Hall Guard Old Man
+ * - Thick 3D wooden counter sill (`Y: 326..356`) with stacked antique brass coins & enlarged 52px swipe strip
  */
 export class UpperStreetView {
   public readonly view = new Container();
@@ -66,7 +51,7 @@ export class UpperStreetView {
   private readonly customerBodyLayer = new Container();
   private readonly fleeingBeggarBodyLayer = new Container();
   private readonly sillForegroundLayer = new Container();
-  private readonly bubbleLayer = new Container();
+  private readonly ticketLayer = new Container();
   private readonly patienceBarsLayer = new Graphics();
   private readonly matchHaloLayer = new Graphics();
   private readonly magnetOverlay = new Graphics();
@@ -105,14 +90,16 @@ export class UpperStreetView {
     this.catalog = catalog;
     this.atlases = atlases;
     this.callbacks = callbacks;
+    void this.catalog;
 
     this.buildStaticBackdrop();
     this.buildSillForeground();
     this.view.addChild(
       this.customerBodyLayer,
       this.fleeingBeggarBodyLayer,
+      this.thiefContainer,
       this.sillForegroundLayer,
-      this.bubbleLayer,
+      this.ticketLayer,
       this.patienceBarsLayer,
       this.matchHaloLayer,
       this.magnetOverlay,
@@ -120,7 +107,6 @@ export class UpperStreetView {
       this.coinPulseLayer,
       this.thiefLinkLayer,
       this.coinLayer,
-      this.thiefContainer,
     );
     this.buildAwningValance();
     this.buildThiefWidget();
@@ -131,9 +117,10 @@ export class UpperStreetView {
     const bgTex = this.atlases.getCraftBackdrop('bg_upper_street');
     if (bgTex) {
       const sp = new Sprite(bgTex);
+      sp.anchor.set(0, 0);
       sp.position.set(0, UPPER_TOP_Y);
       sp.width = 750;
-      sp.height = UPPER_HEIGHT;
+      sp.height = 258;
       this.view.addChild(sp);
     } else {
       const bg = new Graphics();
@@ -141,38 +128,41 @@ export class UpperStreetView {
       this.view.addChild(bg);
     }
 
-    // Clip standing wool customers cleanly behind the wooden window sill (zero feet poking below Y=274!)
+    // Clip standing wool customers cleanly behind the wooden window sill (`Y = 328`)
     const bodyMask = new Graphics();
-    bodyMask.rect(0, UPPER_TOP_Y, 750, 274 - UPPER_TOP_Y).fill({ color: 0xffffff });
+    bodyMask.rect(0, UPPER_TOP_Y, 750, 328 - UPPER_TOP_Y).fill({ color: 0xffffff });
     this.view.addChild(bodyMask);
     this.customerBodyLayer.mask = bodyMask;
 
     const beggarBodyMask = new Graphics();
-    beggarBodyMask.rect(0, UPPER_TOP_Y, 750, 274 - UPPER_TOP_Y).fill({ color: 0xffffff });
+    beggarBodyMask.rect(0, UPPER_TOP_Y, 750, 328 - UPPER_TOP_Y).fill({ color: 0xffffff });
     this.view.addChild(beggarBodyMask);
     this.fleeingBeggarBodyLayer.mask = beggarBodyMask;
   }
 
-  /** Foreground wooden window sill ledge (Y: 270..308) tucked cleanly in front of customer lower bodies */
+  /** Thick 3D wooden window sill ledge (`Y: 326..356`) tucked cleanly in front of customer waists */
   private buildSillForeground(): void {
     const g = new Graphics();
-    // Top sill horizontal wood ledge catching warm light
-    g.rect(0, 270, 750, 12).fill({ color: 0xc29563 }).stroke({ color: 0x4b2f1c, width: 1.8 });
-    // Vertical-plank wooden front fascia (matching Home Screen counter!)
-    g.rect(0, 282, 750, 26).fill({ color: 0x8f6239 });
-    for (let x = 24; x < 750; x += 28) {
-      g.moveTo(x, 282).lineTo(x, 308).stroke({ color: 0x5c3b20, width: 1.5, alpha: 0.55 });
+    // Subtle dark shadow cast under customer torsos onto top sill
+    g.rect(0, 324, 750, 4).fill({ color: 0x160d08, alpha: 0.32 });
+    // Top warm oak window sill plane catching golden tungsten light (`Y: 326..340`)
+    g.rect(0, 326, 750, 14).fill({ color: 0xbd8d5a });
+    g.rect(0, 327, 750, 3).fill({ color: 0xe3be91, alpha: 0.52 });
+    // Thick dark-walnut front wood lip (`Y: 340..356`)
+    g.rect(0, 340, 750, 16).fill({ color: 0x7b4f2b });
+    for (let x = 22; x < 750; x += 34) {
+      g.moveTo(x, 340).lineTo(x, 356).stroke({ color: 0x4b2f1c, width: 1.4, alpha: 0.48 });
     }
-    g.moveTo(0, 307).lineTo(750, 307).stroke({ color: CRAFT_PALETTE.espresso, width: 2 });
+    g.moveTo(0, 340).lineTo(750, 340).stroke({ color: 0x4b2f1c, width: 1.6 });
+    g.moveTo(0, 355).lineTo(750, 355).stroke({ color: 0x1f1108, width: 2.2 });
     this.sillForegroundLayer.addChild(g);
   }
 
-  /** Signature Home-Screen Red-and-Cream Striped Woven Fabric Awning along Y: 78..116 */
+  /** Red-and-Cream Striped Woven Fabric Awning (`Y: 76..118`) + horizontal wooden clothespin crossbar (`Y: 118..126`) */
   private buildAwningValance(): void {
     const awningLayer = new Container();
-    // Subtle awning drop shadow onto brick alley behind
     const sh = new Graphics();
-    sh.rect(0, UPPER_TOP_Y + 34, 750, 10).fill({ color: 0x160d08, alpha: 0.34 });
+    sh.rect(0, UPPER_TOP_Y + 38, 750, 10).fill({ color: 0x160d08, alpha: 0.3 });
     awningLayer.addChild(sh);
 
     const awningTex = this.atlases.getCraftSprite('ui_awning_trim');
@@ -183,51 +173,49 @@ export class UpperStreetView {
         sp.anchor.set(0, 0);
         sp.position.set(x, UPPER_TOP_Y - 4);
         sp.width = tileW;
-        sp.height = 46;
+        sp.height = 48;
         awningLayer.addChild(sp);
       }
     } else {
       const strip = new Graphics();
       const sw = 30;
       for (let i = 0; i < 25; i++) {
-        strip.rect(i * sw, UPPER_TOP_Y, sw, 36).fill({ color: i % 2 === 0 ? 0xb5483a : 0xf4ece0 });
+        strip.rect(i * sw, UPPER_TOP_Y, sw, 38).fill({ color: i % 2 === 0 ? 0xb5483a : 0xf4ece0 });
       }
       awningLayer.addChild(strip);
     }
 
-    // Dark-walnut horizontal ticket rail right below awning where wooden clothespins clip!
+    // Horizontal dark-walnut clothespin crossbar (`Y: 118..126`) spanning between the terracotta brick pillars
     const rail = new Graphics();
-    rail.rect(0, UPPER_TOP_Y + 34, 750, 7).fill({ color: 0x3b2416 }).stroke({ color: 0x1e1109, width: 1.2 });
-    rail.rect(0, UPPER_TOP_Y + 35, 750, 2).fill({ color: 0x8f6239, alpha: 0.6 });
+    rail.rect(42, UPPER_TOP_Y + 42, 666, 8).fill({ color: 0x4a2e1a }).stroke({ color: 0x211209, width: 1.4 });
+    rail.rect(44, UPPER_TOP_Y + 43, 662, 2.2).fill({ color: 0x9c6e42, alpha: 0.65 });
     awningLayer.addChild(rail);
 
-    const idx = this.view.getChildIndex(this.bubbleLayer);
+    const idx = this.view.getChildIndex(this.ticketLayer);
     this.view.addChildAt(awningLayer, idx);
   }
 
   private bindPersistentHitLayers(): void {
-    // 1. Customer window hit layer (checks fleeing Beggar dynamic X FIRST, then customer slot)
+    // 1. Customer window hit layer (Fleeing Beggar first, then customer/ticket slot)
     const hit = new Container();
     const hitFill = new Graphics();
-    hitFill.rect(0, UPPER_TOP_Y + 14, 750, 180).fill({ color: 0xffffff, alpha: 0.001 });
+    hitFill.rect(0, UPPER_TOP_Y + 24, 750, 224).fill({ color: 0xffffff, alpha: 0.001 });
     hit.addChild(hitFill);
-    hit.hitArea = new Rectangle(0, UPPER_TOP_Y + 14, 750, 180);
+    hit.hitArea = new Rectangle(0, UPPER_TOP_Y + 24, 750, 224);
     hit.eventMode = 'static';
     hit.cursor = 'pointer';
     hit.on('pointerdown', (ev) => {
       const local = this.view.toLocal(ev.global);
-      // Priority 1: Check ANY roaming fleeing Beggar along the sill!
       for (let i = 0; i < this.lastCustomersSnapshot.length; i++) {
         const cust = this.lastCustomersSnapshot[i];
         if (!cust || cust.phase !== 'BEGGAR_FLEEING') continue;
-        const bx = Math.round(48 + cust.lateralX * 654);
-        if (Math.abs(local.x - bx) <= 68 && local.y >= UPPER_TOP_Y + 20 && local.y <= 284) {
+        const bx = Math.round(54 + cust.lateralX * 642);
+        if (Math.abs(local.x - bx) <= 72 && local.y >= UPPER_TOP_Y + 40 && local.y <= 336) {
           this.callbacks.onBonkBeggar(i);
           return;
         }
       }
 
-      // Priority 2: Standard customer slot quick-serve tap
       const count = this.lastCustomersSnapshot.length;
       if (count <= 0) return;
       const slotIdx = this.findSlotAtScreenPos(count, local.x, local.y);
@@ -243,12 +231,12 @@ export class UpperStreetView {
     const insertIdx = this.view.getChildIndex(this.fleeingBeggarLayer);
     this.view.addChildAt(hit, insertIdx);
 
-    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 262..314`, enlarged 52px mobile thumb strip!)
+    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 310..362`, generous 52px mobile thumb strip!)
     const swipeHit = new Container();
     const swipeFill = new Graphics();
-    swipeFill.rect(0, 262, 750, 52).fill({ color: 0xffffff, alpha: 0.001 });
+    swipeFill.rect(0, 310, 750, 52).fill({ color: 0xffffff, alpha: 0.001 });
     swipeHit.addChild(swipeFill);
-    swipeHit.hitArea = new Rectangle(0, 262, 750, 52);
+    swipeHit.hitArea = new Rectangle(0, 310, 750, 52);
     swipeHit.eventMode = 'static';
     swipeHit.cursor = 'pointer';
     swipeHit.on('pointerdown', () => this.callbacks.onSwipeCoins());
@@ -259,95 +247,63 @@ export class UpperStreetView {
     this.view.addChildAt(swipeHit, coinIdx);
   }
 
-  /** Left Brick-Pillar Creeping Corner Thief Wanted Plaque (`X: 74, Y: 214`, compact `136×124` so Slot 0 customer face stays clear) */
+  /**
+   * Left Brick-Pillar Peeking Wool Thief (`char_thief`) — matching `v7_option_a_appliance_bay.jpg` 1:1!
+   * Zero bulky white UI card: the actual needle-felted striped burglar leans out from the brick pillar toward the coins!
+   */
   private buildThiefWidget(): void {
-    this.thiefContainer.position.set(74, 214);
+    this.thiefContainer.position.set(86, 336);
     this.thiefContainer.visible = false;
     this.thiefContainer.eventMode = 'static';
     this.thiefContainer.cursor = 'pointer';
-    this.thiefContainer.hitArea = new Rectangle(-68, -62, 136, 124);
+    this.thiefContainer.hitArea = new Rectangle(-60, -148, 128, 152);
     this.thiefContainer.on('pointerdown', (ev) => {
       ev.stopPropagation();
       this.callbacks.onWhackThief();
     });
 
-    const shadow = new Graphics();
-    shadow.roundRect(-66, -58, 136, 124, 14).fill({ color: 0x160d08, alpha: 0.48 });
-    this.thiefContainer.addChild(shadow);
-
-    const slice = createCraftNineSlice('ui_btn_linen', 136, 124, 0.2);
-    if (slice) {
-      slice.position.set(-68, -62);
-      this.thiefContainer.addChild(slice);
-      const border = new Graphics();
-      border.roundRect(-68, -62, 136, 124, 14).stroke({ color: 0xb91c1c, width: 3.2 });
-      this.thiefContainer.addChild(border);
-    } else {
-      const badge = new Graphics();
-      badge
-        .roundRect(-68, -62, 136, 124, 14)
-        .fill({ color: CRAFT_PALETTE.linen, alpha: 0.98 })
-        .stroke({ color: 0xb91c1c, width: 3.4 });
-      drawDashedRect(badge, -62, -56, 124, 112, 0xd97706, 5, 4, 1.4);
-      this.thiefContainer.addChild(badge);
-    }
-
-    // Top crimson Wanted banner
-    const topTag = new Graphics();
-    topTag
-      .roundRect(-58, -56, 116, 21, 6)
-      .fill({ color: 0xb91c1c })
-      .stroke({ color: 0xfef08a, width: 1.4 });
-    this.thiefContainer.addChild(topTag);
-
-    const topTxt = new Text({
-      text: '摸金贼偷钱中!',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 12,
-        fontWeight: '900',
-        fill: 0xfef9c3,
-      },
-    });
-    topTxt.anchor.set(0.5);
-    topTxt.position.set(0, -45.5);
-    fitTextWidth(topTxt, 108);
-    this.thiefContainer.addChild(topTxt);
-
     const thiefTex =
       this.atlases.getCraftSprite('char_thief') ?? this.atlases.getCraftSprite('portrait_thief');
     if (thiefTex) {
       const sp = new Sprite(thiefTex);
-      sp.anchor.set(0.5);
-      sp.position.set(0, -6);
-      sp.width = 56;
-      sp.height = 60;
+      sp.anchor.set(0.5, 0.88);
+      const ratio = thiefTex.width / Math.max(1, thiefTex.height);
+      sp.height = 140;
+      sp.width = Math.round(140 * ratio);
+      sp.position.set(0, 4);
       this.thiefContainer.addChild(sp);
     }
 
-    this.thiefContainer.addChild(this.thiefRing);
-
-    // Bottom bold crimson action pill
-    const actPill = new Graphics();
-    actPill
-      .roundRect(-58, 35, 116, 22, 7)
-      .fill({ color: 0xb91c1c })
-      .stroke({ color: 0xfef08a, width: 1.6 });
-    this.thiefContainer.addChild(actPill);
-
+    // Compact tilted kraft hangtag above thief's black knit beanie (`拍小偷 ×3`)
+    const tagBox = new Container();
+    tagBox.position.set(6, -130);
+    tagBox.rotation = -0.06;
+    const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
+    if (tagTex) {
+      const tsp = new Sprite(tagTex);
+      tsp.anchor.set(0.5);
+      tsp.width = 96;
+      tsp.height = 40;
+      tagBox.addChild(tsp);
+    } else {
+      const bg = new Graphics();
+      bg.roundRect(-44, -16, 88, 32, 6).fill({ color: CRAFT_PALETTE.kraft }).stroke({ color: 0xb91c1c, width: 2 });
+      tagBox.addChild(bg);
+    }
     this.thiefHpText = new Text({
-      text: '点我拍飞 (3/3)',
+      text: '拍小偷 ×3',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: '900',
-        fill: 0xfef9c3,
+        fill: 0x991b1b,
       },
     });
     this.thiefHpText.anchor.set(0.5);
-    this.thiefHpText.position.set(0, 46);
-    fitTextWidth(this.thiefHpText, 108);
-    this.thiefContainer.addChild(this.thiefHpText);
+    this.thiefHpText.position.set(4, 0);
+    fitTextWidth(this.thiefHpText, 76);
+    tagBox.addChild(this.thiefHpText);
+    this.thiefContainer.addChild(tagBox, this.thiefRing);
   }
 
   public getCustomerSlotBounds(
@@ -355,16 +311,16 @@ export class UpperStreetView {
     slotIndex: number,
   ): { x: number; y: number; w: number; h: number } {
     const count = Math.max(1, slotCount);
-    const padX = 24;
-    const gap = 12;
+    const padX = 52;
+    const gap = 10;
     const cardW = Math.floor((750 - padX * 2 - gap * (count - 1)) / count);
     const x = padX + slotIndex * (cardW + gap);
-    return { x, y: 112, w: cardW, h: 158 };
+    return { x, y: 124, w: cardW, h: 204 };
   }
 
   public getCustomerCardCenter(slotCount: number, slotIndex: number): { x: number; y: number } {
     const b = this.getCustomerSlotBounds(slotCount, slotIndex);
-    return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    return { x: b.x + b.w / 2, y: 244 };
   }
 
   public findSlotAtScreenPos(slotCount: number, sx: number, sy: number): number | null {
@@ -383,16 +339,16 @@ export class UpperStreetView {
     if (slotIndex === null) return;
     const b = this.getCustomerSlotBounds(slotCount, slotIndex);
     this.magnetOverlay
-      .roundRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 14)
-      .fill({ color: 0xfde047, alpha: 0.16 })
-      .stroke({ color: 0xfde047, width: 4 });
+      .roundRect(b.x, b.y, b.w, b.h, 14)
+      .fill({ color: 0xfde047, alpha: 0.14 })
+      .stroke({ color: 0xfde047, width: 3.5 });
   }
 
   public sync(state: StageState, dt = 0.016): void {
     this.animClock += dt;
     this.lastCustomersSnapshot = state.customers;
 
-    // 1. Left-Pillar Creeping Thief Wanted plaque, hit-recoil shake, 5.2s steal bar & animated dashed line to target coins!
+    // 1. Left-Pillar Peeking Wool Thief + animated dashed steal-reach line to sill coins
     this.thiefLinkLayer.clear();
     this.thiefContainer.visible = state.thief.active;
     if (state.thief.active) {
@@ -406,27 +362,27 @@ export class UpperStreetView {
 
       const recoilX = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 90) * 10 : 0;
       const recoilY = this.thiefShakeTimer > 0 ? Math.cos(this.animClock * 75) * 6 : 0;
-      this.thiefContainer.x = 74 + Math.sin(this.animClock * 9) * 4 + recoilX;
-      this.thiefContainer.y = 214 + Math.sin(this.animClock * 13) * 2.5 + recoilY;
+      this.thiefContainer.x = 84 + Math.sin(this.animClock * 7) * 5 + recoilX;
+      this.thiefContainer.y = 336 + Math.sin(this.animClock * 11) * 2 + recoilY;
       this.thiefContainer.rotation = this.thiefShakeTimer > 0 ? Math.sin(this.animClock * 70) * 0.14 : 0;
 
-      this.thiefHpText.text = `点我拍飞 (${state.thief.hp}/${state.thief.maxHp})`;
-      fitTextWidth(this.thiefHpText, 108);
+      this.thiefHpText.text = `拍小偷 ×${state.thief.hp}`;
+      fitTextWidth(this.thiefHpText, 76);
+
       this.thiefRing.clear();
       const ratio = Math.max(0, Math.min(1, state.thief.stealTimer / 5.2));
-      this.thiefRing.roundRect(-54, 24, 108, 8, 4).fill({ color: 0xd4c7af });
+      this.thiefRing.roundRect(-36, -106, 72, 7, 3.5).fill({ color: 0x2b1708, alpha: 0.8 });
       this.thiefRing
-        .roundRect(-54, 24, Math.max(5, 108 * ratio), 8, 4)
-        .fill({ color: ratio > 0.35 ? 0xd97706 : 0xb91c1c });
+        .roundRect(-35, -105, Math.max(4, 70 * ratio), 5, 2.5)
+        .fill({ color: ratio > 0.35 ? 0xf59e0b : 0xef4444 });
 
-      // Animated dashed crimson-and-yellow steal-reach line pointing from Thief to targeted coin pile!
       const targetPile =
         state.coinPiles.find((p) => p.id === state.thief.targetCoinId) ?? state.coinPiles[0];
       if (targetPile) {
-        const sx = this.thiefContainer.x + 56;
-        const sy = this.thiefContainer.y + 18;
-        const tx = Math.round(76 + targetPile.xRatio * 598);
-        const ty = 286;
+        const sx = this.thiefContainer.x + 38;
+        const sy = 312;
+        const tx = Math.round(92 + targetPile.xRatio * 566);
+        const ty = 332;
         const dx = tx - sx;
         const dy = ty - sy;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -438,14 +394,14 @@ export class UpperStreetView {
           const y1 = sy + (dy * d) / dist;
           const x2 = sx + (dx * dEnd) / dist;
           const y2 = sy + (dy * dEnd) / dist;
-          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xb91c1c, width: 5, alpha: 0.92 });
-          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xfde047, width: 2.2, alpha: 0.95 });
+          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xb91c1c, width: 4.5, alpha: 0.9 });
+          this.thiefLinkLayer.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: 0xfde047, width: 2, alpha: 0.95 });
         }
         const dangerPulse = 0.45 + 0.55 * Math.abs(Math.sin(this.animClock * 11));
         this.thiefLinkLayer
-          .circle(tx, ty, 30 + dangerPulse * 7)
-          .fill({ color: 0xb91c1c, alpha: 0.22 * dangerPulse })
-          .stroke({ color: 0xef4444, width: 3.4, alpha: dangerPulse });
+          .circle(tx, ty, 28 + dangerPulse * 6)
+          .fill({ color: 0xb91c1c, alpha: 0.2 * dangerPulse })
+          .stroke({ color: 0xef4444, width: 3, alpha: dangerPulse });
       }
     } else {
       this.thiefLastHp = -1;
@@ -455,7 +411,7 @@ export class UpperStreetView {
 
     const slotCount = state.customers.length;
 
-    // 2. Live golden target glow for customers matching the packaged/active wrap
+    // 2. Subtle warm golden glow on matching hanging kraft order tickets when ready wrap is held
     const activeWrap =
       state.workbench.activeWrap ??
       state.workbench.stagingSlots[0] ??
@@ -463,32 +419,37 @@ export class UpperStreetView {
     const match = findMatchingCustomerSlots(state.customers, activeWrap);
 
     this.matchHaloLayer.clear();
-    const pulse = 0.65 + 0.35 * Math.sin(this.animClock * 8);
-    for (const sIdx of match.exactSlots) {
-      const cust = state.customers[sIdx];
-      if (!cust || cust.phase !== 'WAITING') continue;
-      const b = this.getCustomerSlotBounds(slotCount, sIdx);
-      const isPrimary = sIdx === match.bestServeSlot;
-      this.matchHaloLayer
-        .roundRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 15)
-        .stroke({
-          color: 0xf5c542,
-          width: isPrimary ? 4.5 : 3,
-          alpha: isPrimary ? pulse : 0.6,
-        });
+    if (activeWrap && activeWrap.rolled && !activeWrap.burned) {
+      const pulse = 0.6 + 0.4 * Math.sin(this.animClock * 8);
+      for (const sIdx of match.exactSlots) {
+        const cust = state.customers[sIdx];
+        if (!cust || cust.phase !== 'WAITING') continue;
+        const b = this.getCustomerSlotBounds(slotCount, sIdx);
+        const ticketW = Math.min(176, b.w - 8);
+        const ticketX = b.x + Math.round((b.w - ticketW) / 2);
+        const isPrimary = sIdx === match.bestServeSlot;
+        this.matchHaloLayer
+          .roundRect(ticketX - 3, 127, ticketW + 6, 90, 10)
+          .stroke({
+            color: 0xf5c542,
+            width: isPrimary ? 3.8 : 2.5,
+            alpha: isPrimary ? pulse : 0.55,
+          });
+      }
     }
 
-    // 3. Smooth patience bars drawn neatly along the bottom stitched seam of each clothespin kraft ticket
+    // 3. Hand-drawn espresso-outlined patience bars along the bottom of each hanging kraft ticket
     this.patienceBarsLayer.clear();
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
       if (!cust || cust.phase === 'BEGGAR_FLEEING') continue;
       const b = this.getCustomerSlotBounds(slotCount, i);
+      const ticketW = Math.min(176, b.w - 8);
+      const ticketX = b.x + Math.round((b.w - ticketW) / 2);
+      const barX = ticketX + 12;
+      const barY = 199;
+      const barW = ticketW - 24;
       const ratio = Math.max(0, Math.min(1, cust.patience / Math.max(1, cust.maxPatience)));
-      const bubbleX = b.x + 56;
-      const bubbleW = Math.max(88, b.w - 60);
-      const barW = bubbleW - 18;
-      const barY = b.y + 136;
       const barColor =
         cust.patienceFreezeTimer > 0
           ? 0xec4899
@@ -497,15 +458,17 @@ export class UpperStreetView {
             : ratio > 0.2
               ? 0xc98b2c
               : 0xb91c1c;
+
       this.patienceBarsLayer
-        .roundRect(bubbleX + 9, barY, barW, 8, 4)
-        .fill({ color: 0x4b2f1c, alpha: 0.72 });
+        .roundRect(barX, barY, barW, 9, 4.5)
+        .fill({ color: 0xf4e8d2, alpha: 0.92 })
+        .stroke({ color: 0x4b2f1c, width: 1.5 });
       this.patienceBarsLayer
-        .roundRect(bubbleX + 9, barY, Math.max(4, barW * ratio), 8, 4)
+        .roundRect(barX + 1.5, barY + 1.5, Math.max(4, (barW - 3) * ratio), 6, 3)
         .fill({ color: barColor });
     }
 
-    // 3b. Live 60FPS wool customer breathing, tremble & felted mood VFX bobbing!
+    // 4. Live 60FPS wool customer gentle breathing & expressive motion
     for (const anim of this.slotAnims) {
       if (anim.charSprite.destroyed) continue;
       const t = this.animClock;
@@ -519,10 +482,13 @@ export class UpperStreetView {
         anim.charSprite.y = anim.baseY - bounce;
         anim.charSprite.scale.set(anim.baseScaleX * 1.03, anim.baseScaleY * 1.03);
       } else {
-        const breath = Math.sin(t * 3.2 + anim.slotIdx * 1.7);
+        const breath = Math.sin(t * 3.0 + anim.slotIdx * 1.7);
         anim.charSprite.x = anim.baseX;
-        anim.charSprite.y = anim.baseY - breath * 1.5;
-        anim.charSprite.scale.set(anim.baseScaleX * (1 - breath * 0.015), anim.baseScaleY * (1 + breath * 0.02));
+        anim.charSprite.y = anim.baseY - breath * 1.6;
+        anim.charSprite.scale.set(
+          anim.baseScaleX * (1 - breath * 0.014),
+          anim.baseScaleY * (1 + breath * 0.018),
+        );
       }
       if (anim.fxSprite && !anim.fxSprite.destroyed) {
         anim.fxSprite.y = anim.fxBaseY - Math.sin(t * 7 + anim.slotIdx) * 4;
@@ -530,19 +496,19 @@ export class UpperStreetView {
       }
     }
 
-    // 4. Roaming Lateral Dine-and-Dash Beggar rendered smoothly every frame!
+    // 5. Roaming lateral dine-and-dash Beggar
     this.renderFleeingBeggars(state);
 
-    // 5. Closing <= 10s coin shimmer warning rings on wooden sill!
+    // 6. Closing <= 10s coin shimmer warning rings on wooden sill
     this.coinPulseLayer.clear();
     if (state.remainingSec <= 10 && state.mode !== 'endless' && state.coinPiles.length > 0) {
       const warnPulse = 0.4 + 0.6 * Math.abs(Math.sin(this.animClock * 12));
       for (const pile of state.coinPiles) {
-        const cx = Math.round(76 + pile.xRatio * 598);
+        const cx = Math.round(92 + pile.xRatio * 566);
         this.coinPulseLayer
-          .circle(cx, 286, 30 + warnPulse * 6)
+          .circle(cx, 333, 28 + warnPulse * 5)
           .fill({ color: 0xfde047, alpha: 0.22 * warnPulse })
-          .stroke({ color: 0xf59e0b, width: 3, alpha: warnPulse });
+          .stroke({ color: 0xf59e0b, width: 2.8, alpha: warnPulse });
       }
     }
 
@@ -564,34 +530,60 @@ export class UpperStreetView {
     this.lastRenderDigest = digest;
 
     this.customerBodyLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
-    this.bubbleLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
+    this.ticketLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.coinLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.slotAnims = [];
 
-    // V7 Hall Guard visual presence: Red-Fez Old Man stands guard at the right corner of the counter sill!
+    // Hall Guard Old Man peeking at right sill corner (`state.oldManDuty === 'HALL_GUARD'`) — tap to cycle post!
     if (state.oldManDuty === 'HALL_GUARD') {
+      const guardWrap = new Container();
+      guardWrap.position.set(688, 344);
+      guardWrap.eventMode = 'static';
+      guardWrap.cursor = 'pointer';
+      guardWrap.hitArea = new Rectangle(-56, -138, 112, 140);
+      guardWrap.on('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.callbacks.onCycleOldManDuty?.();
+      });
       const omTex =
         this.atlases.getCraftSprite('char_oldman_idle') ?? this.atlases.getCraftSprite('char_oldman');
       if (omTex) {
         const gsp = new Sprite(omTex);
-        gsp.anchor.set(0.5, 0.85);
-        gsp.height = 108;
-        gsp.width = Math.round((108 * omTex.width) / Math.max(1, omTex.height));
-        gsp.position.set(708, 286);
-        this.customerBodyLayer.addChild(gsp);
+        gsp.anchor.set(0.5, 0.86);
+        gsp.height = 132;
+        gsp.width = Math.round((132 * omTex.width) / Math.max(1, omTex.height));
+        guardWrap.addChild(gsp);
       }
-      const badge = new Graphics();
-      badge
-        .roundRect(668, 242, 74, 24, 6)
-        .fill({ color: 0xfacc15 })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+      this.customerBodyLayer.addChild(guardWrap);
+
+      // Stitched cream-linen `驻守` plaque pinned right above Old Man's shoulder
+      const pin = new Container();
+      pin.position.set(648, 224);
+      pin.eventMode = 'static';
+      pin.cursor = 'pointer';
+      pin.on('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.callbacks.onCycleOldManDuty?.();
+      });
+      const slice = createCraftNineSlice('ui_btn_linen', 74, 30, 0.24);
+      if (slice) {
+        pin.addChild(slice);
+      } else {
+        const bg = new Graphics();
+        bg.roundRect(0, 0, 74, 30, 7)
+          .fill({ color: CRAFT_PALETTE.linen })
+          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+        pin.addChild(bg);
+      }
       const bTxt = new Text({
         text: '驻守防盗',
         style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
       });
       bTxt.anchor.set(0.5);
-      bTxt.position.set(705, 254);
-      this.bubbleLayer.addChild(badge, bTxt);
+      bTxt.position.set(37, 15);
+      fitTextWidth(bTxt, 62);
+      pin.addChild(bTxt);
+      this.ticketLayer.addChild(pin);
     }
 
     for (let i = 0; i < slotCount; i++) {
@@ -607,97 +599,99 @@ export class UpperStreetView {
               ? 45
               : 25
           : 0;
-      this.renderStandingCustomerAndBubble(cust, slotCount, isGoldenTarget, freshBonusPct);
+      this.renderCustomerAndClothespinTicket(cust, slotCount, isGoldenTarget, freshBonusPct);
     }
 
-    // 6. Antique hand-stamped brass coin stacks (`prop_coins`) physically scattered on wooden sill (`Y: 286`)
+    // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 332`) — zero opaque white boxes!
     const coinTex = this.atlases.getCraftSprite('prop_coins');
     for (const pile of state.coinPiles) {
-      const cx = Math.round(76 + pile.xRatio * 598);
-      const cy = 286;
+      const cx = Math.round(92 + pile.xRatio * 566);
+      const cy = 332;
       const pNode = new Container();
       pNode.position.set(cx, cy);
       pNode.eventMode = 'static';
       pNode.cursor = 'pointer';
+      pNode.hitArea = new Rectangle(-30, -28, 60, 52);
       pNode.on('pointerdown', (ev) => {
         ev.stopPropagation();
         this.callbacks.onSwipeCoins(pile.id);
       });
 
+      const sh = new Graphics();
+      sh.ellipse(0, 10, 24, 7).fill({ color: 0x160d08, alpha: 0.36 });
+      pNode.addChild(sh);
+
       if (coinTex) {
         const sp = new Sprite(coinTex);
         sp.anchor.set(0.5);
-        sp.width = 48;
-        sp.height = 48;
+        sp.width = 50;
+        sp.height = 50;
+        sp.position.set(0, -4);
         pNode.addChild(sp);
       }
-
-      const tag = new Graphics();
-      tag
-        .roundRect(-24, -1, 48, 20, 6)
-        .fill({ color: CRAFT_PALETTE.linen })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
-      pNode.addChild(tag);
 
       const amt = new Text({
         text: `+${pile.amount}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 13,
+          fontSize: 12,
           fontWeight: '900',
-          fill: CRAFT_PALETTE.espresso,
+          fill: 0xfef3c7,
+          stroke: { color: 0x2b1708, width: 3 },
         },
       });
       amt.anchor.set(0.5);
-      amt.position.set(0, 9);
+      amt.position.set(0, 14);
       pNode.addChild(amt);
       this.coinLayer.addChild(pNode);
     }
   }
 
-  /** Step 22: Renders roaming dine-and-dash Beggar scurrying horizontally behind the wooden sill */
   private renderFleeingBeggars(state: StageState): void {
     this.fleeingBeggarBodyLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fleeingBeggarLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
     for (const cust of state.customers) {
       if (!cust || cust.phase !== 'BEGGAR_FLEEING') continue;
-      const bx = Math.round(48 + cust.lateralX * 654);
+      const bx = Math.round(54 + cust.lateralX * 642);
       const hop = Math.abs(Math.sin(this.animClock * 18)) * 9;
       const goingLeft = cust.exitX < 0.5;
 
-      // Body rendered behind the wooden sill (masked cleanly at Y=274)
       const bTex = this.atlases.getCraftSprite('char_beggar') ?? this.atlases.getCraftSprite('char_oldman');
       if (bTex) {
         const sp = new Sprite(bTex);
         sp.anchor.set(0.5, 0.85);
         const ratio = bTex.width / Math.max(1, bTex.height);
-        sp.height = 124;
-        sp.width = Math.round(124 * ratio);
+        sp.height = 142;
+        sp.width = Math.round(142 * ratio);
         if (goingLeft) sp.scale.x *= -1;
-        sp.position.set(bx, 292 - hop);
+        sp.position.set(bx, 344 - hop);
         this.fleeingBeggarBodyLayer.addChild(sp);
       }
 
-      // Comic tap-bonk pill floating crisply above fleeing beggar's head
+      // Compact tilted kraft tag above fleeing beggar
       const node = new Container();
-      node.position.set(bx, 156 - hop);
-
-      const pill = new Graphics();
-      pill
-        .roundRect(-54, -17, 108, 34, 9)
-        .fill({ color: 0xfacc15 })
-        .stroke({ color: 0xb91c1c, width: 2.6 });
-      node.addChild(pill);
+      node.position.set(bx, 188 - hop);
+      const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
+      if (tagTex) {
+        const tsp = new Sprite(tagTex);
+        tsp.anchor.set(0.5);
+        tsp.width = 104;
+        tsp.height = 40;
+        node.addChild(tsp);
+      } else {
+        const pill = new Graphics();
+        pill.roundRect(-48, -16, 96, 32, 7).fill({ color: 0xfacc15 }).stroke({ color: 0xb91c1c, width: 2 });
+        node.addChild(pill);
+      }
 
       const txt = new Text({
-        text: `敲头! ${cust.bonksDone}/${cust.bonksNeeded}`,
-        style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: 0x991b1b },
+        text: `敲头 ${cust.bonksDone}/${cust.bonksNeeded}`,
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0x991b1b },
       });
       txt.anchor.set(0.5);
-      txt.position.set(0, 0);
+      txt.position.set(4, 0);
       node.addChild(txt);
-
       this.fleeingBeggarLayer.addChild(node);
     }
   }
@@ -740,16 +734,22 @@ export class UpperStreetView {
     return out;
   }
 
-  /** Standing half-body wool customer behind wooden sill + stitched cream-linen pictorial speech bubble */
-  private renderStandingCustomerAndBubble(
+  /**
+   * 1:1 with `v7_option_a_appliance_bay.jpg`:
+   * - Top (`Y: 128..214`): Horizontal crinkled kraft paper slip clipped to the wooden rod by a balsa clothespin,
+   *   displaying pure pictorial order icons & hand-drawn patience bar (ZERO inner white boxes!)
+   * - Bottom (`Y: 204..328`): Large 148px needle-felted wool customer standing behind the wooden sill (ZERO chest nameplate!)
+   */
+  private renderCustomerAndClothespinTicket(
     cust: CustomerSlotState,
     slotCount: number,
     isGoldenTarget: boolean,
     freshBonusPct = 0,
   ): void {
     const b = this.getCustomerSlotBounds(slotCount, cust.slotIndex);
+    const centerX = Math.round(b.x + b.w / 2);
 
-    // 1. Standing Needle-Felted Wool Character (lower body sits naturally BEHIND the wooden sill!)
+    // 1. Large Standing Half-Body Needle-Felted Wool Character (waist sits behind wooden sill Y=328!)
     const charKey = NPC_CHAR_KEY[cust.npcId] ?? 'char_cust_regular';
     const cTex = this.atlases.getCraftSprite(charKey);
     let charSp: Sprite | null = null;
@@ -757,14 +757,14 @@ export class UpperStreetView {
       const sp = new Sprite(cTex);
       sp.anchor.set(0.5, 0.85);
       const ratio = cTex.width / Math.max(1, cTex.height);
-      sp.height = 132;
-      sp.width = Math.round(132 * ratio);
-      sp.position.set(b.x + 31, 294);
+      sp.height = 148;
+      sp.width = Math.round(148 * ratio);
+      sp.position.set(centerX, 344);
       this.customerBodyLayer.addChild(sp);
       charSp = sp;
     }
 
-    // Needle-felted Mood VFX floating above the wool customer's head!
+    // Needle-felted Mood VFX floating gently beside the wool head
     let fxSprite: Sprite | null = null;
     const fxKey =
       cust.expression === 'ANGRY'
@@ -783,8 +783,8 @@ export class UpperStreetView {
         const fr = fTex.width / Math.max(1, fTex.height);
         fsp.height = fDim;
         fsp.width = Math.round(fDim * fr);
-        fsp.position.set(b.x + 28, 146);
-        this.bubbleLayer.addChild(fsp);
+        fsp.position.set(centerX + 46, 232);
+        this.ticketLayer.addChild(fsp);
         fxSprite = fsp;
       }
     }
@@ -797,218 +797,189 @@ export class UpperStreetView {
         baseScaleX: charSp.scale.x,
         baseScaleY: charSp.scale.y,
         fxSprite,
-        fxBaseY: 146,
+        fxBaseY: 232,
         expression: cust.expression,
         phase: cust.phase,
       });
     }
 
-    // Expressive small stitched nameplate tucked beside wool chest
-    const shortName = NPC_SHORT_NAME[cust.npcId] ?? cust.nameCn.slice(0, 3);
-    const moodTag =
-      cust.patienceFreezeTimer > 0
-        ? ' ♥'
+    // 2. Horizontal Crinkled Kraft Order Ticket clipped onto the top wooden rod (`Y: 128..214`)
+    const ticketW = Math.min(176, b.w - 8);
+    const ticketH = 86;
+    const ticketX = centerX - Math.round(ticketW / 2);
+    const ticketY = 128;
+
+    const ticket = new Container();
+    ticket.position.set(ticketX, ticketY);
+
+    // Subtle paper drop shadow onto street alley behind
+    const sh = new Graphics();
+    sh.roundRect(3, 5, ticketW, ticketH, 7).fill({ color: 0x160d08, alpha: 0.34 });
+    ticket.addChild(sh);
+
+    const kraftSlice = createCraftNineSlice('ui_btn_linen', ticketW, ticketH, 0.22);
+    if (kraftSlice) {
+      kraftSlice.tint = isGoldenTarget
+        ? 0xfff0c4
         : cust.expression === 'ANGRY'
-          ? ' 急!'
-          : cust.expression === 'SWEAT'
-            ? ' 催'
-            : isGoldenTarget
-              ? ' ✓'
-              : '';
-    const nameBadge = new Container();
-    nameBadge.position.set(b.x + 1, 246);
-    const nbBg = new Graphics();
-    nbBg
-      .roundRect(0, 0, 58, 22, 6)
-      .fill({ color: cust.expression === 'ANGRY' ? 0xfee2e2 : CRAFT_PALETTE.linen, alpha: 0.96 })
-      .stroke({ color: cust.expression === 'ANGRY' ? 0xb91c1c : CRAFT_PALETTE.espresso, width: 1.5 });
-    const nbTxt = new Text({
-      text: `${shortName}${moodTag}`,
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 11,
-        fontWeight: '900',
-        fill: cust.expression === 'ANGRY' ? 0xb91c1c : CRAFT_PALETTE.espresso,
-      },
-    });
-    nbTxt.anchor.set(0.5);
-    nbTxt.position.set(29, 11);
-    if (nbTxt.width > 54) nbTxt.scale.set(54 / nbTxt.width);
-    nameBadge.addChild(nbBg, nbTxt);
-    this.bubbleLayer.addChild(nameBadge);
-
-    // 2. V6 Real Clothespin Crinkled Kraft Order Ticket clipped onto the awning wooden rail!
-    const bubbleX = b.x + 56;
-    const bubbleY = b.y;
-    const bubbleW = Math.max(88, b.w - 60);
-    const bubbleH = 148;
-
-    const bubble = new Container();
-    bubble.position.set(bubbleX, bubbleY);
-
-    const ticketTex = this.atlases.getCraftSprite('ui_order_ticket');
-    if (ticketTex) {
-      const sh = new Graphics();
-      sh.roundRect(4, 14, bubbleW - 2, bubbleH - 10, 8).fill({ color: 0x160d08, alpha: 0.32 });
-      bubble.addChild(sh);
-
-      const tsp = new Sprite(ticketTex);
-      tsp.anchor.set(0, 0);
-      // Pin head reaches up to rail (y = -11), kraft sheet fills cleanly down to y = bubbleH
-      tsp.position.set(-2, -12);
-      tsp.width = bubbleW + 4;
-      tsp.height = bubbleH + 14;
-      if (isGoldenTarget) tsp.tint = 0xfff4cf;
-      else if (cust.expression === 'ANGRY') tsp.tint = 0xffdfd8;
-      else if (cust.isSultan) tsp.tint = 0xffeec2;
-      bubble.addChild(tsp);
-
-      if (isGoldenTarget || cust.expression === 'ANGRY') {
-        const ring = new Graphics();
-        ring
-          .roundRect(1, 10, bubbleW - 2, bubbleH - 10, 7)
-          .stroke({ color: isGoldenTarget ? 0xf5c542 : 0xb91c1c, width: 2.8 });
-        bubble.addChild(ring);
-      }
+          ? 0xffd8cf
+          : cust.isSultan
+            ? 0xffe8b5
+            : 0xe6cda3;
+      ticket.addChild(kraftSlice);
     } else {
-      const frame = new Graphics();
-      frame
-        .roundRect(0, 0, bubbleW, bubbleH, 12)
-        .fill({ color: isGoldenTarget ? 0xfcf2d6 : cust.isSultan ? 0xf4e6c4 : CRAFT_PALETTE.linen, alpha: 0.96 })
-        .stroke({
-          color: isGoldenTarget ? 0xd49622 : cust.isSultan ? 0x8b4513 : CRAFT_PALETTE.kraftEdge,
-          width: isGoldenTarget ? 3 : 2,
-        });
-      drawDashedRect(frame, 4, 4, bubbleW - 8, bubbleH - 8, CRAFT_PALETTE.stitchRed, 5, 4, 1.1);
-      bubble.addChild(frame);
+      const kBg = new Graphics();
+      kBg
+        .roundRect(0, 0, ticketW, ticketH, 7)
+        .fill({ color: 0xe2c79a })
+        .stroke({ color: 0x8f6b43, width: 1.5 });
+      ticket.addChild(kBg);
     }
 
-    const singleOrder = cust.items.length === 1;
-    cust.items.forEach((it, idx) => {
-      const rowH = singleOrder ? 106 : 51;
-      const y = singleOrder ? 24 : 24 + idx * 55;
-      const rowBg = new Graphics();
-      rowBg
-        .roundRect(7, y, bubbleW - 14, rowH, 7)
-        .fill({ color: it.fulfilled ? 0xdfe9d7 : 0xfbf5e6, alpha: 0.72 })
-        .stroke({ color: it.fulfilled ? CRAFT_PALETTE.sage : 0x9c7e54, width: 1.2, alpha: 0.7 });
-      bubble.addChild(rowBg);
+    // Tactile vertical balsa-wood clothespin clipped across the horizontal rod (`Y: -12..14`)
+    const pin = new Graphics();
+    pin.roundRect(ticketW / 2 - 6, -12, 12, 27, 2.5)
+      .fill({ color: 0xd6ab76 })
+      .stroke({ color: 0x5c3a1e, width: 1.3 });
+    pin.moveTo(ticketW / 2 - 5, 1).lineTo(ticketW / 2 + 5, 1).stroke({ color: 0x5c3a1e, width: 1.4 });
+    pin.rect(ticketW / 2 - 1.2, -10, 2.4, 23).fill({ color: 0x9c6e3c, alpha: 0.45 });
+    ticket.addChild(pin);
 
-      const mainTex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
-      if (mainTex) {
-        const sp = new Sprite(mainTex);
-        sp.anchor.set(0.5);
-        const dim = singleOrder ? 38 : 30;
-        sp.position.set(singleOrder ? 28 : 24, singleOrder ? y + 26 : y + rowH / 2);
-        sp.width = dim;
-        sp.height = dim;
-        bubble.addChild(sp);
-      }
-
-      if (it.fulfilled) {
-        const chk = new Graphics();
-        drawCraftIcon(chk, 'check', bubbleW - 22, y + rowH / 2, 18, CRAFT_PALETTE.sage);
-        bubble.addChild(chk);
-      }
-
-      const recipe = this.catalog.recipeById.get(it.recipeId);
-      const cleanName = (recipe?.name_cn ?? it.kind)
-        .replace('沙威玛', '卷')
-        .replace('经典纯肉卷', '纯肉卷')
-        .replace('传统黄瓜白酱卷', '黄瓜白酱')
-        .replace('薯条满载卷', '薯条卷')
-        .replace('石榴糖浆风味卷', '石榴卷')
-        .replace('焦香压烤卷', '压烤卷')
-        .replace('鲜切番茄洋葱融合卷', '鲜蔬卷')
-        .replace('熔岩拉丝芝士豪华卷', '芝士卷')
-        .replace('火山哈里萨爆辣卷', '火山辣卷')
-        .replace('黄金脆薯条盒', '薯条盒')
-        .replace('黄金脆薯条', '薯条盒')
-        .replace('冰镇盒装橙汁', '橙汁')
-        .replace('现打冰爽可乐', '冰可乐')
-        .replace('香脆中东炸克比', '炸克比')
-        .replace('蜜糖巴斯布萨甜点', '巴斯布萨')
-        .replace('香料扁豆热汤', '扁豆汤');
-
-      const modTokens = [
-        it.requiresGrill && !it.modifiers.includes('MOD_EXTRA_CRISPY') ? '烤' : '',
-        ...it.modifiers.map((m) => MOD_BADGE_COMPACT[m] ?? ''),
-      ].filter(Boolean);
-      const modStr = Array.from(new Set(modTokens)).join('');
-
-      const itemTxt = new Text({
-        text: modStr ? `${cleanName}(${modStr})` : cleanName,
-        style: {
-          fontFamily: CRAFT_FONT,
-          fontSize: singleOrder ? 14 : 12,
-          fontWeight: '900',
-          fill: it.fulfilled ? CRAFT_PALETTE.sage : CRAFT_PALETTE.espresso,
-        },
-      });
-      const textX = singleOrder ? 50 : 42;
-      itemTxt.position.set(textX, singleOrder ? y + 16 : y + 5);
-      const maxLabelW = Math.max(40, bubbleW - textX - (it.fulfilled ? 28 : 12));
-      if (itemTxt.width > maxLabelW) itemTxt.scale.set(maxLabelW / itemTxt.width);
-      bubble.addChild(itemTxt);
-
+    // 3. Pure Pictorial Order Icons directly on the kraft sheet (ZERO white vector sub-cards!)
+    const items = cust.items;
+    if (items.length === 1) {
+      const it = items[0]!;
       const ingIcons = this.getWrapIngredientIcons(it);
-      if (ingIcons.length > 0) {
-        const shown = ingIcons.slice(0, 5);
-        if (singleOrder) {
-          const availW = bubbleW - 22;
-          const step = Math.min(30, Math.floor(availW / Math.max(1, shown.length)));
-          const iconSize = Math.max(20, step - 3);
-          const totalW = shown.length * step - (step - iconSize);
-          const startX = Math.round((bubbleW - totalW) / 2 + iconSize / 2);
-          shown.forEach((iconKey, kIdx) => {
-            const iTex = this.atlases.getCraftSprite(iconKey);
-            if (!iTex) return;
-            const dotBg = new Graphics();
-            dotBg
-              .circle(startX + kIdx * step, y + 80, iconSize / 2 + 2)
-              .fill({ color: CRAFT_PALETTE.linen })
-              .stroke({ color: CRAFT_PALETTE.kraft, width: 1.1 });
-            bubble.addChild(dotBg);
-            const isp = new Sprite(iTex);
-            isp.anchor.set(0.5);
-            isp.position.set(startX + kIdx * step, y + 80);
-            isp.width = iconSize;
-            isp.height = iconSize;
-            bubble.addChild(isp);
-          });
-        } else {
-          const availW = Math.max(46, bubbleW - 50);
-          const step = Math.min(22, Math.floor(availW / Math.max(1, shown.length)));
-          const iconSize = Math.max(16, step - 2);
-          shown.forEach((iconKey, kIdx) => {
-            const iTex = this.atlases.getCraftSprite(iconKey);
-            if (!iTex) return;
-            const isp = new Sprite(iTex);
-            isp.anchor.set(0.5);
-            isp.position.set(42 + iconSize / 2 + kIdx * step, y + 38);
-            isp.width = iconSize;
-            isp.height = iconSize;
-            bubble.addChild(isp);
-          });
+      if (it.kind === 'wrap' && ingIcons.length > 0) {
+        // Left: Wrap icon (with `烤` / `×2` stamp if special), Right: compact row of filling icons
+        const wTex = this.atlases.getCraftSprite('food_wrap_sleeved');
+        if (wTex) {
+          const wsp = new Sprite(wTex);
+          wsp.anchor.set(0.5);
+          wsp.width = 44;
+          wsp.height = 44;
+          wsp.position.set(30, 38);
+          if (it.fulfilled) wsp.alpha = 0.45;
+          ticket.addChild(wsp);
+        }
+        this.drawWrapModifierStamp(ticket, it, 30, 38);
+
+        const shown = ingIcons.slice(0, 4);
+        const startX = 64;
+        const availW = ticketW - startX - 10;
+        const step = Math.min(28, Math.floor(availW / Math.max(1, shown.length)));
+        const iDim = Math.max(22, Math.min(28, step + 2));
+        shown.forEach((ik, idx) => {
+          const iTex = this.atlases.getCraftSprite(ik);
+          if (!iTex) return;
+          const isp = new Sprite(iTex);
+          isp.anchor.set(0.5);
+          isp.width = iDim;
+          isp.height = iDim;
+          isp.position.set(startX + Math.round(step / 2) + idx * step, 38);
+          if (it.fulfilled) isp.alpha = 0.45;
+          ticket.addChild(isp);
+        });
+      } else {
+        const tex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
+        if (tex) {
+          const sp = new Sprite(tex);
+          sp.anchor.set(0.5);
+          sp.width = 48;
+          sp.height = 48;
+          sp.position.set(ticketW / 2, 38);
+          if (it.fulfilled) sp.alpha = 0.45;
+          ticket.addChild(sp);
         }
       }
-    });
+      if (it.fulfilled) {
+        const chk = new Graphics();
+        drawCraftIcon(chk, 'check', ticketW - 22, 36, 20, CRAFT_PALETTE.sage);
+        ticket.addChild(chk);
+      }
+    } else {
+      // Multi-item combo order (e.g. Wrap + Fries + Drink — side-by-side icons just like the mockup!)
+      const shownItems = items.slice(0, 3);
+      const pad = 12;
+      const cellW = Math.floor((ticketW - pad * 2) / shownItems.length);
+      const iconDim = shownItems.length >= 3 ? 38 : 44;
 
-    this.bubbleLayer.addChild(bubble);
+      shownItems.forEach((it, idx) => {
+        const ix = pad + idx * cellW + Math.round(cellW / 2);
+        const iy = 38;
+        const tex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
+        if (tex) {
+          const sp = new Sprite(tex);
+          sp.anchor.set(0.5);
+          sp.width = iconDim;
+          sp.height = iconDim;
+          sp.position.set(ix, iy);
+          if (it.fulfilled) sp.alpha = 0.4;
+          ticket.addChild(sp);
+        }
+        if (it.kind === 'wrap') {
+          this.drawWrapModifierStamp(ticket, it, ix, iy);
+          // Show tiny filling pips along upper-right/bottom so player knows exact wrap recipe!
+          const ings = this.getWrapIngredientIcons(it).filter((k) => k !== 'food_meat').slice(0, 3);
+          ings.forEach((ik, kIdx) => {
+            const iTex = this.atlases.getCraftSprite(ik);
+            if (!iTex) return;
+            const isp = new Sprite(iTex);
+            isp.anchor.set(0.5);
+            isp.width = 16;
+            isp.height = 16;
+            isp.position.set(ix - 14 + kIdx * 14, iy + 21);
+            if (it.fulfilled) isp.alpha = 0.4;
+            ticket.addChild(isp);
+          });
+        }
+        if (it.fulfilled) {
+          const chk = new Graphics();
+          drawCraftIcon(chk, 'check', ix + 12, iy - 10, 16, CRAFT_PALETTE.sage);
+          ticket.addChild(chk);
+        }
+      });
+    }
 
-    // V5.1 Golden Freshness Wax Seal badge tucked cleanly at bottom-right of matched bubble (zero patience-bar overlap!)
+    this.ticketLayer.addChild(ticket);
+
+    // Subtle wax seal bonus pip only when a Golden Fresh wrap is ready to fly-serve
     if (freshBonusPct > 0) {
       const seal = new Container();
-      seal.position.set(bubbleX + bubbleW - 22, bubbleY + bubbleH - 20);
+      seal.position.set(ticketX + ticketW - 14, ticketY + 14);
       const sg = new Graphics();
-      sg.circle(0, 0, 21).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 2.5 });
+      sg.circle(0, 0, 16).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 2 });
       const stxt = new Text({
         text: `+${freshBonusPct}%`,
-        style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: 0xfef08a },
+        style: { fontFamily: CRAFT_FONT, fontSize: 10, fontWeight: '900', fill: 0xfef08a },
       });
       stxt.anchor.set(0.5);
       seal.addChild(sg, stxt);
-      this.bubbleLayer.addChild(seal);
+      this.ticketLayer.addChild(seal);
     }
+  }
+
+  /** Compact stamped modifier pip (`烤`, `×2`, `-瓜`, `-酱`) directly on the wrap icon inside the kraft ticket */
+  private drawWrapModifierStamp(parent: Container, item: OrderItemSpec, cx: number, cy: number): void {
+    const tags: string[] = [];
+    if (item.requiresGrill || item.modifiers.includes('MOD_EXTRA_CRISPY')) tags.push('烤');
+    if (item.modifiers.includes('MOD_DOUBLE_MEAT')) tags.push('×2');
+    if (item.modifiers.includes('MOD_NO_PICKLE')) tags.push('-瓜');
+    if (item.modifiers.includes('MOD_NO_SAUCE')) tags.push('-酱');
+    if (tags.length === 0) return;
+
+    const label = tags.join('');
+    const w = Math.max(22, label.length * 11 + 8);
+    const bg = new Graphics();
+    bg.roundRect(cx - w / 2, cy - 26, w, 16, 4)
+      .fill({ color: item.requiresGrill || item.modifiers.includes('MOD_EXTRA_CRISPY') ? 0xb45309 : 0x991b1b })
+      .stroke({ color: 0xfef3c7, width: 1.1 });
+    const txt = new Text({
+      text: label,
+      style: { fontFamily: CRAFT_FONT, fontSize: 10, fontWeight: '900', fill: 0xfef9c3 },
+    });
+    txt.anchor.set(0.5);
+    txt.position.set(cx, cy - 18);
+    parent.addChild(bg, txt);
   }
 }

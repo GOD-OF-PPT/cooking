@@ -139,12 +139,21 @@ export class StageScene {
       this.sim.state.activeControlledId = this.isCoopGuest ? 'AI_OR_P2' : 'P1';
     }
 
+    const cycleOldManDuty = (): void => {
+      const order: OldManDuty[] = ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'];
+      const cur =
+        this.sim.state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : this.sim.state.oldManDuty;
+      const next = order[(order.indexOf(cur) + 1) % order.length]!;
+      this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
+    };
+
     this.upperView = new UpperStreetView(catalog, atlases, {
       onTapCustomerSlot: (slotIdx) => this.handleQuickTapCustomer(slotIdx),
       onBonkBeggar: (slotIdx) =>
         this.dispatchCommand({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
       onSwipeCoins: (coinId) => this.dispatchCommand({ type: 'UPPER_SWIPE_COINS', coinId }),
       onWhackThief: () => this.dispatchCommand({ type: 'UPPER_WHACK_THIEF' }),
+      onCycleOldManDuty: cycleOldManDuty,
     });
 
     this.applianceBayView = new ApplianceBayView(
@@ -162,6 +171,7 @@ export class StageScene {
         onExtinguishAll: () => this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' }),
         onClearHazard: () => this.dispatchCommand({ type: 'BAY_CLEAR_HAZARD' }),
         onAssignOldManDuty: (duty) => this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty }),
+        onCycleOldManDuty: cycleOldManDuty,
       },
     );
 
@@ -185,12 +195,7 @@ export class StageScene {
         onPullGrill: () => this.dispatchCommand({ type: 'WB_PULL_GRILL' }),
         onFeedOldMan: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
-        onCycleOldManDuty: () => {
-          const order: OldManDuty[] = ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'];
-          const cur = this.sim.state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : this.sim.state.oldManDuty;
-          const next = order[(order.indexOf(cur) + 1) % order.length]!;
-          this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
-        },
+        onCycleOldManDuty: cycleOldManDuty,
         onTriggerNearThumbBoost: () =>
           this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
         onExtinguishAll: () => this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' }),
@@ -493,11 +498,21 @@ export class StageScene {
     this.speedBtnContainer.addChild(lbl);
   }
 
-  /** Ultra-slim 78px Walnut HUD (strictly avoiding WeChat top-right capsule X: 550..750). */
+  /** Dark-walnut horizontal timber lintel HUD (`Y: 0..76`, avoiding WeChat top-right capsule X: 550..750). */
   private buildTopHud(): void {
     const bar = new Graphics();
-    bar.rect(0, 0, DESIGN_WIDTH, 78).fill({ color: CRAFT_PALETTE.walnutMid });
-    bar.moveTo(0, 78).lineTo(DESIGN_WIDTH, 78).stroke({ color: CRAFT_PALETTE.espresso, width: 2.5 });
+    bar.rect(0, 0, DESIGN_WIDTH, 76).fill({ color: 0x472c1a });
+    // Subtle matte horizontal walnut wood grain streaks matching `v7_option_a_appliance_bay.jpg`
+    for (const [gy, col, alpha] of [
+      [10, 0x6b4528, 0.35],
+      [24, 0x2e1a0e, 0.28],
+      [42, 0x734b2b, 0.28],
+      [58, 0x2a180d, 0.32],
+      [70, 0x6e4729, 0.3],
+    ] as const) {
+      bar.rect(0, gy, DESIGN_WIDTH, 3).fill({ color: col, alpha });
+    }
+    bar.moveTo(0, 75.5).lineTo(DESIGN_WIDTH, 75.5).stroke({ color: 0x1e1008, width: 2.5 });
     this.hudLayer.addChild(bar);
 
     this.hudLayer.addChild(
@@ -574,19 +589,26 @@ export class StageScene {
   }
 
   private buildTutorialBanner(): void {
-    // Tucked cleanly along the wooden window sill (`Y: 274..304`) — ZERO overlap with Bay 1-4 badges!
-    this.tutorialBanner.position.set(112, 274);
-    const bg = new Graphics();
-    bg.roundRect(0, 0, 526, 30, 9)
-      .fill({ color: 0x231710, alpha: 0.88 })
-      .stroke({ color: CRAFT_PALETTE.kraft, width: 1.6 });
+    // Compact warm stitched kraft slip shown ONLY during actual fire / thief emergencies (ZERO bar on normal gameplay!)
+    this.tutorialBanner.position.set(175, 326);
+    const slice = createCraftNineSlice('ui_btn_linen', 400, 28, 0.22);
+    if (slice) {
+      slice.tint = 0xffdfd2;
+      this.tutorialBanner.addChild(slice);
+    } else {
+      const bg = new Graphics();
+      bg.roundRect(0, 0, 400, 28, 8)
+        .fill({ color: CRAFT_PALETTE.linen, alpha: 0.96 })
+        .stroke({ color: 0xb91c1c, width: 1.8 });
+      this.tutorialBanner.addChild(bg);
+    }
     this.tutorialText = new Text({
       text: '',
-      style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: CRAFT_PALETTE.linenLight },
+      style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0x991b1b },
     });
     this.tutorialText.anchor.set(0.5);
-    this.tutorialText.position.set(263, 15);
-    this.tutorialBanner.addChild(bg, this.tutorialText);
+    this.tutorialText.position.set(200, 14);
+    this.tutorialBanner.addChild(this.tutorialText);
     this.tutorialBanner.visible = false;
   }
 
@@ -675,23 +697,20 @@ export class StageScene {
       const dropX = local.x;
       const dropY = local.y - 24;
 
-      // 1. Wrap drop onto Peeking Hungry Red-Fez Old Man (Step 19: Zero Trash Can!)
+      // 1. Wrap drop onto Peeking Hungry Red-Fez Old Man (or left table toss fallback — Zero Trash Can!)
       if (payload.kind === 'wrap') {
         const slotIdx: -1 | 0 | 1 =
           payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
-        const oz = WORKBENCH_ZONES.oldManPocket;
         if (
-          dropX >= oz.x - 16 &&
-          dropX <= oz.x + oz.w + 18 &&
-          dropY >= oz.y - 24 &&
-          dropY <= oz.y + oz.h + 24
+          this.applianceBayView.isPointOnOldMan(this.sim.state, dropX, dropY) ||
+          (dropX < 185 && dropY >= 820 && dropY <= 950)
         ) {
           this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: slotIdx });
           return;
         }
 
-        // 2. Wrap dropped onto Bay 3 Cast-Iron Panini Press (`X: 360..570, Y: 310..668`) -> slam lid & sear!
-        if (dropX >= 360 && dropX <= 575 && dropY >= 310 && dropY <= 672) {
+        // 2. Wrap dropped onto Bay 3 Cast-Iron Panini Press (`X: 370..568, Y: 356..666`) -> slam lid & sear!
+        if (dropX >= 370 && dropX <= 568 && dropY >= 356 && dropY <= 666) {
           this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
           return;
         }
@@ -893,12 +912,20 @@ export class StageScene {
       st.mode === 'endless'
         ? `第${st.endlessWave}波`
         : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    this.comboText.text = st.combo >= 2 ? `x${st.combo}` : '';
+    this.comboText.text =
+      st.hearthFeverTimer > 0
+        ? `狂热×1.5`
+        : st.combo >= 2
+          ? `x${st.combo}`
+          : '';
 
-    if (st.activeTutorial) {
+    const isCrisisHint =
+      st.activeTutorial &&
+      (st.activeTutorial.id === 'tut_fire' || st.activeTutorial.id === 'tut_thief');
+    if (isCrisisHint && st.activeTutorial) {
       this.tutorialBanner.visible = true;
       this.tutorialText.text = st.activeTutorial.text;
-      fitTextWidth(this.tutorialText, 504);
+      fitTextWidth(this.tutorialText, 376);
     } else {
       this.tutorialBanner.visible = false;
     }

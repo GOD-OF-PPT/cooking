@@ -53,7 +53,7 @@ export class AtlasRegistry {
     );
     loaded += 1;
 
-    for (const bgKey of ['bg_upper_street', 'bg_diorama_floor', 'bg_workbench'] as const) {
+    for (const bgKey of ['bg_upper_street', 'bg_appliance_counter_v7', 'bg_walnut_bench_v7'] as const) {
       notify(`加载微缩实拍底景 ${bgKey}`);
       const tex = await Assets.load<Texture>(this.platform.resolveCraftUrl(`${bgKey}.webp`));
       this.craftBackdrops.set(bgKey, tex);
@@ -112,7 +112,9 @@ export class AtlasRegistry {
     return this.craftSheet?.textures[name] ?? null;
   }
 
-  public getCraftBackdrop(key: 'bg_upper_street' | 'bg_diorama_floor' | 'bg_workbench'): Texture | null {
+  public getCraftBackdrop(
+    key: 'bg_upper_street' | 'bg_appliance_counter_v7' | 'bg_walnut_bench_v7',
+  ): Texture | null {
     return this.craftBackdrops.get(key) ?? null;
   }
 

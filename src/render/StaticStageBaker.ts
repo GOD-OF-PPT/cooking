@@ -89,7 +89,7 @@ export function bakeStaticDiorama(
   bg.rect(0, KITCHEN_BOTTOM_Y - 6, 750, 6).fill({ color: theme.wallBeam });
   root.addChild(bg);
 
-  const floorPhoto = atlases.getCraftBackdrop('bg_diorama_floor');
+  const floorPhoto = atlases.getCraftBackdrop('bg_appliance_counter_v7');
 
   const buildSection = (xMin: number, xMax: number): { sprite: Sprite; rt: RenderTexture } => {
     const temp = new Container();
