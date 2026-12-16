@@ -2698,46 +2698,52 @@ export class StageSimulation {
     // - Fries empty -> drops/lifts directly on Bay 2 Fryer above;
     // - Raw prep / sauces empty -> instant tactile chop/refill right on the counter so mobile players never deadlock!
     const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
+    const isSauceTray = tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa';
     if (!isInfiniteSauce && trays[tray] <= 0) {
       if (tray === 'meat') {
         this.handleQuickShaveSpit();
-      } else if (tray === 'fries') {
-        this.handleBayTapFryer(false);
-      } else {
-        const refillAmt = tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa' ? 10 : 5;
-        trays[tray] = Math.min(TRAY_MAX[tray], refillAmt);
-        fresh[tray] = Math.min(TRAY_MAX[tray], Math.ceil(refillAmt * 0.6));
-        this.eventQueue.push({
-          type: 'SFX',
-          cue: tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa' ? 'SFX_SAUCE_SQUIRT' : 'SFX_CHOP_WOOD',
-        });
-        this.eventQueue.push({
-          type: 'FLY_RESTOCK',
-          spriteKey:
-            tray === 'pickle'
-              ? 'food_pickle'
-              : tray === 'tomatoOnion'
-                ? 'food_tomato_onion'
-                : tray === 'cheese'
-                  ? 'food_cheese'
-                  : 'food_mayo',
-          fromGridX: 0,
-          fromGridY: 0,
-          fromScreenX: 375,
-          fromScreenY: 540,
-          tray,
-          isGolden: true,
-        });
-        this.eventQueue.push({
-          type: 'FLOATING_TEXT',
-          zone: 'lower',
-          x: 375,
-          y: 740,
-          text: `现切补满 +${refillAmt}!`,
-          color: 0x86efac,
-        });
+        return;
       }
-      return;
+      if (tray === 'fries') {
+        this.handleBayTapFryer(false);
+        return;
+      }
+      const refillAmt = isSauceTray ? 10 : 5;
+      trays[tray] = Math.min(TRAY_MAX[tray], refillAmt);
+      fresh[tray] = Math.min(TRAY_MAX[tray], Math.ceil(refillAmt * 0.6));
+      this.eventQueue.push({
+        type: 'SFX',
+        cue: isSauceTray ? 'SFX_SAUCE_SQUIRT' : 'SFX_CHOP_WOOD',
+      });
+      this.eventQueue.push({
+        type: 'FLY_RESTOCK',
+        spriteKey:
+          tray === 'pickle'
+            ? 'food_pickle'
+            : tray === 'tomatoOnion'
+              ? 'food_tomato_onion'
+              : tray === 'cheese'
+                ? 'food_cheese'
+                : 'food_mayo',
+        fromGridX: 0,
+        fromGridY: 0,
+        fromScreenX: 375,
+        fromScreenY: 540,
+        tray,
+        isGolden: true,
+      });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 375,
+        y: isSauceTray ? 830 : 740,
+        text: isSauceTray ? `酱瓶已补满 +${refillAmt}!` : `现切补满 +${refillAmt}!`,
+        color: 0x86efac,
+      });
+      // For squeeze sauce bottles, immediately drizzle onto the open wrap in the SAME tap (no double-tap friction!)
+      if (!isSauceTray) {
+        return;
+      }
     }
 
     const res = addIngredientToWrap(wrap, bit);
@@ -3001,7 +3007,7 @@ export class StageSimulation {
       zone: 'lower',
       x: 375,
       y: 1120,
-      text: '暂无匹配客单（可点右上压烤或左上喂老头）',
+      text: '客单不符！点卷饼垫左下【喂老头】或直接点老头重做',
       color: 0xfca5a5,
     });
   }

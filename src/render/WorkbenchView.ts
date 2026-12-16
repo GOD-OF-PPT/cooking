@@ -2,7 +2,7 @@ import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
 import { TRAY_MAX } from '@sim/StationFSM';
 import { computeActiveWorkbenchScope, type SideServeKind } from '@sim/WorkbenchVisibility';
-import { findMatchingCustomerSlots } from '@sim/WrapAssembly';
+import { findMatchingCustomerSlots, isWrapMismatchedForAllCustomers } from '@sim/WrapAssembly';
 import {
   WrapBit,
   type StageState,
@@ -120,7 +120,7 @@ export const WORKBENCH_ZONES = {
   nearThumbAction: { x: 552, y: 840, w: 184, h: 96 },
   bowlShelf: { x: 14, y: 668, w: 722, h: 140 },
   oldManPocket: { x: 16, y: 840, w: 180, h: 96 },
-  sauceCaddy: { x: 257, y: 842, w: 236, h: 96 },
+  sauceCaddy: { x: 207, y: 836, w: 336, h: 106 },
   grillButton: { x: 552, y: 840, w: 184, h: 96 },
   flatbreadBoard: { x: 14, y: 960, w: 188, h: 174 },
   stagingCradles: { x: 18, y: 1158, w: 176, h: 144 },
@@ -267,6 +267,15 @@ export class WorkbenchView {
     const f = wb.freshTrays;
     const activeMatch = findMatchingCustomerSlots(state.customers, wb.activeWrap);
     const hasMatchTarget = activeMatch.bestServeSlot !== null ? 1 : 0;
+    const isMistakeWrap = isWrapMismatchedForAllCustomers(state.customers, wb.activeWrap);
+    const hasGrillStation = Array.from(state.stations.values()).some((s) => s.type === 'GRILL');
+    const grillMatch =
+      wb.activeWrap && !wb.activeWrap.grilled && !wb.activeWrap.burned && hasGrillStation
+        ? findMatchingCustomerSlots(state.customers, { ...wb.activeWrap, grilled: true })
+        : null;
+    const wantsGrillNow = Boolean(
+      grillMatch && grillMatch.bestServeSlot !== null && activeMatch.bestServeSlot === null,
+    );
 
     const tabooSet = new Set<string>();
     if (this.mods.customModifiersUnlocked) {
@@ -309,6 +318,8 @@ export class WorkbenchView {
         : '-',
       wb.stagingSlots[1] ? `${wb.stagingSlots[1].id}` : '-',
       hasMatchTarget,
+      isMistakeWrap ? 1 : 0,
+      wantsGrillNow ? 1 : 0,
       state.hearthFeverTimer > 0 ? 1 : 0,
       Array.from(tabooSet).join(','),
       this.flashTray ?? '',
@@ -325,7 +336,12 @@ export class WorkbenchView {
       this.renderRow1FiveTerracottaBowls(state, unlockedWrapSet, tabooSet);
       this.renderRow2CenteredSauceCaddy(state, unlockedWrapSet, tabooSet);
       this.renderRow3LeftFlatbreadPaddleAndReturnNapkin(state);
-      this.renderRow3CenterParchmentWrapMat(state, activeMatch.bestServeSlot !== null);
+      this.renderRow3CenterParchmentWrapMat(
+        state,
+        activeMatch.bestServeSlot !== null,
+        isMistakeWrap,
+        wantsGrillNow,
+      );
       this.renderRow3RightWalnutSideTray(state, scope.sideTrays);
     }
 
@@ -659,27 +675,28 @@ export class WorkbenchView {
       this.row2Layer.addChild(caddyBg);
     }
 
-    // Subtle warm wood back-panel highlight inside the 3 caddy slots so dark reserve bottles stay clearly visible
+    // Subtle warm wood back-panel highlight inside the 3 widened caddy slots so dark reserve bottles stay clearly visible
     const slotBackLight = new Graphics();
-    for (const sx of [272, 344, 416]) {
-      slotBackLight.roundRect(sx, scz.y + 8, 60, 44, 4).fill({ color: 0xa67649, alpha: 0.2 });
+    for (const sx of [219, 331, 443]) {
+      slotBackLight.roundRect(sx, scz.y + 8, 88, 48, 4).fill({ color: 0xa67649, alpha: 0.2 });
     }
     this.row2Layer.addChild(slotBackLight);
 
-    // 2. Three squeeze bottles nested cleanly INSIDE the wooden slots (masked just behind the photographic walnut front plank!)
-    const wallY = scz.y + 52;
-    const wallH = scz.h - 52;
+    // 2. Three squeeze bottles nested visually INSIDE the wooden slots (purely visual masked layer — zero hit-mask dead zone!)
+    const wallY = scz.y + 56;
+    const wallH = scz.h - 56;
     const bottlesLayer = new Container();
+    bottlesLayer.eventMode = 'none';
     const slotMask = new Graphics();
-    slotMask.rect(scz.x - 16, scz.y - 60, scz.w + 32, wallY - (scz.y - 60) + 4).fill({ color: 0xffffff });
+    slotMask.rect(scz.x - 16, scz.y - 64, scz.w + 32, wallY - (scz.y - 64) + 4).fill({ color: 0xffffff });
     this.row2Layer.addChild(slotMask);
     bottlesLayer.mask = slotMask;
     this.row2Layer.addChild(bottlesLayer);
 
-    const xs = [300, 375, 450];
+    const xs = [263, 375, 487];
     FIXED_THREE_SAUCES.forEach((meta, idx) => {
       const cx = xs[idx]!;
-      const baseY = scz.y + 26;
+      const baseY = scz.y + 28;
       this.bowlCenters.set(meta.key, { x: cx, y: baseY - 12 });
 
       const isUnlocked = unlockedWrapSet.has(meta.key);
@@ -699,63 +716,29 @@ export class WorkbenchView {
         const sp = new Sprite(bTex);
         sp.anchor.set(0.5);
         const ratio = bTex.width / Math.max(1, bTex.height);
-        sp.height = isUnlocked ? 90 : 78;
+        sp.height = isUnlocked ? 102 : 84;
         sp.width = Math.round(sp.height * ratio);
-        sp.position.set(0, isUnlocked ? -2 : 8);
+        sp.position.set(0, isUnlocked ? -4 : 6);
         if (!isUnlocked) {
           sp.tint = 0xcbb8a6;
           sp.alpha = 0.82;
         } else if (isEmpty) {
-          sp.alpha = 0.55;
-          sp.rotation = 0.14;
+          sp.alpha = 0.65;
+          sp.rotation = 0.12;
         }
         animNode.addChild(sp);
       }
 
       if (isTaboo) {
         const xMark = new Graphics();
-        xMark.circle(18, -32, 11).fill({ color: 0x991b1b }).stroke({ color: 0xfef08a, width: 1.6 });
+        xMark.circle(22, -36, 11).fill({ color: 0x991b1b }).stroke({ color: 0xfef08a, width: 1.6 });
         xMark
-          .moveTo(13, -37)
-          .lineTo(23, -27)
-          .moveTo(23, -37)
-          .lineTo(13, -27)
+          .moveTo(17, -41)
+          .lineTo(27, -31)
+          .moveTo(27, -41)
+          .lineTo(17, -31)
           .stroke({ color: 0xfef9c3, width: 2.2, cap: 'round' });
         animNode.addChild(xMark);
-      }
-
-      holder.eventMode = 'static';
-      holder.cursor = 'pointer';
-      holder.hitArea = new Rectangle(-34, -56, 68, 114);
-
-      if (isUnlocked) {
-        let downAt: { x: number; y: number } | null = null;
-        let dragStarted = false;
-        holder.on('pointerdown', (ev) => {
-          downAt = { x: ev.global.x, y: ev.global.y };
-          dragStarted = false;
-        });
-        holder.on('pointermove', (ev) => {
-          if (!downAt || dragStarted) return;
-          if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
-            dragStarted = true;
-            this.triggerSauceBounce(meta.key, 0.8, false);
-            this.callbacks.onDragStartItem({ kind: 'sauce', sauce: meta.key }, ev.global.x, ev.global.y);
-          }
-        });
-        holder.on('pointerup', () => {
-          if (!dragStarted && downAt) {
-            this.triggerSauceBounce(meta.key, 1.0, false);
-            this.callbacks.onDrizzleSauce(meta.key);
-          }
-          downAt = null;
-          dragStarted = false;
-        });
-      } else {
-        holder.on('pointerdown', () => {
-          this.triggerSauceBounce(meta.key, 0.9, true);
-          this.callbacks.onLockedPropTap?.(cx, baseY - 36, meta.unlockHint);
-        });
       }
 
       this.bottleNodes.set(meta.key, animNode);
@@ -788,26 +771,88 @@ export class WorkbenchView {
       this.row2Layer.addChild(frontWall);
     }
 
-    // Subtle engraved stock tally pips (`×12` / `补`) on front plank lip ONLY for unlocked sauces
+    // Crisp named stock labels (`白酱 ×12` / `点此补酱`) on front plank lip ONLY for unlocked sauces
     FIXED_THREE_SAUCES.forEach((meta, idx) => {
       if (!unlockedWrapSet.has(meta.key)) return;
       const stock = state.workbench.trays[meta.key];
       const isInfinite = meta.key === 'pomegranate' && this.mods.pomegranateInfinite;
       const isEmpty = !isInfinite && stock <= 0;
       const lbl = new Text({
-        text: isEmpty ? '补酱!' : isInfinite ? '∞' : `×${stock}`,
+        text: isEmpty ? '点此补酱' : isInfinite ? `${meta.label} ∞` : `${meta.label} ×${stock}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: '900',
-          fill: isEmpty ? 0xfca5a5 : 0xe9d6b9,
-          stroke: { color: 0x241308, width: 2.8 },
+          fill: isEmpty ? 0xfef08a : 0xf5e7ce,
+          stroke: { color: 0x241308, width: 3 },
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(xs[idx]!, wallY + Math.round(wallH * 0.6));
+      lbl.position.set(xs[idx]!, wallY + Math.round(wallH * 0.56));
+      fitTextWidth(lbl, 96);
       this.row2Layer.addChild(lbl);
     });
+
+    // 4. UNMASKED full-slot mobile thumb hit layer ABOVE frontCaddy (`112×128` per bottle -> ZERO lower-half dead zone!)
+    const sauceHitLayer = new Container();
+    FIXED_THREE_SAUCES.forEach((meta, idx) => {
+      const cx = xs[idx]!;
+      const isUnlocked = unlockedWrapSet.has(meta.key);
+      const hitBox = new Container();
+      hitBox.position.set(cx, scz.y + scz.h / 2);
+      hitBox.eventMode = 'static';
+      hitBox.cursor = 'pointer';
+      hitBox.hitArea = new Rectangle(-56, -64, 112, 128);
+
+      if (isUnlocked) {
+        let downAt: { x: number; y: number } | null = null;
+        let handled = false;
+        hitBox.on('pointerdown', (ev) => {
+          downAt = { x: ev.global.x, y: ev.global.y };
+          handled = false;
+          this.triggerSauceBounce(meta.key, 1.0, false);
+        });
+        hitBox.on('pointermove', (ev) => {
+          if (!downAt || handled) return;
+          const dx = ev.global.x - downAt.x;
+          const dy = ev.global.y - downAt.y;
+          // Quick downward flick toward the flatbread -> immediate squirt!
+          if (dy >= 26 && Math.abs(dx) < 50) {
+            handled = true;
+            downAt = null;
+            this.callbacks.onDrizzleSauce(meta.key);
+            return;
+          }
+          // Intentional drag only after generous 34px movement (prevents fast-tap thumb jitter from eating taps!)
+          if (Math.hypot(dx, dy) >= 34) {
+            handled = true;
+            downAt = null;
+            this.callbacks.onDragStartItem({ kind: 'sauce', sauce: meta.key }, ev.global.x, ev.global.y);
+          }
+        });
+        hitBox.on('pointerup', () => {
+          if (!handled && downAt) {
+            this.callbacks.onDrizzleSauce(meta.key);
+          }
+          downAt = null;
+          handled = false;
+        });
+        hitBox.on('pointerupoutside', () => {
+          if (!handled && downAt) {
+            this.callbacks.onDrizzleSauce(meta.key);
+          }
+          downAt = null;
+          handled = false;
+        });
+      } else {
+        hitBox.on('pointerdown', () => {
+          this.triggerSauceBounce(meta.key, 0.9, true);
+          this.callbacks.onLockedPropTap?.(cx, scz.y - 10, meta.unlockHint);
+        });
+      }
+      sauceHitLayer.addChild(hitBox);
+    });
+    this.row2Layer.addChild(sauceHitLayer);
   }
 
   /** Row 3 Left (`X: 14..204, Y: 960..1302`): Angled Wooden Flatbread Paddle + Conditional Crispy Return Napkin */
@@ -911,7 +956,12 @@ export class WorkbenchView {
   }
 
   /** Row 3 Center (`X: 196..554, Y: 950..1302`): Crinkled Kraft Parchment & Folded Cream-Linen Hero Wrap Mat */
-  private renderRow3CenterParchmentWrapMat(state: StageState, hasMatchingCustomer: boolean): void {
+  private renderRow3CenterParchmentWrapMat(
+    state: StageState,
+    hasMatchingCustomer: boolean,
+    isMistakeWrap: boolean,
+    wantsGrillNow: boolean,
+  ): void {
     this.wrapMatLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.activeWrapStackNode = null;
     this.matActionTabNode = null;
@@ -980,80 +1030,137 @@ export class WorkbenchView {
     mat.addChild(stack);
     this.activeWrapStackNode = stack;
 
-    // Tactile breathing kraft pull-tab when ready to roll or fly-serve
-    if (!wrap.rolled && wrap.bitmask !== 0 && !wrap.burned) {
-      const rollTab = new Container();
-      const baseY = mz.h - 32;
-      rollTab.position.set(mz.w - 64, baseY);
+    const buildMatPullTab = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      label: string,
+      tint: number,
+      textColor: number,
+      onTap: () => void,
+    ): Container => {
+      const tab = new Container();
+      tab.position.set(x, y);
       const tSh = new Graphics();
-      tSh.roundRect(-48, -15, 98, 38, 7).fill({ color: 0x160d08, alpha: 0.34 });
-      rollTab.addChild(tSh);
+      tSh.roundRect(-w / 2, -h / 2 + 4, w, h - 2, 7).fill({ color: 0x160d08, alpha: 0.34 });
+      tab.addChild(tSh);
       const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
       if (tagTex) {
         const sp = new Sprite(tagTex);
         sp.anchor.set(0.5);
-        sp.width = 98;
-        sp.height = 40;
-        if (hasMatchingCustomer) sp.tint = 0xfff0b5;
-        rollTab.addChild(sp);
+        sp.width = w;
+        sp.height = h;
+        sp.tint = tint;
+        tab.addChild(sp);
       } else {
         const g = new Graphics();
-        g.roundRect(-46, -18, 92, 36, 7)
-          .fill({ color: CRAFT_PALETTE.kraft })
+        g.roundRect(-w / 2, -h / 2, w, h, 7)
+          .fill({ color: tint })
           .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
-        rollTab.addChild(g);
+        tab.addChild(g);
       }
       const txt = new Text({
-        text: '上滑卷起 ↑',
-        style: { fontFamily: CRAFT_FONT, fontSize: 13.5, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+        text: label,
+        style: { fontFamily: CRAFT_FONT, fontSize: 13.5, fontWeight: '900', fill: textColor },
       });
       txt.anchor.set(0.5);
       txt.position.set(4, 0);
-      fitTextWidth(txt, 76);
-      rollTab.addChild(txt);
-      rollTab.eventMode = 'static';
-      rollTab.cursor = 'pointer';
-      rollTab.on('pointerdown', (ev) => {
+      fitTextWidth(txt, w - 22);
+      tab.addChild(txt);
+      tab.eventMode = 'static';
+      tab.cursor = 'pointer';
+      tab.hitArea = new Rectangle(-w / 2 - 8, -h / 2 - 8, w + 16, h + 16);
+      tab.on('pointerdown', (ev) => {
         ev.stopPropagation();
-        this.triggerWrapBounce(1.3);
-        this.callbacks.onSwipeRoll();
+        onTap();
       });
-      mat.addChild(rollTab);
-      this.matActionTabNode = rollTab;
+      return tab;
+    };
+
+    // Tactile bottom pull-tabs: ALWAYS allow 1-tap `喂老头` disposal when wrap has fillings/burned, plus smart roll/grill/serve!
+    const baseY = mz.h - 32;
+    const isRolledUnmatchedMistake = Boolean(
+      wrap.rolled && (wrap.burned || (isMistakeWrap && !hasMatchingCustomer && !wantsGrillNow)),
+    );
+
+    if (isRolledUnmatchedMistake || wrap.burned) {
+      const discardTab = buildMatPullTab(
+        mz.w / 2,
+        baseY,
+        164,
+        42,
+        wrap.burned ? '烤糊啦 · 点喂老头!' : '做错啦 · 点喂老头!',
+        0xffcdc0,
+        0x8b1e16,
+        () => {
+          this.triggerWrapBounce(1.15);
+          this.callbacks.onFeedOldMan(-1);
+        },
+      );
+      mat.addChild(discardTab);
+      this.matActionTabNode = discardTab;
       this.matActionBaseY = baseY;
-    } else if (wrap.rolled && !wrap.burned) {
-      const serveTab = new Container();
-      const baseY = mz.h - 32;
-      serveTab.position.set(mz.w / 2, baseY);
-      const tSh = new Graphics();
-      tSh.roundRect(-60, -16, 122, 40, 8).fill({ color: 0x160d08, alpha: 0.36 });
-      serveTab.addChild(tSh);
-      const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
-      if (tagTex) {
-        const sp = new Sprite(tagTex);
-        sp.anchor.set(0.5);
-        sp.width = 122;
-        sp.height = 42;
-        sp.tint = hasMatchingCustomer ? 0xffe896 : 0xf2dfc0;
-        serveTab.addChild(sp);
+    } else if (wrap.bitmask !== 0) {
+      // Bottom-Left: Direct 1-tap `喂老头` disposal tab (highlighted coral-kraft if already mismatched!)
+      const feedTab = buildMatPullTab(
+        68,
+        baseY,
+        108,
+        40,
+        isMistakeWrap ? '做错喂老头!' : '喂老头 ↻',
+        isMistakeWrap ? 0xffcfc2 : 0xe6d2b5,
+        isMistakeWrap ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+        () => {
+          this.triggerWrapBounce(1.1);
+          this.callbacks.onFeedOldMan(-1);
+        },
+      );
+      mat.addChild(feedTab);
+
+      if (!wrap.rolled) {
+        const rollTab = buildMatPullTab(
+          mz.w - 68,
+          baseY,
+          108,
+          40,
+          '上滑卷起 ↑',
+          hasMatchingCustomer ? 0xfff0b5 : 0xf4e3c6,
+          CRAFT_PALETTE.espresso,
+          () => {
+            this.triggerWrapBounce(1.3);
+            this.callbacks.onSwipeRoll();
+          },
+        );
+        mat.addChild(rollTab);
+        this.matActionTabNode = isMistakeWrap ? feedTab : rollTab;
+        this.matActionBaseY = baseY;
+      } else {
+        const rightTab = wantsGrillNow
+          ? buildMatPullTab(
+              mz.w - 74,
+              baseY,
+              122,
+              42,
+              '送压烤铁板 ↑',
+              0xffe498,
+              CRAFT_PALETTE.espresso,
+              () => this.callbacks.onSendToGrill(-1),
+            )
+          : buildMatPullTab(
+              mz.w - 74,
+              baseY,
+              122,
+              42,
+              hasMatchingCustomer ? '轻点飞送!' : '等客来飞送',
+              hasMatchingCustomer ? 0xffe896 : 0xf2dfc0,
+              CRAFT_PALETTE.espresso,
+              () => this.callbacks.onAutoServeWrap('active'),
+            );
+        mat.addChild(rightTab);
+        this.matActionTabNode = rightTab;
+        this.matActionBaseY = baseY;
       }
-      const txt = new Text({
-        text: hasMatchingCustomer ? '轻点飞送!' : '点送 / 压烤',
-        style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
-      });
-      txt.anchor.set(0.5);
-      txt.position.set(4, 0);
-      fitTextWidth(txt, 98);
-      serveTab.addChild(txt);
-      serveTab.eventMode = 'static';
-      serveTab.cursor = 'pointer';
-      serveTab.on('pointerdown', (ev) => {
-        ev.stopPropagation();
-        this.callbacks.onAutoServeWrap('active');
-      });
-      mat.addChild(serveTab);
-      this.matActionTabNode = serveTab;
-      this.matActionBaseY = baseY;
     }
 
     let downPos: { x: number; y: number } | null = null;
@@ -1069,22 +1176,25 @@ export class WorkbenchView {
       if (!downPos || consumed) return;
       const dx = ev.global.x - downPos.x;
       const dyUp = downPos.y - ev.global.y;
+      const dist = Math.hypot(dx, dyUp);
       if (!wrap.rolled) {
-        if (dyUp >= 26 && wrap.bitmask !== 0) {
+        if ((isMistakeWrap || wrap.burned) && dist >= 24) {
+          // Mistake/burned open wrap: drag freely straight up to Old Man!
+          consumed = true;
+          downPos = null;
+          this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
+        } else if (dyUp >= 28 && Math.abs(dx) < 52 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
           this.triggerWrapBounce(1.3);
           this.callbacks.onSwipeRoll();
-        } else if (dx <= -36) {
+        } else if (dist >= 34 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
           this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
         }
-      } else if (dyUp >= 26 && Math.abs(dx) < 36) {
-        consumed = true;
-        downPos = null;
-        this.callbacks.onAutoServeWrap('active');
-      } else if (Math.hypot(dx, dyUp) >= 34) {
+      } else if (dist >= 20) {
+        // Rolled wrap: smoothly enter real drag in ANY direction (including straight upward to Old Man, Grill, or Customer!)
         consumed = true;
         downPos = null;
         this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
@@ -1092,10 +1202,11 @@ export class WorkbenchView {
     });
     mat.on('pointerup', () => {
       if (!consumed && downPos) {
-        if (wrap.burned) {
+        if (wrap.burned || isRolledUnmatchedMistake) {
           this.callbacks.onFeedOldMan(-1);
         } else if (wrap.rolled) {
-          this.callbacks.onAutoServeWrap('active');
+          if (wantsGrillNow) this.callbacks.onSendToGrill(-1);
+          else this.callbacks.onAutoServeWrap('active');
         } else if (wrap.bitmask !== 0) {
           this.triggerWrapBounce(1.3);
           this.callbacks.onSwipeRoll();

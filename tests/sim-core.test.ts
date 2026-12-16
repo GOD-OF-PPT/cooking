@@ -7,6 +7,7 @@ import {
   addIngredientToWrap,
   createFreshWrap,
   evaluateWrapDelivery,
+  isWrapMismatchedForAllCustomers,
   parseHexBitmask,
 } from '@sim/WrapAssembly';
 import { computeActiveWorkbenchScope } from '@sim/WorkbenchVisibility';
@@ -1182,5 +1183,61 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
       sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: post });
       expect(sim.state.oldManDuty).toBe(post);
     }
+  });
+
+  it('V7.6: flags mismatched wraps immediately for Old Man disposal and refills + drizzles empty sauce in 1 tap', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 11,
+    });
+    sim.state.countdownTimer = 0;
+    for (let i = 0; i < 35; i++) sim.tick(0.1);
+
+    // 1-1 first waiting customer orders Classic Meat Wrap (Meat only, no pickle, no mayo)
+    const waitingWrapCusts = sim.state.customers.filter(
+      (c) => c && c.phase === 'WAITING' && c.items.some((it) => it.kind === 'wrap' && !it.fulfilled),
+    );
+    expect(waitingWrapCusts.length).toBeGreaterThan(0);
+
+    // Force all active waiting customers to Classic Meat Wrap so mismatch test is deterministic
+    for (const cust of waitingWrapCusts) {
+      if (!cust) continue;
+      for (const it of cust.items) {
+        if (it.kind === 'wrap') {
+          it.requiredBitmask = WrapBit.MEAT_1X;
+          it.modifiers = [];
+          it.requiresGrill = false;
+        }
+      }
+    }
+
+    // Adding meat -> valid exact match (NOT mismatched)
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(isWrapMismatchedForAllCustomers(sim.state.customers, sim.state.workbench.activeWrap)).toBe(
+      false,
+    );
+
+    // Empty mayo bottle (`trays.mayo = 0`) -> 1 single WB_DRIZZLE_SAUCE BOTH refills bottle (10 -> 9) AND drizzles mayo onto wrap!
+    sim.state.workbench.trays.mayo = 0;
+    sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
+    expect(sim.state.workbench.trays.mayo).toBe(9);
+    expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
+
+    // Because Classic Meat Wrap wants meat only, adding mayo immediately flags wrap as mismatched BEFORE rolling...
+    expect(isWrapMismatchedForAllCustomers(sim.state.customers, sim.state.workbench.activeWrap)).toBe(
+      true,
+    );
+    // ...and stays flagged AFTER rolling so Old Man tap-feed / 1-tap mat button stays lit!
+    sim.dispatch({ type: 'WB_SWIPE_ROLL' });
+    expect(isWrapMismatchedForAllCustomers(sim.state.customers, sim.state.workbench.activeWrap)).toBe(
+      true,
+    );
+
+    // Feeding mismatched wrap to Old Man clears activeWrap & grants 10s whirlwind speed buff!
+    sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
   });
 });

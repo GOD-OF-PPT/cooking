@@ -1,6 +1,6 @@
 import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
-import { findMatchingCustomerSlots } from '@sim/WrapAssembly';
+import { findMatchingCustomerSlots, isWrapMismatchedForAllCustomers } from '@sim/WrapAssembly';
 import { WrapBit, type CustomerSlotState, type OrderItemSpec, type StageState } from '@sim/types';
 import {
   CRAFT_FONT,
@@ -21,6 +21,7 @@ export interface UpperStreetCallbacks {
   onSwipeCoins: (coinId?: number) => void;
   onWhackThief: () => void;
   onCycleOldManDuty?: () => void;
+  onTapHallGuardOldMan?: () => void;
 }
 
 const NPC_CHAR_KEY: Record<string, string> = {
@@ -537,6 +538,14 @@ export class UpperStreetView {
       }
     }
 
+    const wantsHallGuardSnack =
+      state.oldManDuty === 'HALL_GUARD' &&
+      (Boolean(
+        state.workbench.activeWrap &&
+          isWrapMismatchedForAllCustomers(state.customers, state.workbench.activeWrap),
+      ) ||
+        Boolean(state.workbench.stagingSlots.some((s) => s?.burned)));
+
     const digest =
       state.customers
         .map((c) =>
@@ -549,7 +558,7 @@ export class UpperStreetView {
         .join('|') +
       `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}:${state.collectedGold > 0 ? 1 : 0}` +
       `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}` +
-      `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}`;
+      `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}:${wantsHallGuardSnack ? 1 : 0}`;
 
     if (digest === this.lastRenderDigest) return;
     this.lastRenderDigest = digest;
@@ -568,7 +577,7 @@ export class UpperStreetView {
       guardWrap.hitArea = new Rectangle(-56, -138, 112, 140);
       guardWrap.on('pointerdown', (ev) => {
         ev.stopPropagation();
-        this.callbacks.onCycleOldManDuty?.();
+        (this.callbacks.onTapHallGuardOldMan ?? this.callbacks.onCycleOldManDuty)?.();
       });
       const omTex =
         this.atlases.getCraftSprite('char_oldman_idle') ?? this.atlases.getCraftSprite('char_oldman');
@@ -581,32 +590,38 @@ export class UpperStreetView {
       }
       this.customerBodyLayer.addChild(guardWrap);
 
-      // Stitched cream-linen `驻守` plaque pinned right above Old Man's shoulder
+      // Stitched cream-linen `驻守防盗` / `喂我吃!` plaque pinned right above Old Man's shoulder
       const pin = new Container();
       pin.position.set(648, 224);
       pin.eventMode = 'static';
       pin.cursor = 'pointer';
       pin.on('pointerdown', (ev) => {
         ev.stopPropagation();
-        this.callbacks.onCycleOldManDuty?.();
+        (this.callbacks.onTapHallGuardOldMan ?? this.callbacks.onCycleOldManDuty)?.();
       });
-      const slice = createCraftNineSlice('ui_btn_linen', 74, 30, 0.24);
+      const slice = createCraftNineSlice('ui_btn_linen', 78, 30, 0.24);
       if (slice) {
+        if (wantsHallGuardSnack) slice.tint = 0xffd996;
         pin.addChild(slice);
       } else {
         const bg = new Graphics();
-        bg.roundRect(0, 0, 74, 30, 7)
-          .fill({ color: CRAFT_PALETTE.linen })
+        bg.roundRect(0, 0, 78, 30, 7)
+          .fill({ color: wantsHallGuardSnack ? 0xffd996 : CRAFT_PALETTE.linen })
           .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
         pin.addChild(bg);
       }
       const bTxt = new Text({
-        text: '驻守防盗',
-        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+        text: wantsHallGuardSnack ? '喂我吃!' : '驻守防盗',
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 12,
+          fontWeight: '900',
+          fill: wantsHallGuardSnack ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+        },
       });
       bTxt.anchor.set(0.5);
-      bTxt.position.set(37, 15);
-      fitTextWidth(bTxt, 62);
+      bTxt.position.set(39, 15);
+      fitTextWidth(bTxt, 66);
       pin.addChild(bTxt);
       this.ticketLayer.addChild(pin);
     }

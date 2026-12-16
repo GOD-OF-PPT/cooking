@@ -1,6 +1,7 @@
 import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { GameCatalog } from '@data/loader';
 import { computeActiveWorkbenchScope } from '@sim/WorkbenchVisibility';
+import { isWrapMismatchedForAllCustomers } from '@sim/WrapAssembly';
 import type { OldManDuty, StageState, StationRuntime, UpgradeModifiers } from '@sim/types';
 import {
   CRAFT_FONT,
@@ -30,6 +31,7 @@ export interface ApplianceBayCallbacks {
   onClearHazard: () => void;
   onAssignOldManDuty: (duty: OldManDuty) => void;
   onCycleOldManDuty?: () => void;
+  onTapOldMan?: () => void;
   onSpitSlashFx?: (screenX: number, screenY: number) => void;
   onLockedApplianceTap?: (screenX: number, screenY: number, hint: string) => void;
 }
@@ -85,6 +87,7 @@ export class ApplianceBayView {
   private oldManWrapper: Container | null = null;
   private oldManHopTimer = 0;
   private lastOldManDuty: OldManDuty | null = null;
+  private wrapDragHighlight = false;
 
   private lastDigest = '';
   private animClock = 0;
@@ -139,15 +142,35 @@ export class ApplianceBayView {
     return { x: r.x + r.w / 2, y: r.y + r.h * 0.56 };
   }
 
-  public isPointOnOldMan(state: StageState, sx: number, sy: number): boolean {
+  public setWrapDragHighlight(active: boolean): void {
+    if (this.wrapDragHighlight === active) return;
+    this.wrapDragHighlight = active;
+    this.lastDigest = '';
+  }
+
+  public triggerOldManEatHop(): void {
+    this.oldManHopTimer = 0.28;
+  }
+
+  public getOldManScreenPos(state: StageState): { x: number; y: number } {
     const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
     if (duty === 'HALL_GUARD') {
-      return sx >= 624 && sx <= 748 && sy >= 200 && sy <= 356;
+      return { x: 688, y: 276 };
     }
     const bayIdx = duty === 'SPIT_POST' ? 0 : duty === 'FRY_PREP' ? 1 : 2;
     const rect = BAY_RECTS[bayIdx]!;
-    const cx = rect.x + rect.w / 2 + (bayIdx === 0 ? 16 : 0);
-    return Math.abs(sx - cx) <= 68 && sy >= 358 && sy <= 530;
+    return { x: rect.x + rect.w / 2 + (bayIdx === 0 ? 18 : 0), y: 435 };
+  }
+
+  public isPointOnOldMan(state: StageState, sx: number, sy: number): boolean {
+    const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
+    if (duty === 'HALL_GUARD') {
+      return sx >= 590 && sx <= 750 && sy >= 170 && sy <= 365;
+    }
+    const bayIdx = duty === 'SPIT_POST' ? 0 : duty === 'FRY_PREP' ? 1 : 2;
+    const rect = BAY_RECTS[bayIdx]!;
+    const cx = rect.x + rect.w / 2 + (bayIdx === 0 ? 18 : 0);
+    return Math.abs(sx - cx) <= 108 && sy >= 340 && sy <= 585;
   }
 
   private buildPhotographedCounterBackdrop(chapter: number): void {
@@ -273,10 +296,20 @@ export class ApplianceBayView {
     }
     this.lastOldManDuty = state.oldManDuty;
 
+    const wantsOldManSnack =
+      this.wrapDragHighlight ||
+      Boolean(
+        state.workbench.activeWrap &&
+          isWrapMismatchedForAllCustomers(state.customers, state.workbench.activeWrap),
+      ) ||
+      Boolean(state.workbench.stagingSlots.some((s) => s?.burned));
+
     const pulseHalf = Math.floor(this.animClock * 4) % 2;
     const digest = [
       state.oldManDuty,
       state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0,
+      wantsOldManSnack ? 1 : 0,
+      this.wrapDragHighlight ? 1 : 0,
       spit ? `${spit.spitPortions}:${spit.spitShaveTaps}:${spit.onFire ? 1 : 0}` : 'n',
       fryer
         ? `${fryer.state}:${Math.round(fryer.progress * 10)}:${Math.round(this.computeNeedleDeg(fryer) / 6)}:${fryer.item?.kind ?? ''}:${fryer.onFire ? 1 : 0}`
@@ -311,7 +344,7 @@ export class ApplianceBayView {
       this.spitKnifeSprite = null;
       this.oldManWrapper = null;
 
-      this.renderPeekingOldMan(state);
+      this.renderPeekingOldMan(state, wantsOldManSnack);
       this.renderBay1Spit(state, spit);
       this.renderBay2Fryer(state, fryer);
       this.renderBay3PaniniPress(state, grill, activeWrapReadyForGrill, anyCustomerWantsGrill);
@@ -469,7 +502,7 @@ export class ApplianceBayView {
     parent.addChild(dial);
   }
 
-  private renderPeekingOldMan(state: StageState): void {
+  private renderPeekingOldMan(state: StageState, wantsSnack = false): void {
     const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
     if (duty === 'HALL_GUARD') return;
 
@@ -482,11 +515,13 @@ export class ApplianceBayView {
     const omGroup = new Container();
     omGroup.eventMode = 'static';
     omGroup.cursor = 'pointer';
-    omGroup.hitArea = new Rectangle(cx - 56, 360, 148, 152);
+    omGroup.hitArea = new Rectangle(cx - 64, 356, 168, 164);
     omGroup.on('pointerdown', (ev) => {
       ev.stopPropagation();
       this.oldManHopTimer = 0.26;
-      if (this.callbacks.onCycleOldManDuty) {
+      if (this.callbacks.onTapOldMan) {
+        this.callbacks.onTapOldMan();
+      } else if (this.callbacks.onCycleOldManDuty) {
         this.callbacks.onCycleOldManDuty();
       } else {
         const order: OldManDuty[] = ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'];
@@ -494,6 +529,15 @@ export class ApplianceBayView {
         this.callbacks.onAssignOldManDuty(next);
       }
     });
+
+    if (wantsSnack) {
+      const magnet = new Graphics();
+      magnet
+        .circle(cx, cy - 54, 62)
+        .fill({ color: 0xfde047, alpha: this.wrapDragHighlight ? 0.26 : 0.14 })
+        .stroke({ color: this.wrapDragHighlight ? 0xf59e0b : 0xfde047, width: this.wrapDragHighlight ? 3.5 : 2.2, alpha: 0.9 });
+      omGroup.addChild(magnet);
+    }
 
     const animWrap = new Container();
     omGroup.addChild(animWrap);
@@ -513,7 +557,7 @@ export class ApplianceBayView {
       animWrap.addChild(sp);
     }
 
-    const pinW = 78;
+    const pinW = wantsSnack ? 94 : 78;
     const pinH = 34;
     const pinX = Math.min(750 - pinW - 18, cx + 44);
     const pinY = 368;
@@ -524,21 +568,28 @@ export class ApplianceBayView {
     pin.addChild(sh);
     const slice = createCraftNineSlice('ui_btn_linen', pinW, pinH, 0.24);
     if (slice) {
-      if (isBuffed) slice.tint = 0xffe48c;
+      if (wantsSnack) slice.tint = 0xffd996;
+      else if (isBuffed) slice.tint = 0xffe48c;
       pin.addChild(slice);
     } else {
       const bg = new Graphics();
       bg.roundRect(0, 0, pinW, pinH, 7)
-        .fill({ color: isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
+        .fill({ color: wantsSnack ? 0xffd996 : isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
       pin.addChild(bg);
     }
     const txt = new Text({
-      text: isBuffed ? '旋风!' : '驻守',
-      style: { fontFamily: CRAFT_FONT, fontSize: 16, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+      text: this.wrapDragHighlight ? '松手喂我!' : wantsSnack ? '喂我吃!' : isBuffed ? '旋风!' : '驻守',
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: wantsSnack ? 14.5 : 16,
+        fontWeight: '900',
+        fill: wantsSnack ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+      },
     });
     txt.anchor.set(0.5);
     txt.position.set(pinW / 2, pinH / 2);
+    fitTextWidth(txt, pinW - 14);
     pin.addChild(txt);
     omGroup.addChild(pin);
 

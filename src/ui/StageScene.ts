@@ -18,6 +18,7 @@ import {
 import type { CoopNetworkSession } from '@net/CoopClient';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
+import { findMatchingCustomerSlots, isWrapMismatchedForAllCustomers } from '@sim/WrapAssembly';
 import type { OldManDuty, SimCommand, SimEvent, StageOutcome, WorkbenchTrays } from '@sim/types';
 import {
   CRAFT_FONT,
@@ -105,6 +106,7 @@ export class StageScene {
   private leaderboardModalNode: Container | null = null;
 
   private activeDrag: DragPayload | null = null;
+  private dragStartLocal: { x: number; y: number } | null = null;
   private dragGhostSprite: Sprite | null = null;
   private readonly sauceTrailGfx = new Graphics();
   private sauceDrizzledInDrag = false;
@@ -171,6 +173,27 @@ export class StageScene {
       this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
     };
 
+    const handleTapOldManSmart = (): void => {
+      const st = this.sim.state;
+      if (st.workbench.stagingSlots[0]?.burned) {
+        this.feedWrapToOldManWithVfx(0);
+        return;
+      }
+      if (st.workbench.stagingSlots[1]?.burned) {
+        this.feedWrapToOldManWithVfx(1);
+        return;
+      }
+      if (
+        st.workbench.activeWrap &&
+        (st.workbench.activeWrap.burned ||
+          isWrapMismatchedForAllCustomers(st.customers, st.workbench.activeWrap))
+      ) {
+        this.feedWrapToOldManWithVfx(-1);
+        return;
+      }
+      cycleOldManDuty();
+    };
+
     this.upperView = new UpperStreetView(catalog, atlases, {
       onTapCustomerSlot: (slotIdx) => this.handleQuickTapCustomer(slotIdx),
       onBonkBeggar: (slotIdx) =>
@@ -198,6 +221,7 @@ export class StageScene {
       },
       onWhackThief: () => this.dispatchCommand({ type: 'UPPER_WHACK_THIEF' }),
       onCycleOldManDuty: cycleOldManDuty,
+      onTapHallGuardOldMan: handleTapOldManSmart,
     });
 
     this.applianceBayView = new ApplianceBayView(
@@ -216,6 +240,7 @@ export class StageScene {
         onClearHazard: () => this.dispatchCommand({ type: 'BAY_CLEAR_HAZARD' }),
         onAssignOldManDuty: (duty) => this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty }),
         onCycleOldManDuty: cycleOldManDuty,
+        onTapOldMan: handleTapOldManSmart,
         onSpitSlashFx: (sx, sy) => this.vfxView.spawnKnifeSlashArc(sx, sy),
         onLockedApplianceTap: (sx, sy, hint) => {
           this.audio.playSfx('SFX_UI_LOCKED');
@@ -266,8 +291,12 @@ export class StageScene {
           }
         },
         onTapTray: (tray) => {
+          const hadWrap = Boolean(this.sim.state.workbench.activeWrap);
           const stockBefore = this.sim.state.workbench.trays[tray];
           this.dispatchCommand({ type: 'WB_TAP_TRAY', tray });
+          if (!hadWrap && this.sim.state.workbench.activeWrap) {
+            this.spawnAutoTortillaSlapVfx();
+          }
           const spriteKey = TRAY_FLY_SPRITE[tray];
           if (stockBefore > 0 && spriteKey) {
             const from = this.workbenchView.getTrayScreenCenter(tray);
@@ -290,16 +319,7 @@ export class StageScene {
             );
           }
         },
-        onDrizzleSauce: (sauce) => {
-          const stockBefore = this.sim.state.workbench.trays[sauce];
-          this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce });
-          if (stockBefore > 0 || (sauce === 'pomegranate' && this.sim.mods.pomegranateInfinite)) {
-            const from = this.workbenchView.getTrayScreenCenter(sauce);
-            const to = this.workbenchView.getWrapMatCenter();
-            this.vfxView.spawnSauceSplash(from.x, from.y, to.x, to.y, SAUCE_SPRITE_MAP[sauce].color);
-            this.workbenchView.triggerWrapBounce(0.85);
-          }
-        },
+        onDrizzleSauce: (sauce) => this.executeSauceDrizzleWithVfx(sauce),
         onSwipeRoll: () => {
           this.dispatchCommand({ type: 'WB_SWIPE_ROLL' });
           const to = this.workbenchView.getWrapMatCenter();
@@ -317,8 +337,7 @@ export class StageScene {
           this.microShakeTimer = 0.12;
           this.dispatchCommand({ type: 'WB_PULL_GRILL' });
         },
-        onFeedOldMan: (slotIndex) =>
-          this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
+        onFeedOldMan: (slotIndex) => this.feedWrapToOldManWithVfx(slotIndex),
         onCycleOldManDuty: cycleOldManDuty,
         onTriggerNearThumbBoost: () =>
           this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
@@ -748,11 +767,80 @@ export class StageScene {
     this.tutorialBanner.visible = false;
   }
 
+  private spawnAutoTortillaSlapVfx(): void {
+    const from = this.workbenchView.getTrayScreenCenter('tortilla');
+    const to = this.workbenchView.getWrapMatCenter();
+    this.vfxView.spawnFlyingSprite(
+      this.atlases.getCraftSprite('food_tortilla'),
+      from.x,
+      from.y,
+      to.x,
+      to.y,
+      {
+        size: 108,
+        arcHeight: 46,
+        duration: 0.17,
+        burstCount: 0,
+        spinRate: 3.4,
+        onLand: () => {
+          this.vfxView.spawnFlourPuff(to.x, to.y, 9);
+          this.workbenchView.triggerWrapBounce(1.1);
+        },
+      },
+    );
+  }
+
+  private executeSauceDrizzleWithVfx(sauce: SauceTrayKey): void {
+    const hadWrap = Boolean(this.sim.state.workbench.activeWrap);
+    this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce });
+    if (!hadWrap && this.sim.state.workbench.activeWrap) {
+      this.spawnAutoTortillaSlapVfx();
+    }
+    const from = this.workbenchView.getTrayScreenCenter(sauce);
+    const to = this.workbenchView.getWrapMatCenter();
+    this.vfxView.spawnSauceSplash(from.x, from.y, to.x, to.y, SAUCE_SPRITE_MAP[sauce].color);
+    this.workbenchView.triggerWrapBounce(0.85);
+  }
+
+  private feedWrapToOldManWithVfx(slotIndex: -1 | 0 | 1): void {
+    const st = this.sim.state;
+    const wrap =
+      slotIndex === -1 ? st.workbench.activeWrap : st.workbench.stagingSlots[slotIndex];
+    if (!wrap) return;
+
+    const fromX = slotIndex === -1 ? 375 : 106;
+    const fromY = slotIndex === -1 ? 1115 : 1220;
+    const target = this.applianceBayView.getOldManScreenPos(st);
+    const flyTex = this.atlases.getCraftSprite(
+      wrap.rolled ? 'food_wrap_sleeved' : 'food_tortilla',
+    );
+    if (flyTex) {
+      this.vfxView.spawnFlyingSprite(flyTex, fromX, fromY, target.x, target.y, {
+        size: 76,
+        arcHeight: 96,
+        duration: 0.28,
+        burstColor: 0xfde047,
+        burstCount: 8,
+        spinRate: -7,
+        onLand: () => this.applianceBayView.triggerOldManEatHop(),
+      });
+    } else {
+      this.applianceBayView.triggerOldManEatHop();
+    }
+    this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex });
+  }
+
   private beginDrag(payload: DragPayload, globalX: number, globalY: number): void {
     this.activeDrag = payload;
     this.sauceDrizzledInDrag = false;
     this.sauceTrailGfx.clear();
     this.dragGhostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+
+    const local = this.view.toLocal({ x: globalX, y: globalY });
+    this.dragStartLocal = { x: local.x, y: local.y };
+    if (payload.kind === 'wrap') {
+      this.applianceBayView.setWrapDragHighlight(true);
+    }
 
     let key = 'food_wrap_sleeved';
     if (payload.kind === 'sauce') {
@@ -767,7 +855,7 @@ export class StageScene {
           : payload.source === 'staging0'
             ? wb.stagingSlots[0]
             : wb.stagingSlots[1];
-      key = w && !w.packaged ? 'food_wrap_bare' : 'food_wrap_sleeved';
+      key = w && !w.rolled ? 'food_tortilla' : w && !w.packaged ? 'food_wrap_bare' : 'food_wrap_sleeved';
     }
 
     const tex = this.atlases.getCraftSprite(key);
@@ -778,7 +866,6 @@ export class StageScene {
     ghost.width = payload.kind === 'sauce' ? 62 : 76;
     ghost.height = payload.kind === 'sauce' ? 78 : 76;
     if (payload.kind === 'sauce') ghost.rotation = -2.2; // Inverted squeeze bottle pouring!
-    const local = this.view.toLocal({ x: globalX, y: globalY });
     ghost.position.set(local.x, local.y - 36);
     this.dragGhostSprite = ghost;
     this.dragGhostLayer.addChild(ghost);
@@ -791,7 +878,7 @@ export class StageScene {
       const local = this.view.toLocal(ev.global);
       this.dragGhostSprite.position.set(local.x, local.y - 36);
 
-      // Step 16: Live Z-drizzle sauce ribbon when dragging a squeeze bottle across the center linen mat!
+      // Live Z-drizzle sauce ribbon when dragging a squeeze bottle across the center linen mat!
       if (this.activeDrag.kind === 'sauce') {
         const mz = WORKBENCH_ZONES.linenMat;
         if (
@@ -804,7 +891,7 @@ export class StageScene {
           this.sauceTrailGfx.circle(local.x, local.y, 6).fill({ color: col, alpha: 0.88 });
           if (!this.sauceDrizzledInDrag) {
             this.sauceDrizzledInDrag = true;
-            this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: this.activeDrag.sauce });
+            this.executeSauceDrizzleWithVfx(this.activeDrag.sauce);
           }
         }
         return;
@@ -821,27 +908,37 @@ export class StageScene {
     const endDrag = (ev: { global: { x: number; y: number } }) => {
       if (!this.activeDrag) return;
       const payload = this.activeDrag;
+      const startLocal = this.dragStartLocal;
       this.activeDrag = null;
+      this.dragStartLocal = null;
       this.sauceTrailGfx.clear();
       this.dragGhostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
       this.dragGhostSprite = null;
+      this.applianceBayView.setWrapDragHighlight(false);
       this.upperView.setMagnetHighlight(null, this.sim.state.customers.length);
-
-      if (payload.kind === 'sauce') return;
 
       const local = this.view.toLocal(ev.global);
       const dropX = local.x;
       const dropY = local.y - 24;
 
-      // 1. Wrap drop onto Peeking Hungry Red-Fez Old Man (or left table toss fallback — Zero Trash Can!)
+      if (payload.kind === 'sauce') {
+        // Forgiving mobile UX: if a fast tap/swipe entered sauce drag and released on/near the workbench without hitting linenMat,
+        // STILL squirt the sauce cleanly (only cancel if dragged high above the workbench `local.y < 770`)!
+        if (!this.sauceDrizzledInDrag && local.y >= 770) {
+          this.executeSauceDrizzleWithVfx(payload.sauce);
+        }
+        return;
+      }
+
+      // 1. Wrap drop onto Hungry Red-Fez Old Man (generous magnet + left table toss fallback!)
       if (payload.kind === 'wrap') {
         const slotIdx: -1 | 0 | 1 =
           payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
         if (
           this.applianceBayView.isPointOnOldMan(this.sim.state, dropX, dropY) ||
-          (dropX < 185 && dropY >= 820 && dropY <= 950)
+          (dropX < 185 && dropY >= 800 && dropY <= 955)
         ) {
-          this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: slotIdx });
+          this.feedWrapToOldManWithVfx(slotIdx);
           return;
         }
 
@@ -852,7 +949,7 @@ export class StageScene {
         }
       }
 
-      // 4. Dropped onto Upper Street Window customer (Step 20 & Step 21 Basbousa rescue!)
+      // 3. Dropped onto Upper Street Window customer (Step 20 & Step 21 Basbousa rescue!)
       if (dropY < 370) {
         const slot = this.upperView.findSlotAtScreenPos(
           this.sim.state.customers.length,
@@ -872,6 +969,27 @@ export class StageScene {
               customerSlot: slot,
               side: payload.side,
             });
+          }
+          return;
+        }
+      }
+
+      // 4. Quick upward flick released mid-air on a rolled wrap -> auto-serve to matching customer (or feed Old Man if flicked toward him on a mistake!)
+      if (payload.kind === 'wrap' && startLocal && startLocal.y - local.y >= 46) {
+        const slotIdx: -1 | 0 | 1 =
+          payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
+        const wrap =
+          slotIdx === -1
+            ? this.sim.state.workbench.activeWrap
+            : this.sim.state.workbench.stagingSlots[slotIdx];
+        if (wrap && wrap.rolled) {
+          const match = findMatchingCustomerSlots(this.sim.state.customers, wrap);
+          const isMistake = isWrapMismatchedForAllCustomers(this.sim.state.customers, wrap);
+          const omPos = this.applianceBayView.getOldManScreenPos(this.sim.state);
+          if (wrap.burned || (isMistake && match.bestServeSlot === null && Math.abs(local.x - omPos.x) < 220)) {
+            this.feedWrapToOldManWithVfx(slotIdx);
+          } else {
+            this.dispatchCommand({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: payload.source });
           }
         }
       }

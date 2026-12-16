@@ -221,3 +221,36 @@ export function findMatchingCustomerSlots(
     bestServeSlot: bestExact?.slot ?? bestPartial?.slot ?? null,
   };
 }
+
+/**
+ * Returns true when the current wrap is burned OR has already added an unwanted/taboo topping
+ * that cannot become an exact match (even if grilled) for ANY waiting customer's wrap order.
+ * Returns false when no wrap-ordering customer is waiting yet (so pre-made wraps aren't flagged).
+ */
+export function isWrapMismatchedForAllCustomers(
+  customers: ReadonlyArray<CustomerSlotState | null>,
+  wrap: WrapState | null,
+): boolean {
+  if (!wrap) return false;
+  if (wrap.burned) return true;
+  if (wrap.bitmask === 0) return false;
+
+  const hasWaitingWrapCustomer = customers.some(
+    (c) => c && c.phase === 'WAITING' && c.items.some((it) => it.kind === 'wrap' && !it.fulfilled),
+  );
+  if (!hasWaitingWrapCustomer) return false;
+
+  const nowMatch = findMatchingCustomerSlots(customers, wrap);
+  if (nowMatch.exactSlots.length > 0 || nowMatch.inProgressSlots.length > 0) {
+    return false;
+  }
+
+  if (!wrap.grilled) {
+    const grillMatch = findMatchingCustomerSlots(customers, { ...wrap, grilled: true });
+    if (grillMatch.exactSlots.length > 0 || grillMatch.inProgressSlots.length > 0) {
+      return false;
+    }
+  }
+
+  return true;
+}
