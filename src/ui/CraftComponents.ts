@@ -98,17 +98,20 @@ export function createCraftNineSlice(
 ): NineSliceSprite | null {
   const tex = craftUiAtlases?.getCraftSprite(spriteKey);
   if (!tex) return null;
-  const insetX = Math.max(8, Math.min(Math.floor(tex.width * insetRatio), Math.floor(width * 0.4)));
-  const insetY = Math.max(8, Math.min(Math.floor(tex.height * insetRatio), Math.floor(height * 0.4)));
+  const texInsetX = Math.max(8, Math.round(tex.width * insetRatio));
+  const texInsetY = Math.max(8, Math.round(tex.height * insetRatio));
+  // Keep full source-texture border slices intact; scale uniformly on compact buttons so stitched borders never fold into the center!
+  const scale = Math.min(1, width / (texInsetX * 2 + 16), height / (texInsetY * 2 + 16));
   const slice = new NineSliceSprite({
     texture: tex,
-    leftWidth: insetX,
-    topHeight: insetY,
-    rightWidth: insetX,
-    bottomHeight: insetY,
-    width,
-    height,
+    leftWidth: texInsetX,
+    topHeight: texInsetY,
+    rightWidth: texInsetX,
+    bottomHeight: texInsetY,
+    width: width / scale,
+    height: height / scale,
   });
+  slice.scale.set(scale);
   slice.anchor.set(0, 0);
   return slice;
 }

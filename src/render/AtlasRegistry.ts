@@ -43,29 +43,36 @@ export class AtlasRegistry {
       });
     };
 
-    notify('加载定格毛毡主视觉');
-    this.heroTexture = await Assets.load<Texture>(this.platform.resolveHeroUrl());
-    loaded += 1;
+    notify('并行加载毛毡黏土底景与精灵图集');
 
-    notify('加载毛毡黏土手作精灵图集');
-    this.craftSheet = await Assets.load<Spritesheet>(
-      this.platform.resolveCraftUrl('craft_sprites.json'),
-    );
-    loaded += 1;
-
-    for (const bgKey of ['bg_upper_street', 'bg_appliance_counter_v7', 'bg_walnut_bench_v7'] as const) {
-      notify(`加载微缩实拍底景 ${bgKey}`);
-      const tex = await Assets.load<Texture>(this.platform.resolveCraftUrl(`${bgKey}.webp`));
-      this.craftBackdrops.set(bgKey, tex);
+    const bump = (label: string) => {
       loaded += 1;
-    }
+      notify(label);
+    };
 
-    for (const atlasName of BOOT_ATLASES) {
-      notify(`加载图集 ${atlasName}`);
-      await this.loadAtlas(atlasName);
-      loaded += 1;
-      notify(`已载入 ${atlasName}`);
-    }
+    const bgKeys = ['bg_upper_street', 'bg_appliance_counter_v7', 'bg_walnut_bench_v7'] as const;
+
+    await Promise.all([
+      Assets.load<Texture>(this.platform.resolveHeroUrl()).then((tex) => {
+        this.heroTexture = tex;
+        bump('已载入定格毛毡主视觉');
+      }),
+      Assets.load<Spritesheet>(this.platform.resolveCraftUrl('craft_sprites.json')).then((sheet) => {
+        this.craftSheet = sheet;
+        bump('已载入毛毡黏土手作精灵图集');
+      }),
+      ...bgKeys.map((bgKey) =>
+        Assets.load<Texture>(this.platform.resolveCraftUrl(`${bgKey}.webp`)).then((tex) => {
+          this.craftBackdrops.set(bgKey, tex);
+          bump(`已载入底景 ${bgKey}`);
+        }),
+      ),
+      ...BOOT_ATLASES.map((atlasName) =>
+        this.loadAtlas(atlasName).then(() => {
+          bump(`已载入 ${atlasName}`);
+        }),
+      ),
+    ]);
   }
 
   public async loadAtlas(atlasName: AtlasName): Promise<Spritesheet> {

@@ -38,6 +38,8 @@ const BRANCH_SPRITE: Record<UpgradeBranchId, string> = {
 
 function recipeCraftSprite(recipeId: string): string {
   switch (recipeId) {
+    case 'R01_CLASSIC_WRAP':
+      return 'food_wrap_meat_sleeved';
     case 'R10_FRENCH_FRIES':
       return 'food_fries';
     case 'R11_BOXED_ORANGE_JUICE':
@@ -211,19 +213,24 @@ export class ModalRouter {
   }
 
   private addModalAwning(panel: Container, width: number): void {
-    const awningTex = this.atlases.getCraftSprite('ui_awning_trim');
+    const awningTex =
+      this.atlases.getCraftSprite('ui_awning_seamless') ??
+      this.atlases.getCraftSprite('ui_awning_trim');
     if (!awningTex) return;
     const count = 4;
     const tileW = (width - 28) / count;
-    const tileH = Math.round((tileW / awningTex.width) * awningTex.height * 0.72);
+    const tileH = Math.round((tileW / awningTex.width) * awningTex.height * 0.62);
+    const awningGroup = new Container();
     for (let i = 0; i < count; i++) {
       const sp = new Sprite(awningTex);
       sp.anchor.set(0, 0);
-      sp.position.set(14 + i * tileW, -18);
-      sp.width = tileW + 1;
+      sp.position.set(14 + i * tileW, -16);
+      sp.width = tileW + 1.5;
       sp.height = tileH;
-      panel.addChild(sp);
+      awningGroup.addChild(sp);
     }
+    // Insert BEHIND header title and close button (`✕ 关闭`) so awning never crosses header controls!
+    panel.addChildAt(awningGroup, Math.min(2, panel.children.length));
   }
 
   /**
@@ -350,13 +357,16 @@ export class ModalRouter {
 
       if (lvl.is_boss) {
         const bossPill = new Graphics();
-        bossPill.roundRect(nodeW / 2 - 24, -10, 48, 20, 6).fill({ color: 0xb91c1c });
+        bossPill
+          .roundRect(nodeW / 2 - 24, -13, 48, 20, 6)
+          .fill({ color: 0xb91c1c })
+          .stroke({ color: 0xfef3c7, width: 1.4 });
         const bossTxt = new Text({
           text: 'BOSS',
           style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: 0xfbf7ee },
         });
         bossTxt.anchor.set(0.5);
-        bossTxt.position.set(nodeW / 2, 0);
+        bossTxt.position.set(nodeW / 2, -3);
         node.addChild(bossPill, bossTxt);
       }
 
@@ -370,7 +380,7 @@ export class ModalRouter {
         },
       });
       idTxt.anchor.set(0.5);
-      idTxt.position.set(nodeW / 2, 27);
+      idTxt.position.set(nodeW / 2, lvl.is_boss ? 31 : 27);
       node.addChild(idTxt);
 
       if (!unlocked && lockTex) {
@@ -662,9 +672,9 @@ export class ModalRouter {
       const pillH = 122;
       const pillGap = 10;
       const flowCards = [
-        { step: '① 点布铺饼加料', sub: '轻点深色布铺饼\n点大瓷碗叠料', icon: 'food_tortilla' },
-        { step: '② 轻划直飞客人', sub: '卷起再轻划上推\n直飞金边匹配客', icon: 'food_wrap_sleeved' },
-        { step: '③ 1键自动补货', sub: '空碗或着火灶台\n点一下自动派厨', icon: 'st_spit' },
+        { step: '① 点碗抓料挤酱', sub: '轻点粗陶碗加料\n点酱瓶淋满蒜酱', icon: 'food_tortilla' },
+        { step: '② 上滑卷起套袋', sub: '在卷饼垫向上轻滑\n卷紧热腾沙威玛', icon: 'food_wrap_meat_sleeved' },
+        { step: '③ 轻点飞送收银', sub: '点卷饼直飞顾客\n顺手点窗台收金币', icon: 'prop_coins' },
       ];
       flowCards.forEach((fc, idx) => {
         const fx = 22 + idx * (pillW + pillGap);
@@ -675,25 +685,27 @@ export class ModalRouter {
           .stroke({ color: CRAFT_PALETTE.kraft, width: 1.5 });
         card.addChild(fBg);
 
-        const fTex = this.atlases.getCraftSprite(fc.icon);
+        const fTex =
+          this.atlases.getCraftSprite(fc.icon) ?? this.atlases.getCraftSprite('food_wrap_sleeved');
         if (fTex) {
           const fsp = new Sprite(fTex);
           fsp.anchor.set(0.5);
-          fsp.width = 40;
-          fsp.height = 40;
-          fsp.position.set(fx + 30, stepsY + 32);
+          fsp.width = 38;
+          fsp.height = 38;
+          fsp.position.set(fx + 28, stepsY + 32);
           card.addChild(fsp);
         }
         const fTitle = new Text({
           text: fc.step,
-          style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
+          style: { fontFamily: CRAFT_FONT, fontSize: 14.5, fontWeight: '900', fill: CRAFT_PALETTE.terracottaDark },
         });
-        fTitle.position.set(fx + 54, stepsY + 22);
+        fTitle.position.set(fx + 50, stepsY + 22);
+        fitTextWidth(fTitle, pillW - 58);
         const fSub = new Text({
           text: fc.sub,
-          style: { fontFamily: CRAFT_FONT, fontSize: 13, lineHeight: 20, fontWeight: '700', fill: CRAFT_PALETTE.espressoMuted },
+          style: { fontFamily: CRAFT_FONT, fontSize: 13.5, lineHeight: 20, fontWeight: '800', fill: CRAFT_PALETTE.espresso },
         });
-        fSub.position.set(fx + 14, stepsY + 64);
+        fSub.position.set(fx + 14, stepsY + 62);
         card.addChild(fTitle, fSub);
       });
     }

@@ -481,12 +481,11 @@ export class WorkbenchView {
         });
       }
 
-      // Rich grounded dark-walnut ambient occlusion shadow directly beneath each terracotta bowl
+      // Smooth grounded dark-walnut contact shadow directly beneath each terracotta bowl
       const sh = new Graphics();
-      sh.ellipse(3, 24, 54, 28).fill({ color: 0x100804, alpha: 0.52 });
-      sh.ellipse(1, 18, 48, 24).fill({ color: 0x140a05, alpha: 0.36 });
+      sh.ellipse(2, 19, 50, 23).fill({ color: 0x120904, alpha: 0.36 });
       if (isFlashing) {
-        sh.circle(0, 0, 62).stroke({ color: 0xfef08a, width: 3, alpha: 0.85 });
+        sh.ellipse(0, 0, 62, 54).stroke({ color: 0xfef08a, width: 3, alpha: 0.85 });
       }
       bowl.addChild(sh);
 
@@ -505,59 +504,61 @@ export class WorkbenchView {
         sp.position.set(0, -2);
         if (!isUnlocked) {
           sp.tint = 0xd2bca6;
+        } else if (isGoldenFresh) {
+          sp.tint = 0xfff8ec;
         }
         bowl.addChild(sp);
       }
 
-      // Hand-turned walnut wooden bowl lid snugly nested INSIDE the 3/4-perspective terracotta opening
+      // Photorealistic hand-turned walnut wooden bowl lid snugly nested INSIDE the 3/4 terracotta rim
       if (!isUnlocked) {
-        const lid = new Graphics();
-        // Inner terracotta rim drop shadow beneath lid edge
-        lid.ellipse(0, -1, 52, 43).fill({ color: 0x180c06, alpha: 0.48 });
-        // Turned walnut lid rim bevel (3D thickness visible on front-lower crescent)
-        lid
-          .ellipse(0, -4, 51, 41)
-          .fill({ color: 0x4c2c16 })
-          .stroke({ color: 0x2b170b, width: 1.8 });
-        // Main upper carved walnut lid face
-        lid
-          .ellipse(0, -8, 49, 39)
-          .fill({ color: 0x6f4627 })
-          .stroke({ color: 0x422512, width: 1.5 });
-        // Inner stepped lathe dish & warm top-left bevel highlight
-        lid
-          .ellipse(0, -9, 38, 30)
-          .fill({ color: 0x7e5331 })
-          .stroke({ color: 0x54331a, width: 1.2, alpha: 0.72 });
-        lid.ellipse(-4, -12, 24, 17).stroke({ color: 0xb07f52, width: 1.3, alpha: 0.34 });
-        // Center antique brass lid knob with soft drop shadow
-        lid.ellipse(2, -6, 10, 8).fill({ color: 0x1c0f08, alpha: 0.38 });
-        drawBrassBrad(lid, 0, -9, 8.5);
-        bowl.addChild(lid);
-      } else {
-        // Subtle organic golden culinary shimmer dots ONLY inside fresh golden bowls
-        if (isGoldenFresh) {
-          const glint = new Graphics();
-          glint.circle(-18, -14, 2.8).fill({ color: 0xfef08a, alpha: 0.85 });
-          glint.circle(20, -6, 2.2).fill({ color: 0xfef9c3, alpha: 0.8 });
-          bowl.addChild(glint);
+        const lidTex = this.atlases.getCraftSprite('prop_walnut_bowl_lid');
+        if (lidTex) {
+          const lidSh = new Graphics();
+          lidSh.ellipse(1, -1, 51, 41).fill({ color: 0x180c06, alpha: 0.34 });
+          bowl.addChild(lidSh);
+          const lsp = new Sprite(lidTex);
+          lsp.anchor.set(0.5);
+          lsp.width = 120;
+          lsp.height = 106;
+          lsp.position.set(0, -5);
+          bowl.addChild(lsp);
+        } else {
+          const lid = new Graphics();
+          lid.ellipse(0, -1, 52, 43).fill({ color: 0x180c06, alpha: 0.44 });
+          lid
+            .ellipse(0, -4, 51, 41)
+            .fill({ color: 0x4c2c16 })
+            .stroke({ color: 0x2b170b, width: 1.8 });
+          lid
+            .ellipse(0, -8, 49, 39)
+            .fill({ color: 0x6f4627 })
+            .stroke({ color: 0x422512, width: 1.5 });
+          drawBrassBrad(lid, 0, -9, 8.5);
+          bowl.addChild(lid);
         }
-
-        // Subtle warm engraved stock numeral tucked right onto the dark-walnut shelf front lip (`Y: +74` -> screen `810`)
+      } else {
+        // Subtle compact espresso shelf-lip badge (`×10`, `×5`) resting cleanly on the sunlit walnut front lip
         if (stock > 0) {
           const isLow = stock === 1;
+          const pill = new Graphics();
+          pill
+            .roundRect(-21, 52, 42, 20, 6)
+            .fill({ color: 0x261409, alpha: 0.78 })
+            .stroke({ color: isLow ? 0xfde047 : 0x7c5432, width: 1.1, alpha: 0.65 });
+          bowl.addChild(pill);
+
           const tally = new Text({
             text: `×${stock}`,
             style: {
               fontFamily: CRAFT_FONT,
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: '900',
-              fill: isLow ? 0xfde047 : 0xe9d6b9,
-              stroke: { color: 0x261409, width: 3.2 },
+              fill: isLow ? 0xfde047 : 0xf2e3c9,
             },
           });
           tally.anchor.set(0.5);
-          tally.position.set(0, 74);
+          tally.position.set(0, 62);
           bowl.addChild(tally);
         }
       }
@@ -658,6 +659,13 @@ export class WorkbenchView {
       this.row2Layer.addChild(caddyBg);
     }
 
+    // Subtle warm wood back-panel highlight inside the 3 caddy slots so dark reserve bottles stay clearly visible
+    const slotBackLight = new Graphics();
+    for (const sx of [272, 344, 416]) {
+      slotBackLight.roundRect(sx, scz.y + 8, 60, 44, 4).fill({ color: 0xa67649, alpha: 0.2 });
+    }
+    this.row2Layer.addChild(slotBackLight);
+
     // 2. Three squeeze bottles nested cleanly INSIDE the wooden slots (masked just behind the photographic walnut front plank!)
     const wallY = scz.y + 52;
     const wallH = scz.h - 52;
@@ -695,8 +703,8 @@ export class WorkbenchView {
         sp.width = Math.round(sp.height * ratio);
         sp.position.set(0, isUnlocked ? -2 : 8);
         if (!isUnlocked) {
-          sp.tint = 0x807062;
-          sp.alpha = 0.72;
+          sp.tint = 0xcbb8a6;
+          sp.alpha = 0.82;
         } else if (isEmpty) {
           sp.alpha = 0.55;
           sp.rotation = 0.14;
@@ -797,7 +805,7 @@ export class WorkbenchView {
         },
       });
       lbl.anchor.set(0.5);
-      lbl.position.set(xs[idx]!, wallY + wallH / 2 + 2);
+      lbl.position.set(xs[idx]!, wallY + Math.round(wallH * 0.6));
       this.row2Layer.addChild(lbl);
     });
   }
@@ -917,9 +925,15 @@ export class WorkbenchView {
 
     const parchmentTex = this.atlases.getCraftSprite('ui_parchment_mat');
     if (parchmentTex) {
-      const sh = new Graphics();
-      sh.roundRect(10, 14, mz.w - 16, mz.h - 16, 16).fill({ color: 0x100804, alpha: 0.42 });
-      mat.addChild(sh);
+      // Exact silhouette-matched drop shadow following tilted linen folds (ZERO dark rectangular box!)
+      const pSh = new Sprite(parchmentTex);
+      pSh.anchor.set(0, 0);
+      pSh.position.set(6, 10);
+      pSh.width = mz.w;
+      pSh.height = mz.h;
+      pSh.tint = 0x100804;
+      pSh.alpha = 0.36;
+      mat.addChild(pSh);
 
       const psp = new Sprite(parchmentTex);
       psp.anchor.set(0, 0);
@@ -1143,11 +1157,23 @@ export class WorkbenchView {
     const g = new Container();
 
     if (wrap.rolled) {
-      const sh = new Graphics();
-      sh.ellipse(4, 16, 74, 34).fill({ color: 0x160d08, alpha: 0.3 });
-      g.addChild(sh);
-      const tex = this.atlases.getCraftSprite('food_wrap_sleeved');
+      const hasVeggiesOrFries =
+        (wrap.bitmask & (WrapBit.PICKLE | WrapBit.TOMATO_ONION | WrapBit.FRIES)) !== 0;
+      const tex = hasVeggiesOrFries
+        ? this.atlases.getCraftSprite('food_wrap_sleeved')
+        : (this.atlases.getCraftSprite('food_wrap_meat_sleeved') ??
+          this.atlases.getCraftSprite('food_wrap_sleeved'));
       if (tex) {
+        // Silhouette-matched diagonal drop shadow directly under rolled wrap (zero offset oval!)
+        const shSp = new Sprite(tex);
+        shSp.anchor.set(0.5);
+        shSp.width = 182;
+        shSp.height = 182;
+        shSp.position.set(6, 11);
+        shSp.tint = 0x120904;
+        shSp.alpha = 0.34;
+        g.addChild(shSp);
+
         const sp = new Sprite(tex);
         sp.anchor.set(0.5);
         sp.width = 182;
@@ -1193,13 +1219,43 @@ export class WorkbenchView {
     }
 
     if ((wrap.bitmask & WrapBit.MAYO) !== 0) {
-      this.drawOrganicSauceRibbon(g, 0xfcf5e3, 0xd8c6a6, 0xffffff, 0, 1.0);
+      const mTex = this.atlases.getCraftSprite('food_sauce_mayo_drizzle');
+      if (mTex) {
+        const msp = new Sprite(mTex);
+        msp.anchor.set(0.5);
+        msp.width = 146;
+        msp.height = 128;
+        msp.position.set(0, 2);
+        g.addChild(msp);
+      } else {
+        this.drawOrganicSauceRibbon(g, 0xfcf5e3, 0xd8c6a6, 0xffffff, 0, 1.0);
+      }
     }
     if ((wrap.bitmask & WrapBit.POMEGRANATE) !== 0) {
-      this.drawOrganicSauceRibbon(g, 0x831838, 0x4c091e, 0xc75274, 7, 0.84);
+      const pTex = this.atlases.getCraftSprite('food_sauce_pomegranate_drizzle');
+      if (pTex) {
+        const psp = new Sprite(pTex);
+        psp.anchor.set(0.5);
+        psp.width = 140;
+        psp.height = 122;
+        psp.position.set(5, 6);
+        g.addChild(psp);
+      } else {
+        this.drawOrganicSauceRibbon(g, 0x831838, 0x4c091e, 0xc75274, 7, 0.84);
+      }
     }
     if ((wrap.bitmask & WrapBit.HARISSA) !== 0) {
-      this.drawOrganicSauceRibbon(g, 0xd43124, 0x7f1810, 0xf87166, -7, 0.84);
+      const hTex = this.atlases.getCraftSprite('food_sauce_harissa_drizzle');
+      if (hTex) {
+        const hsp = new Sprite(hTex);
+        hsp.anchor.set(0.5);
+        hsp.width = 140;
+        hsp.height = 122;
+        hsp.position.set(-5, -3);
+        g.addChild(hsp);
+      } else {
+        this.drawOrganicSauceRibbon(g, 0xd43124, 0x7f1810, 0xf87166, -7, 0.84);
+      }
     }
 
     return g;

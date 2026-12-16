@@ -219,9 +219,14 @@ export class ApplianceBayView {
     if (this.knifeSlashTimer > 0) {
       this.knifeSlashTimer = Math.max(0, this.knifeSlashTimer - dt);
       if (this.spitKnifeSprite && !this.spitKnifeSprite.destroyed) {
-        const t = 1 - this.knifeSlashTimer / 0.24;
-        this.spitKnifeSprite.y = this.spitKnifeBaseY + Math.sin(t * Math.PI) * 58;
-        this.spitKnifeSprite.rotation = -0.32 + Math.sin(t * Math.PI) * 0.34;
+        if (this.knifeSlashTimer <= 0) {
+          this.spitKnifeSprite.position.set(34, this.spitKnifeBaseY);
+          this.spitKnifeSprite.rotation = -0.62;
+        } else {
+          const t = 1 - this.knifeSlashTimer / 0.24;
+          this.spitKnifeSprite.position.set(20, -132 + t * 88);
+          this.spitKnifeSprite.rotation = -0.24 + Math.sin(t * Math.PI) * 0.36;
+        }
       }
     }
 
@@ -511,7 +516,7 @@ export class ApplianceBayView {
     const pinW = 78;
     const pinH = 34;
     const pinX = Math.min(750 - pinW - 18, cx + 44);
-    const pinY = 374;
+    const pinY = 368;
     const pin = new Container();
     pin.position.set(pinX, pinY);
     const sh = new Graphics();
@@ -588,23 +593,23 @@ export class ApplianceBayView {
     if (knifeTex && !isEmpty) {
       const ksp = new Sprite(knifeTex);
       ksp.anchor.set(0.5);
-      ksp.width = 92;
-      ksp.height = 92;
-      ksp.position.set(22, -116);
-      ksp.rotation = -0.32;
+      ksp.width = 78;
+      ksp.height = 78;
+      ksp.position.set(34, -36);
+      ksp.rotation = -0.62;
       this.spitKnifeSprite = ksp;
-      this.spitKnifeBaseY = -116;
+      this.spitKnifeBaseY = -36;
       wrap.addChild(ksp);
     }
 
     const tag = this.createKraftHangtag(
       isEmpty ? '换肉柱!' : '削肉',
-      82,
-      44,
+      78,
+      36,
       isEmpty ? 'crimson' : meatEmpty ? 'gold' : 'normal',
-      -0.08,
+      -0.04,
     );
-    tag.position.set(r.w - 34, 84);
+    tag.position.set(r.w / 2, 232);
     bay.addChild(tag);
 
     let swipeStartY: number | null = null;
@@ -669,8 +674,8 @@ export class ApplianceBayView {
       sp.height = Math.round((w * fryerTex.height) / Math.max(1, fryerTex.width));
       sp.position.set(0, isReady ? -8 : 4);
       if (!isUnlocked) {
-        sp.tint = 0xb5a08b;
-        sp.alpha = 0.82;
+        sp.tint = 0x8b7968;
+        sp.alpha = 0.7;
       }
       wrap.addChild(sp);
     }
@@ -686,8 +691,7 @@ export class ApplianceBayView {
         Boolean(isCooking || isReady || isWarn),
       );
     } else {
-      // Subtle resting standby kraft tag (`1-2 开启`) so 1-1 player immediately understands fryer unlocks next level
-      const standbyTag = this.createKraftHangtag('1-2 炸锅', 74, 34, 'muted', 0.04);
+      const standbyTag = this.createKraftHangtag('待解锁 1-2', 88, 34, 'muted', 0.03);
       standbyTag.position.set(r.w / 2, 232);
       bay.addChild(standbyTag);
     }
@@ -777,8 +781,8 @@ export class ApplianceBayView {
       sp.height = Math.round((w * grillTex.height) / Math.max(1, grillTex.width));
       sp.position.set(0, 4);
       if (!isUnlocked) {
-        sp.tint = 0xb5a08b;
-        sp.alpha = 0.82;
+        sp.tint = 0x8b7968;
+        sp.alpha = 0.7;
       }
       wrap.addChild(sp);
     }
@@ -801,7 +805,7 @@ export class ApplianceBayView {
     if (isUnlocked) {
       this.drawIntegratedBrassDial(wrap, 34, -28, 34, this.computeNeedleDeg(grill), isSearing);
     } else {
-      const standbyTag = this.createKraftHangtag('1-4 压烤', 74, 34, 'muted', -0.04);
+      const standbyTag = this.createKraftHangtag('待解锁 1-4', 88, 34, 'muted', -0.03);
       standbyTag.position.set(r.w / 2, 232);
       bay.addChild(standbyTag);
     }
@@ -872,8 +876,8 @@ export class ApplianceBayView {
       sp.width = Math.round((targetH * dispTex.width) / Math.max(1, dispTex.height));
       sp.position.set(-22, -28);
       if (!hasActiveBay4) {
-        sp.tint = 0xb5a08b;
-        sp.alpha = 0.82;
+        sp.tint = 0x8b7968;
+        sp.alpha = 0.7;
       }
       wrap.addChild(sp);
     }
@@ -887,14 +891,14 @@ export class ApplianceBayView {
       sp.height = Math.round((w * potTex.height) / Math.max(1, potTex.width));
       sp.position.set(30, 8);
       if (!hasActiveBay4) {
-        sp.tint = 0xc5ad96;
-        sp.alpha = 0.86;
+        sp.tint = 0x917f6d;
+        sp.alpha = 0.72;
       }
       wrap.addChild(sp);
     }
 
     if (!hasActiveBay4) {
-      const standbyTag = this.createKraftHangtag('1-3 饮品', 74, 34, 'muted', 0.05);
+      const standbyTag = this.createKraftHangtag('待解锁 1-3', 88, 34, 'muted', 0.03);
       standbyTag.position.set(r.w / 2 + 2, 232);
       bay.addChild(standbyTag);
     }

@@ -20,13 +20,13 @@ import { drawCraftIcon } from './CraftIcons';
  * and leaves the roof signboard (`老板来一卷`, Y: 222..395) 100% unobstructed.
  */
 export const HOME_HIT_RECTS = {
-  hangtag: { x: 20, y: 24, w: 238, h: 112 } as SafeAreaRect,
-  settings: { x: 20, y: 146, w: 112, h: 46 } as SafeAreaRect,
-  muteToggle: { x: 140, y: 146, w: 112, h: 46 } as SafeAreaRect,
-  playCta: { x: 95, y: 966, w: 560, h: 132 } as SafeAreaRect,
-  workshop: { x: 35, y: 1126, w: 212, h: 154 } as SafeAreaRect,
-  coop: { x: 269, y: 1126, w: 212, h: 154 } as SafeAreaRect,
-  endless: { x: 503, y: 1126, w: 212, h: 154 } as SafeAreaRect,
+  hangtag: { x: 34, y: 24, w: 238, h: 112 } as SafeAreaRect,
+  settings: { x: 24, y: 146, w: 114, h: 50 } as SafeAreaRect,
+  muteToggle: { x: 146, y: 146, w: 118, h: 50 } as SafeAreaRect,
+  playCta: { x: 95, y: 956, w: 560, h: 132 } as SafeAreaRect,
+  workshop: { x: 35, y: 1116, w: 212, h: 154 } as SafeAreaRect,
+  coop: { x: 269, y: 1116, w: 212, h: 154 } as SafeAreaRect,
+  endless: { x: 503, y: 1116, w: 212, h: 154 } as SafeAreaRect,
 } as const;
 
 export interface HomeScreenCallbacks {
@@ -223,11 +223,25 @@ export class HomeScreen {
   }
 
   private buildLivingAtmosphere(): void {
-    // Warm overhead tungsten light pool breathing inside the wooden stall under the striped awning
+    // Warm overhead tungsten light pool feathered softly inside the wooden stall BELOW the striped awning (zero hard ring!)
+    const glowMask = new Graphics();
+    glowMask.rect(0, 492, DESIGN_WIDTH, 420).fill({ color: 0xffffff });
+    this.atmosphereLayer.addChild(glowMask);
+
     this.stallGlowGfx = new Graphics();
     this.stallGlowGfx.blendMode = 'add';
-    this.stallGlowGfx.circle(415, 558, 178).fill({ color: 0xffa834, alpha: 0.09 });
-    this.stallGlowGfx.circle(420, 540, 112).fill({ color: 0xffd27d, alpha: 0.1 });
+    for (const [rad, col, a] of [
+      [175, 0xffa834, 0.015],
+      [150, 0xffae3d, 0.016],
+      [126, 0xffb84d, 0.017],
+      [104, 0xffc25e, 0.018],
+      [84, 0xffcb70, 0.018],
+      [64, 0xffd27d, 0.016],
+      [45, 0xffe09e, 0.014],
+    ] as const) {
+      this.stallGlowGfx.circle(418, 578, rad).fill({ color: col, alpha: a });
+    }
+    this.stallGlowGfx.mask = glowMask;
     this.atmosphereLayer.addChild(this.stallGlowGfx);
 
     // Subtle crimson-amber charcoal ember flicker directly behind the shawarma meat cone
@@ -441,16 +455,17 @@ export class HomeScreen {
   private buildSwayingHangtag(): void {
     const r = HOME_HIT_RECTS.hangtag;
 
-    // Hemp twine tied off to left frame edge (`X: 0 -> 36`)
+    // Hemp twine anchored to a neat antique brass wall hook inside the frame (`X: 14 -> r.x + 18`, zero x=0 clipping!)
     const twine = new Graphics();
+    drawBrassBrad(twine, 14, r.y + 48, 5.5);
     twine
-      .moveTo(-2, r.y + 44)
-      .quadraticCurveTo(14, r.y + 58, r.x + 18, r.y + 56)
-      .stroke({ color: 0xb79973, width: 3.4, cap: 'round' });
+      .moveTo(14, r.y + 48)
+      .quadraticCurveTo(26, r.y + 58, r.x + 18, r.y + 56)
+      .stroke({ color: 0xb79973, width: 3.2, cap: 'round' });
     twine
-      .moveTo(-2, r.y + 52)
-      .quadraticCurveTo(12, r.y + 49, r.x + 18, r.y + 56)
-      .stroke({ color: 0x8f714c, width: 2.2, cap: 'round' });
+      .moveTo(14, r.y + 51)
+      .quadraticCurveTo(25, r.y + 50, r.x + 18, r.y + 56)
+      .stroke({ color: 0x8f714c, width: 2.0, cap: 'round' });
     this.uiLayer.addChild(twine);
 
     this.hangtagPivot = new Container();
@@ -583,6 +598,7 @@ export class HomeScreen {
     const plaque = createCraftNineSlice('ui_walnut_plaque', mr.w, mr.h, 0.24);
     if (plaque) {
       plaque.position.set(-mr.w / 2, -mr.h / 2);
+      plaque.tint = 0xd8c3ab;
       container.addChild(plaque);
     } else {
       const bg = new Graphics();
@@ -599,13 +615,14 @@ export class HomeScreen {
       text: '音效',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: '900',
         fill: CRAFT_PALETTE.linenLight,
+        stroke: { color: 0x241308, width: 3 },
       },
     });
     this.muteLabelText.anchor.set(0, 0.5);
-    this.muteLabelText.position.set(-mr.w / 2 + 44, 0);
+    this.muteLabelText.position.set(-mr.w / 2 + 50, 0);
     container.addChild(this.muteLabelText);
 
     this.bindSpringTap(container, mr.w, mr.h, 'light', () => {
@@ -640,6 +657,7 @@ export class HomeScreen {
     const plaque = createCraftNineSlice('ui_walnut_plaque', rect.w, rect.h, 0.24);
     if (plaque) {
       plaque.position.set(-rect.w / 2, -rect.h / 2);
+      plaque.tint = 0xd8c3ab;
       container.addChild(plaque);
     } else {
       const bg = new Graphics();
@@ -650,7 +668,7 @@ export class HomeScreen {
     }
 
     const iconG = new Graphics();
-    drawCraftIcon(iconG, icon, -rect.w / 2 + 28, 0, 20, CRAFT_PALETTE.linenLight);
+    drawCraftIcon(iconG, icon, -rect.w / 2 + 27, 0, 20, CRAFT_PALETTE.linenLight);
     container.addChild(iconG);
 
     const txt = new Text({
@@ -660,10 +678,11 @@ export class HomeScreen {
         fontSize: 17,
         fontWeight: '900',
         fill: CRAFT_PALETTE.linenLight,
+        stroke: { color: 0x241308, width: 3 },
       },
     });
     txt.anchor.set(0, 0.5);
-    txt.position.set(-rect.w / 2 + 46, 0);
+    txt.position.set(-rect.w / 2 + 48, 0);
     container.addChild(txt);
 
     this.bindSpringTap(container, rect.w, rect.h, 'light', onActivate);
@@ -675,7 +694,7 @@ export class HomeScreen {
     const muted = s.bgm_volume <= 0.01 && s.sfx_volume <= 0.01;
     this.muteIconGfx.clear();
 
-    const ix = -HOME_HIT_RECTS.muteToggle.w / 2 + 24;
+    const ix = -HOME_HIT_RECTS.muteToggle.w / 2 + 21;
     // Matte speaker body
     this.muteIconGfx
       .poly([ix - 8, -4, ix - 3, -4, ix + 3, -9, ix + 3, 9, ix - 3, 4, ix - 8, 4])
@@ -752,7 +771,7 @@ export class HomeScreen {
     container.addChild(sheenMask);
 
     this.ctaSheenGfx = new Graphics();
-    this.ctaSheenGfx.poly([-42, -70, 18, -70, -18, 70, -78, 70]).fill({ color: 0xfef3c7, alpha: 0.22 });
+    this.ctaSheenGfx.poly([-42, -70, 18, -70, -18, 70, -78, 70]).fill({ color: 0xfef3c7, alpha: 0.1 });
     this.ctaSheenGfx.blendMode = 'add';
     this.ctaSheenGfx.mask = sheenMask;
     this.ctaSheenGfx.x = -feltW;
@@ -793,10 +812,11 @@ export class HomeScreen {
       text: '第一幕 · 街角老店   ·   点击选关开摊',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: '800',
-        fill: 0xfbe5c0,
+        fill: 0xfff3d6,
         letterSpacing: 0.8,
+        stroke: { color: 0x3b180b, width: 2.4 },
       },
     });
     this.ctaSubText.anchor.set(0.5);
@@ -852,9 +872,9 @@ export class HomeScreen {
     this.workshopBadge.addChild(this.workshopBadgeText);
     wCard.container.addChild(this.workshopBadge);
 
-    // 2. 2P Online Co-op Card (Pinned Corkboard + Adorable Twin Wool Chef & Red-Fez Old Man Figurines!)
+    // 2. 2P Online Co-op Card (Unified Stitched Cream Linen + Adorable Twin Wool Chef & Red-Fez Old Man Figurines!)
     const cr = HOME_HIT_RECTS.coop;
-    const cCard = this.createSecondaryTileBase(cr, 'ui_btn_cork', 0.18, '2P联机', '双人同屏开灶', () =>
+    const cCard = this.createSecondaryTileBase(cr, 'ui_btn_linen', 0.18, '2P联机', '双人同屏开灶', () =>
       this.callbacks.onOpenCoop(),
     );
     const chefTex =
@@ -864,19 +884,19 @@ export class HomeScreen {
     if (p1Tex) {
       const sp1 = new Sprite(p1Tex);
       sp1.anchor.set(0.5);
-      const h = 54;
+      const h = 48;
       sp1.height = h;
       sp1.width = Math.round((h * p1Tex.width) / Math.max(1, p1Tex.height));
-      sp1.position.set(-24, -19);
+      sp1.position.set(-22, -13);
       cCard.container.addChild(sp1);
     }
     if (chefTex) {
       const sp2 = new Sprite(chefTex);
       sp2.anchor.set(0.5);
-      const h = 52;
+      const h = 46;
       sp2.height = h;
       sp2.width = Math.round((h * chefTex.width) / Math.max(1, chefTex.height));
-      sp2.position.set(24, -18);
+      sp2.position.set(22, -13);
       cCard.container.addChild(sp2);
     }
 
@@ -964,9 +984,9 @@ export class HomeScreen {
       text: subtitle,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 12.5,
+        fontSize: 14,
         fontWeight: '800',
-        fill: sliceKey === 'ui_btn_cork' ? 0x4b2e16 : CRAFT_PALETTE.espressoMuted,
+        fill: sliceKey === 'ui_btn_cork' ? 0x4b2e16 : 0x4a2e19,
       },
     });
     subText.anchor.set(0.5);

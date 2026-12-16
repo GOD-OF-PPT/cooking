@@ -168,15 +168,17 @@ export class UpperStreetView {
     sh.rect(0, UPPER_TOP_Y + 38, 750, 10).fill({ color: 0x160d08, alpha: 0.3 });
     awningLayer.addChild(sh);
 
-    const awningTex = this.atlases.getCraftSprite('ui_awning_trim');
+    const awningTex =
+      this.atlases.getCraftSprite('ui_awning_seamless') ??
+      this.atlases.getCraftSprite('ui_awning_trim');
     if (awningTex) {
       const tileW = 150;
       for (let x = 0; x < 750; x += tileW) {
         const sp = new Sprite(awningTex);
         sp.anchor.set(0, 0);
-        sp.position.set(x, UPPER_TOP_Y - 4);
-        sp.width = tileW;
-        sp.height = 48;
+        sp.position.set(x, UPPER_TOP_Y - 2);
+        sp.width = tileW + 1;
+        sp.height = 44;
         awningLayer.addChild(sp);
       }
     } else {
@@ -432,7 +434,7 @@ export class UpperStreetView {
         const ticketX = b.x + Math.round((b.w - ticketW) / 2);
         const isPrimary = sIdx === match.bestServeSlot;
         this.matchHaloLayer
-          .roundRect(ticketX - 3, 127, ticketW + 6, 90, 10)
+          .roundRect(ticketX - 3, 117, ticketW + 6, 84, 8)
           .stroke({
             color: 0xf5c542,
             width: isPrimary ? 3.8 : 2.5,
@@ -450,7 +452,7 @@ export class UpperStreetView {
       const ticketW = Math.min(176, b.w - 8);
       const ticketX = b.x + Math.round((b.w - ticketW) / 2);
       const barX = ticketX + 12;
-      const barY = 200;
+      const barY = 188;
       const barW = ticketW - 24;
       const ratio = Math.max(0, Math.min(1, cust.patience / Math.max(1, cust.maxPatience)));
       const barColor =
@@ -521,16 +523,17 @@ export class UpperStreetView {
     // 5. Roaming lateral dine-and-dash Beggar
     this.renderFleeingBeggars(state);
 
-    // 6. Closing <= 10s coin shimmer warning rings on wooden sill
+    // 6. Gentle golden breathing rings under uncollected sill coins (stronger urgency pulse at closing <= 10s!)
     this.coinPulseLayer.clear();
-    if (state.remainingSec <= 10 && state.mode !== 'endless' && state.coinPiles.length > 0) {
-      const warnPulse = 0.4 + 0.6 * Math.abs(Math.sin(this.animClock * 12));
+    if (state.coinPiles.length > 0) {
+      const isUrgent = state.remainingSec <= 10 && state.mode !== 'endless';
+      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(this.animClock * (isUrgent ? 12 : 4.5)));
       for (const pile of state.coinPiles) {
         const cx = Math.round(92 + pile.xRatio * 566);
         this.coinPulseLayer
-          .circle(cx, 333, 28 + warnPulse * 5)
-          .fill({ color: 0xfde047, alpha: 0.22 * warnPulse })
-          .stroke({ color: 0xf59e0b, width: 2.8, alpha: warnPulse });
+          .circle(cx, 330, (isUrgent ? 28 : 24) + pulse * (isUrgent ? 5 : 3))
+          .fill({ color: 0xfde047, alpha: (isUrgent ? 0.24 : 0.14) * pulse })
+          .stroke({ color: 0xf59e0b, width: isUrgent ? 2.8 : 1.8, alpha: (isUrgent ? 1 : 0.72) * pulse });
       }
     }
 
@@ -544,7 +547,7 @@ export class UpperStreetView {
             : '_',
         )
         .join('|') +
-      `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}` +
+      `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}:${state.collectedGold > 0 ? 1 : 0}` +
       `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}` +
       `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}`;
 
@@ -624,31 +627,31 @@ export class UpperStreetView {
       this.renderCustomerAndClothespinTicket(cust, slotCount, isGoldenTarget, freshBonusPct);
     }
 
-    // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 332`) — zero opaque white boxes!
+    // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 330`) — zero sill-edge clipping!
     const coinTex = this.atlases.getCraftSprite('prop_coins');
-    for (const pile of state.coinPiles) {
+    state.coinPiles.forEach((pile, pIdx) => {
       const cx = Math.round(92 + pile.xRatio * 566);
-      const cy = 332;
+      const cy = 330;
       const pNode = new Container();
       pNode.position.set(cx, cy);
       pNode.eventMode = 'static';
       pNode.cursor = 'pointer';
-      pNode.hitArea = new Rectangle(-30, -28, 60, 52);
+      pNode.hitArea = new Rectangle(-32, -34, 64, 56);
       pNode.on('pointerdown', (ev) => {
         ev.stopPropagation();
         this.callbacks.onSwipeCoins(pile.id);
       });
 
       const sh = new Graphics();
-      sh.ellipse(0, 10, 24, 7).fill({ color: 0x160d08, alpha: 0.36 });
+      sh.ellipse(0, 8, 22, 6).fill({ color: 0x160d08, alpha: 0.36 });
       pNode.addChild(sh);
 
       if (coinTex) {
         const sp = new Sprite(coinTex);
         sp.anchor.set(0.5);
-        sp.width = 50;
-        sp.height = 50;
-        sp.position.set(0, -4);
+        sp.width = 48;
+        sp.height = 48;
+        sp.position.set(0, -5);
         pNode.addChild(sp);
       }
 
@@ -656,17 +659,33 @@ export class UpperStreetView {
         text: `+${pile.amount}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: '900',
           fill: 0xfef3c7,
-          stroke: { color: 0x2b1708, width: 3 },
+          stroke: { color: 0x2b1708, width: 3.2 },
         },
       });
       amt.anchor.set(0.5);
-      amt.position.set(0, 14);
+      amt.position.set(0, -25);
       pNode.addChild(amt);
+
+      // Gentle first-time cue above the first uncollected coin pile until the player collects their first gold!
+      if (state.collectedGold === 0 && pIdx === 0) {
+        const cueBg = new Graphics();
+        cueBg
+          .roundRect(-38, -56, 76, 22, 6)
+          .fill({ color: 0xfae7b8 })
+          .stroke({ color: 0x8f5b28, width: 1.4 });
+        const cueTxt = new Text({
+          text: '点收金币!',
+          style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+        });
+        cueTxt.anchor.set(0.5);
+        cueTxt.position.set(0, -45);
+        pNode.addChild(cueBg, cueTxt);
+      }
       this.coinLayer.addChild(pNode);
-    }
+    });
   }
 
   private renderFleeingBeggars(state: StageState): void {
@@ -732,8 +751,11 @@ export class UpperStreetView {
         return 'food_basbousa';
       case 'soup':
         return 'food_soup_bowl';
-      default:
-        return 'food_wrap_sleeved';
+      default: {
+        const hasVegOrFries =
+          (item.requiredBitmask & (WrapBit.PICKLE | WrapBit.TOMATO_ONION | WrapBit.FRIES)) !== 0;
+        return hasVegOrFries ? 'food_wrap_sleeved' : 'food_wrap_meat_sleeved';
+      }
     }
   }
 
@@ -771,22 +793,26 @@ export class UpperStreetView {
     const b = this.getCustomerSlotBounds(slotCount, cust.slotIndex);
     const centerX = Math.round(b.x + b.w / 2);
 
-    // 1. Large Standing Half-Body Needle-Felted Wool Character (waist sits behind wooden sill Y=328!)
-    const charKey = NPC_CHAR_KEY[cust.npcId] ?? 'char_cust_regular';
+    // 1. Standing Half-Body Needle-Felted Wool Character (waist sits cleanly behind wooden sill Y=328; varied neighborhood cast for regular customers!)
+    const regularPool = ['char_cust_regular', 'char_cust_office', 'char_cust_vip_lady'] as const;
+    const charKey =
+      cust.npcId === 'NPC_CUST_REGULAR'
+        ? regularPool[(cust.customerId + cust.slotIndex) % regularPool.length]!
+        : (NPC_CHAR_KEY[cust.npcId] ?? 'char_cust_regular');
     const cTex = this.atlases.getCraftSprite(charKey);
     let charSp: Sprite | null = null;
     if (cTex) {
       const sp = new Sprite(cTex);
       sp.anchor.set(0.5, 0.85);
       const ratio = cTex.width / Math.max(1, cTex.height);
-      sp.height = 148;
-      sp.width = Math.round(148 * ratio);
-      sp.position.set(centerX, 344);
+      sp.height = 144;
+      sp.width = Math.round(144 * ratio);
+      sp.position.set(centerX, 350);
       this.customerBodyLayer.addChild(sp);
       charSp = sp;
     }
 
-    // Needle-felted Mood VFX floating gently beside the wool head
+    // Needle-felted Mood VFX floating cleanly beside the customer's cheek (`Y=256`, 100% below order ticket!)
     let fxSprite: Sprite | null = null;
     const fxKey =
       cust.expression === 'ANGRY'
@@ -801,19 +827,19 @@ export class UpperStreetView {
       if (fTex) {
         const fsp = new Sprite(fTex);
         fsp.anchor.set(0.5);
-        const fDim = fxKey === 'fx_felt_star_burst' ? 38 : 34;
+        const fDim = fxKey === 'fx_felt_star_burst' ? 36 : 32;
         const fr = fTex.width / Math.max(1, fTex.height);
         fsp.height = fDim;
         fsp.width = Math.round(fDim * fr);
-        fsp.position.set(centerX + 46, 232);
+        fsp.position.set(centerX + 48, 256);
         this.ticketLayer.addChild(fsp);
         fxSprite = fsp;
       }
     }
-    // 2. Authentic Hand-Cut Crinkled Kraft Order Paper Slip clipped to the wooden rod (`Y: 126..218`)
+    // 2. Authentic Hand-Cut Crinkled Kraft Order Paper Slip clipped to the wooden rod (`Y: 118..200`, 18px above hair!)
     const ticketW = Math.min(176, b.w - 8);
-    const ticketH = 92;
-    const ticketY = 126;
+    const ticketH = 82;
+    const ticketY = 118;
 
     // Pivot right at top-center clothespin grip so the paper slip gently swings in the breeze!
     const ticket = new Container();
@@ -873,17 +899,19 @@ export class UpperStreetView {
           .replace('熔岩拉丝芝士豪华卷', '芝士卷')
           .replace('火山哈里萨爆辣卷', '火山辣卷');
 
-        const wTex = this.atlases.getCraftSprite('food_wrap_sleeved');
+        const wTex =
+          this.atlases.getCraftSprite(this.getOrderSpriteKey(it)) ??
+          this.atlases.getCraftSprite('food_wrap_sleeved');
         if (wTex) {
           const wsp = new Sprite(wTex);
           wsp.anchor.set(0.5);
-          wsp.width = 48;
-          wsp.height = 48;
-          wsp.position.set(-ticketW / 2 + 34, 41);
+          wsp.width = 46;
+          wsp.height = 46;
+          wsp.position.set(-ticketW / 2 + 34, 37);
           if (it.fulfilled) wsp.alpha = 0.45;
           ticket.addChild(wsp);
         }
-        this.drawWrapModifierStamp(ticket, it, -ticketW / 2 + 34, 41);
+        this.drawWrapModifierStamp(ticket, it, -ticketW / 2 + 34, 37);
 
         // Crisp hand-inked dish title on top-right + centered row of filling icons right underneath!
         const rightAreaLeft = -ticketW / 2 + 62;
@@ -900,13 +928,13 @@ export class UpperStreetView {
           },
         });
         nameTxt.anchor.set(0.5);
-        nameTxt.position.set(rightCenterX, 23);
+        nameTxt.position.set(rightCenterX, 20);
         fitTextWidth(nameTxt, rightAreaW - 4);
         ticket.addChild(nameTxt);
 
         const shown = ingIcons.slice(0, 4);
         const step = Math.min(28, Math.floor(rightAreaW / Math.max(1, shown.length)));
-        const iDim = Math.max(22, Math.min(28, step + 2));
+        const iDim = Math.max(22, Math.min(27, step + 2));
         const totalRowW = (shown.length - 1) * step;
         const rowStartX = rightCenterX - totalRowW / 2;
         shown.forEach((ik, idx) => {
@@ -916,12 +944,14 @@ export class UpperStreetView {
           isp.anchor.set(0.5);
           isp.width = iDim;
           isp.height = iDim;
-          isp.position.set(rowStartX + idx * step, 50);
+          isp.position.set(rowStartX + idx * step, 45);
           if (it.fulfilled) isp.alpha = 0.45;
           ticket.addChild(isp);
         });
       } else {
-        const tex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
+        const tex =
+          this.atlases.getCraftSprite(this.getOrderSpriteKey(it)) ??
+          this.atlases.getCraftSprite('food_wrap_sleeved');
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
@@ -946,7 +976,9 @@ export class UpperStreetView {
       shownItems.forEach((it, idx) => {
         const ix = -ticketW / 2 + pad + idx * cellW + Math.round(cellW / 2);
         const iy = 38;
-        const tex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
+        const tex =
+          this.atlases.getCraftSprite(this.getOrderSpriteKey(it)) ??
+          this.atlases.getCraftSprite('food_wrap_sleeved');
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
@@ -992,7 +1024,7 @@ export class UpperStreetView {
         baseScaleX: charSp.scale.x,
         baseScaleY: charSp.scale.y,
         fxSprite,
-        fxBaseY: 232,
+        fxBaseY: 256,
         expression: cust.expression,
         phase: cust.phase,
       });
@@ -1000,12 +1032,12 @@ export class UpperStreetView {
 
     if (freshBonusPct > 0) {
       const seal = new Container();
-      seal.position.set(centerX + ticketW / 2 - 14, ticketY + 14);
+      seal.position.set(centerX + ticketW / 2 - 10, ticketY + 12);
       const sg = new Graphics();
-      sg.circle(0, 0, 16).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 2 });
+      sg.circle(0, 0, 14).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 1.8 });
       const stxt = new Text({
         text: `+${freshBonusPct}%`,
-        style: { fontFamily: CRAFT_FONT, fontSize: 10, fontWeight: '900', fill: 0xfef08a },
+        style: { fontFamily: CRAFT_FONT, fontSize: 9.5, fontWeight: '900', fill: 0xfef08a },
       });
       stxt.anchor.set(0.5);
       seal.addChild(sg, stxt);

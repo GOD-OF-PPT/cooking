@@ -1,5 +1,5 @@
-// Auto-updating Service Worker for 《老板来一卷》 (V7.4 Stop-Motion Gameplay & Tactile Juice)
-const CACHE_NAME = 'boss-one-wrap-pwa-v7-4';
+// Auto-updating Service Worker for 《老板来一卷》 (V7.5 Precision Visual & UX Polish)
+const CACHE_NAME = 'boss-one-wrap-pwa-v7-5';
 const CORE_ICONS = [
   '/favicon.svg?v=451fa95f',
   '/favicon.ico?v=451fa95f',

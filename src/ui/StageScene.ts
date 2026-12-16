@@ -143,10 +143,31 @@ export class StageScene {
     }
 
     const cycleOldManDuty = (): void => {
-      const order: OldManDuty[] = ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'];
+      const stations = Array.from(this.sim.state.stations.values());
+      const hasFryer = stations.some((s) => s.type === 'FRYER');
+      const hasGrillOrDrink = stations.some(
+        (s) => s.type === 'GRILL' || s.type === 'SODA_MACHINE' || s.type === 'SOUP_POT',
+      );
+      const hasHallThreat =
+        this.sim.state.mode === 'endless' ||
+        this.sim.state.chapter >= 2 ||
+        this.sim.state.levelId.endsWith('-5') ||
+        Boolean(this.sim.levelSpec?.gimmicks.some((g) => /盗|乞丐|偷/.test(g.name)));
+      const order: OldManDuty[] = ['SPIT_POST'];
+      if (hasFryer) order.push('FRY_PREP');
+      if (hasGrillOrDrink) order.push('GRILL_DRINK');
+      if (hasHallThreat) order.push('HALL_GUARD');
+
+      if (order.length <= 1) {
+        this.audio.playSfx('SFX_UI_LOCKED');
+        this.audio.pulseHaptic('light');
+        this.vfxView.spawnFloatingText(140, 395, '1-2 解锁更多老头驻守工位', 0xf6e3c2);
+        return;
+      }
       const cur =
         this.sim.state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : this.sim.state.oldManDuty;
-      const next = order[(order.indexOf(cur) + 1) % order.length]!;
+      const idx = order.indexOf(cur);
+      const next = order[(idx < 0 ? 0 : idx + 1) % order.length]!;
       this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
     };
 
@@ -154,7 +175,27 @@ export class StageScene {
       onTapCustomerSlot: (slotIdx) => this.handleQuickTapCustomer(slotIdx),
       onBonkBeggar: (slotIdx) =>
         this.dispatchCommand({ type: 'UPPER_BONK_BEGGAR', customerSlot: slotIdx }),
-      onSwipeCoins: (coinId) => this.dispatchCommand({ type: 'UPPER_SWIPE_COINS', coinId }),
+      onSwipeCoins: (coinId) => {
+        const piles =
+          coinId !== undefined
+            ? this.sim.state.coinPiles.filter((p) => p.id === coinId)
+            : this.sim.state.coinPiles.slice(0, 3);
+        const coinTex = this.atlases.getCraftSprite('prop_coins');
+        if (coinTex) {
+          piles.forEach((p, idx) => {
+            const cx = Math.round(92 + p.xRatio * 566);
+            this.vfxView.spawnFlyingSprite(coinTex, cx, 330, 238, 38, {
+              size: 36,
+              arcHeight: 42 + idx * 14,
+              duration: 0.28 + idx * 0.04,
+              burstColor: 0xfde047,
+              burstCount: 4,
+              spinRate: 6,
+            });
+          });
+        }
+        this.dispatchCommand({ type: 'UPPER_SWIPE_COINS', coinId });
+      },
       onWhackThief: () => this.dispatchCommand({ type: 'UPPER_WHACK_THIEF' }),
       onCycleOldManDuty: cycleOldManDuty,
     });
@@ -369,6 +410,10 @@ export class StageScene {
       shiftTheme: this.sim.state.shiftTheme,
       initialDuty: this.sim.state.oldManDuty,
       unlockedRecipes: this.sim.unlockedRecipes,
+      onCancel: () => {
+        this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+        this.callbacks.onExitToHome();
+      },
       onStartShift: (chosenDuty) => {
         this.modalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
         this.sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: chosenDuty });
@@ -547,7 +592,7 @@ export class StageScene {
   private renderSpeedToggleButton(): void {
     this.speedBtnContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
     const w = 84;
-    const h = 54;
+    const h = 48;
     const mult = this.speedMultiplier;
     const txtColor = mult === 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso;
 
@@ -607,14 +652,14 @@ export class StageScene {
     this.hudLayer.addChild(bar);
 
     this.hudLayer.addChild(
-      this.buildIconPatchButton(12, 12, 50, 54, 'linen', 'pause', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(12, 14, 50, 48, 'linen', 'pause', () => this.openPauseAndRecipes()),
     );
     this.hudLayer.addChild(
-      this.buildIconPatchButton(68, 12, 50, 54, 'cork', 'book', () => this.openPauseAndRecipes()),
+      this.buildIconPatchButton(68, 14, 50, 48, 'cork', 'book', () => this.openPauseAndRecipes()),
     );
 
-    // Tactile 1x / 1.5x / 2x Speed Toggle Button (`X: 124..200`)
-    this.speedBtnContainer.position.set(124, 12);
+    // Tactile 1x / 1.5x / 2x Speed Toggle Button (`X: 124..208`)
+    this.speedBtnContainer.position.set(124, 14);
     this.speedBtnContainer.eventMode = 'static';
     this.speedBtnContainer.cursor = 'pointer';
     this.speedBtnContainer.on('pointertap', () => this.cycleSpeedMultiplier());
@@ -623,21 +668,21 @@ export class StageScene {
     this.hudLayer.addChild(this.speedBtnContainer);
 
     // Stitched linen score + timer plaque (`X: 214..544`, 100% clear of WeChat capsule `554..734`!)
-    const infoSlice = createCraftNineSlice('ui_btn_linen', 330, 58, 0.22);
+    const infoSlice = createCraftNineSlice('ui_btn_linen', 330, 54, 0.22);
     if (infoSlice) {
-      infoSlice.position.set(214, 10);
+      infoSlice.position.set(214, 11);
       this.hudLayer.addChild(infoSlice);
     }
     const infoCard = new Graphics();
     if (!infoSlice) {
       infoCard
-        .roundRect(214, 10, 330, 58, 10)
+        .roundRect(214, 11, 330, 54, 10)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-      drawDashedRect(infoCard, 219, 15, 320, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+      drawDashedRect(infoCard, 219, 16, 320, 44, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
     }
-    drawCraftIcon(infoCard, 'coin', 238, 39, 20, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 396, 39, 19, CRAFT_PALETTE.terracottaDark);
+    drawCraftIcon(infoCard, 'coin', 238, 38, 20, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 396, 38, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
@@ -650,7 +695,7 @@ export class StageScene {
       },
     });
     this.scoreText.anchor.set(0, 0.5);
-    this.scoreText.position.set(255, 39);
+    this.scoreText.position.set(255, 38);
 
     this.timerText = new Text({
       text: '02:30',
@@ -662,7 +707,7 @@ export class StageScene {
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(412, 39);
+    this.timerText.position.set(412, 38);
 
     this.comboText = new Text({
       text: '',
@@ -674,7 +719,7 @@ export class StageScene {
       },
     });
     this.comboText.anchor.set(1, 0.5);
-    this.comboText.position.set(531, 39);
+    this.comboText.position.set(531, 38);
 
     this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
@@ -880,6 +925,9 @@ export class StageScene {
             // Convert legacy grid coordinates cleanly into middle Appliance Bay center
             sx = Math.round(90 + sx * 66);
             sy = 440;
+          } else if (ev.zone === 'upper' && sy < 248) {
+            // Keep customer walk-off / alert text cleanly below hanging kraft order slips (`Y: 118..200`)
+            sy = 256;
           }
           this.vfxView.spawnFloatingText(sx, sy, ev.text, ev.color);
           break;

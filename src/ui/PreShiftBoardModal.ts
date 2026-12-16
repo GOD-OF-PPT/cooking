@@ -27,6 +27,7 @@ export interface PreShiftBoardOptions {
   initialDuty: OldManDuty;
   unlockedRecipes: readonly string[];
   onStartShift: (chosenDuty: OldManDuty) => void;
+  onCancel?: () => void;
 }
 
 const DUTY_CARDS: ReadonlyArray<{
@@ -34,30 +35,40 @@ const DUTY_CARDS: ReadonlyArray<{
   title: string;
   desc: string;
   tag: string;
+  propSprite: string;
+  unlockTag: string;
 }> = [
   {
     duty: 'SPIT_POST',
     title: '驻守烤肉柱',
     desc: '自动削肉补碗、换新肉柱',
     tag: '解放左手·专心搓卷',
+    propSprite: 'st_spit',
+    unlockTag: '1-1 开放',
   },
   {
     duty: 'FRY_PREP',
     title: '驻守热油炸锅',
     desc: '自动下篮提篮防糊 + 切配',
     tag: '推荐多炸物关卡',
+    propSprite: 'st_fryer',
+    unlockTag: '1-2 解锁',
   },
   {
     duty: 'GRILL_DRINK',
     title: '驻守压烤茶饮',
     desc: '卡金区掀盖压烤 + 补饮煲汤',
     tag: '推荐中后期压烤关',
+    propSprite: 'st_grill',
+    unlockTag: '1-3 解锁',
   },
   {
     duty: 'HALL_GUARD',
     title: '驻守大堂防盗',
     desc: '自动拍小偷、敲乞丐并收银',
     tag: '推荐夜市 / Boss 关',
+    propSprite: 'prop_coins',
+    unlockTag: '1-5 解锁',
   },
 ];
 
@@ -136,31 +147,34 @@ export class PreShiftBoardModal {
       panel.addChild(fb);
     }
 
-    const awningTex = this.opts.atlases.getCraftSprite('ui_awning_trim');
+    const awningTex =
+      this.opts.atlases.getCraftSprite('ui_awning_seamless') ??
+      this.opts.atlases.getCraftSprite('ui_awning_trim');
     if (awningTex) {
       const tileW = (cardW - 28) / 4;
-      const tileH = Math.round((tileW / awningTex.width) * awningTex.height * 0.72);
+      const tileH = Math.round((tileW / awningTex.width) * awningTex.height * 0.62);
       for (let i = 0; i < 4; i++) {
         const sp = new Sprite(awningTex);
         sp.anchor.set(0, 0);
-        sp.position.set(14 + i * tileW, -20);
-        sp.width = tileW + 1;
+        sp.position.set(14 + i * tileW, -16);
+        sp.width = tileW + 1.5;
         sp.height = tileH;
         panel.addChild(sp);
       }
     }
 
-    // 3. Walnut Signboard Title (`开店前 · 今日营业备忘`)
-    const signW = 420;
-    const signH = 68;
-    const signX = Math.round((cardW - signW) / 2);
+    // 3. Walnut Signboard Title (`开店前 · 今日营业备忘`) + Top-Right Back/Close Button (`✕ 返回`)
+    const hasCancel = Boolean(this.opts.onCancel);
+    const signW = hasCancel ? 392 : 420;
+    const signH = 64;
+    const signX = hasCancel ? 32 : Math.round((cardW - signW) / 2);
     const plaque = createCraftNineSlice('ui_walnut_plaque', signW, signH, 0.22);
     if (plaque) {
-      plaque.position.set(signX, 34);
+      plaque.position.set(signX, 36);
       panel.addChild(plaque);
     } else {
       const sg = new Graphics();
-      sg.roundRect(signX, 34, signW, signH, 12).fill({ color: CRAFT_PALETTE.walnutMid });
+      sg.roundRect(signX, 36, signW, signH, 12).fill({ color: CRAFT_PALETTE.walnutMid });
       panel.addChild(sg);
     }
 
@@ -168,16 +182,32 @@ export class PreShiftBoardModal {
       text: '开店前 · 今日营业备忘',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 28,
+        fontSize: 26,
         fontWeight: '900',
         fill: 0xfbf7ee,
         letterSpacing: 1.5,
       },
     });
     headerTxt.anchor.set(0.5);
-    headerTxt.position.set(cardW / 2, 68);
-    fitTextWidth(headerTxt, signW - 40);
+    headerTxt.position.set(signX + signW / 2, 68);
+    fitTextWidth(headerTxt, signW - 36);
     panel.addChild(headerTxt);
+
+    if (this.opts.onCancel) {
+      const backBtn = createCraftButton({
+        label: '✕ 返回',
+        width: 112,
+        height: 50,
+        variant: 'linen',
+        fontSize: 19,
+        onTap: () => {
+          this.opts.audio.playSfx('SFX_UI_MODAL_CLOSE');
+          this.opts.onCancel?.();
+        },
+      });
+      backBtn.position.set(cardW - 144, 43);
+      panel.addChild(backBtn);
+    }
 
     // 4. Crinkled Kraft Forecast Clipboard (`Y: 118..396`)
     const clipX = 32;
@@ -232,12 +262,47 @@ export class PreShiftBoardModal {
       ? `今日星级目标：★ ${this.opts.levelSpec.stars.star1}   ★★ ${this.opts.levelSpec.stars.star2}   ★★★ ${this.opts.levelSpec.stars.star3}`
       : '无尽巴扎挑战 · 五颗口碑红心极限经营';
 
+    const recs = new Set(this.opts.unlockedRecipes);
+    const hasFryer =
+      !this.opts.levelSpec ||
+      recs.has('R03_FRIES_STUFFED_WRAP') ||
+      recs.has('R10_FRENCH_FRIES') ||
+      recs.has('R13_CRISPY_KIBBEH') ||
+      this.opts.levelSpec.chapter >= 2;
+    const hasGrillOrDrink =
+      !this.opts.levelSpec ||
+      recs.has('R05_GRILLED_WRAP') ||
+      recs.has('R11_BOXED_ORANGE_JUICE') ||
+      recs.has('R11_ORANGE_JUICE') ||
+      recs.has('R12_FOUNTAIN_COLA') ||
+      recs.has('R15_LENTIL_SOUP') ||
+      this.opts.levelSpec.chapter >= 2;
+    const hasHallThreat =
+      !this.opts.levelSpec ||
+      this.opts.levelSpec.chapter >= 2 ||
+      this.opts.levelSpec.is_boss ||
+      this.opts.levelSpec.gimmicks.some((g) => /盗|乞丐|偷/.test(g.name));
+
+    const dutyAvailable: Record<OldManDuty, boolean> = {
+      SPIT_POST: true,
+      FRY_PREP: hasFryer,
+      GRILL_DRINK: hasGrillOrDrink,
+      HALL_GUARD: hasHallThreat,
+      SPIT_SOUP: hasGrillOrDrink,
+    };
+    if (!dutyAvailable[this.selectedDuty]) {
+      this.selectedDuty = 'SPIT_POST';
+    }
+
+    const activeTipLine =
+      !hasFryer && !hasGrillOrDrink
+        ? '• 本关开放核心烤肉柱与卷饼台：轻点粗陶碗加料、挤白蒜酱、上滑卷起出餐并点击窗台收金币！\n' +
+          '• 红帽老头已就位烤肉柱自动削肉补碗（1-2 起逐步解锁炸锅、饮品、压烤与防盗工位）'
+        : '• 中区已解锁厨具由你亲手直操：下滑削肉、提篮炸薯、压烤掀盖、接满冰饮！\n' +
+          '• 红帽老头驻守你选中的 1 台工位（局内点老头可随时切换至已解锁工位）';
+
     const forecastTxt = new Text({
-      text:
-        `${tm.detail}\n` +
-        `${starLine}\n` +
-        '• 中区四大实景厨具由你亲手直操：下滑削肉、提篮炸薯、压烤掀盖、接满冰饮！\n' +
-        '• 红帽老头仅驻守单台工位（局内随时点厨具右上【唤老头】秒换岗）',
+      text: `${tm.detail}\n${starLine}\n${activeTipLine}`,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 15,
@@ -255,7 +320,10 @@ export class PreShiftBoardModal {
 
     // 5. Red-Fez Old Man 4-Post Single-Bay Assignment (`Y: 404..768`, crisp 2×2 grid!)
     const secTitle = new Text({
-      text: '指派红帽老头驻守 1 台厨具（其余厨具由你亲手操控 · 局内可随时换岗）',
+      text:
+        !hasFryer && !hasGrillOrDrink
+          ? '本关红帽老头驻守烤肉柱（后续关卡逐步解锁更多自动岗位）'
+          : '指派红帽老头驻守 1 台厨具（其余厨具由你亲手操控 · 局内可随时换岗）',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 17,
@@ -278,7 +346,8 @@ export class PreShiftBoardModal {
       this.opts.atlases.getCraftSprite('char_oldman');
 
     DUTY_CARDS.forEach((item, idx) => {
-      const isSelected = this.selectedDuty === item.duty;
+      const isAvail = dutyAvailable[item.duty];
+      const isSelected = isAvail && this.selectedDuty === item.duty;
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const dx = 32 + col * (dCardW + gap);
@@ -287,8 +356,13 @@ export class PreShiftBoardModal {
       const card = new Container();
       card.position.set(dx, dy);
       card.eventMode = 'static';
-      card.cursor = 'pointer';
+      card.cursor = isAvail ? 'pointer' : 'not-allowed';
       card.on('pointertap', () => {
+        if (!isAvail) {
+          this.opts.audio.playSfx('SFX_UI_LOCKED');
+          this.opts.audio.pulseHaptic('light');
+          return;
+        }
         this.selectedDuty = item.duty;
         this.opts.audio.playSfx('SFX_UI_TOGGLE');
         this.opts.audio.pulseHaptic('light');
@@ -296,50 +370,78 @@ export class PreShiftBoardModal {
       });
 
       const sh = new Graphics();
-      sh.roundRect(2, 6, dCardW, dCardH, 14).fill({ color: 0x160d08, alpha: 0.4 });
+      sh.roundRect(2, 6, dCardW, dCardH, 14).fill({ color: 0x160d08, alpha: isAvail ? 0.4 : 0.22 });
       card.addChild(sh);
 
       const bgSlice = createCraftNineSlice('ui_btn_linen', dCardW, dCardH, 0.18);
       if (bgSlice) {
-        bgSlice.tint = isSelected ? 0xfff5dc : 0xd9cbb6;
+        bgSlice.tint = !isAvail ? 0xb8a995 : isSelected ? 0xfff6e0 : 0xdfd2be;
         card.addChild(bgSlice);
       } else {
         const bg = new Graphics();
         bg.roundRect(0, 0, dCardW, dCardH, 14)
-          .fill({ color: isSelected ? 0xfcf2d6 : CRAFT_PALETTE.linen })
-          .stroke({ color: isSelected ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.kraftEdge, width: isSelected ? 3.5 : 2 });
-        drawDashedRect(bg, 6, 6, dCardW - 12, dCardH - 12, CRAFT_PALETTE.stitchRed, 6, 4, 1.2);
+          .fill({ color: !isAvail ? 0xc2b5a2 : isSelected ? 0xfcf2d6 : CRAFT_PALETTE.linen })
+          .stroke({
+            color: isSelected ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.kraftEdge,
+            width: isSelected ? 3.5 : 2,
+          });
         card.addChild(bg);
       }
 
       if (isSelected) {
+        // Warm stitched terracotta craft highlight + antique brass corner brads (zero harsh 2D yellow neon!)
         const ring = new Graphics();
         ring
-          .roundRect(-2, -2, dCardW + 4, dCardH + 4, 15)
-          .stroke({ color: 0xfacc15, width: 4 });
-        drawBrassBrad(ring, dCardW - 22, 22, 5.5);
+          .roundRect(1, 1, dCardW - 2, dCardH - 2, 14)
+          .stroke({ color: CRAFT_PALETTE.terracotta, width: 3.5 });
+        drawDashedRect(ring, 7, 7, dCardW - 14, dCardH - 14, CRAFT_PALETTE.stitchRed, 6, 4, 1.3);
+        drawBrassBrad(ring, dCardW - 18, 18, 5.2);
+        drawBrassBrad(ring, 18, dCardH - 18, 5.2);
         card.addChild(ring);
       }
 
-      if (oldManTex) {
-        const sp = new Sprite(oldManTex);
-        sp.anchor.set(0.5);
-        sp.width = 76;
-        sp.height = 76;
-        sp.position.set(52, dCardH / 2);
-        sp.alpha = isSelected ? 1 : 0.72;
-        card.addChild(sp);
+      // Composite distinctive icon: unique station prop sprite + mini Old Man badge (zero 4x identical clones!)
+      const propTex = this.opts.atlases.getCraftSprite(item.propSprite) ?? oldManTex;
+      if (propTex) {
+        const psp = new Sprite(propTex);
+        psp.anchor.set(0.5);
+        const targetH = 66;
+        psp.height = targetH;
+        psp.width = Math.min(72, Math.round((targetH * propTex.width) / Math.max(1, propTex.height)));
+        psp.position.set(50, dCardH / 2 - 4);
+        psp.alpha = !isAvail ? 0.45 : isSelected ? 1 : 0.85;
+        if (!isAvail) psp.tint = 0x9b8c7c;
+        card.addChild(psp);
+      }
+      if (isSelected && oldManTex) {
+        const omMini = new Sprite(oldManTex);
+        omMini.anchor.set(0.5);
+        omMini.width = 40;
+        omMini.height = 40;
+        omMini.position.set(70, dCardH - 36);
+        card.addChild(omMini);
       }
 
       const nameBg = new Graphics();
       nameBg
         .roundRect(96, 18, dCardW - 112, 34, 8)
-        .fill({ color: isSelected ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.walnutMid });
+        .fill({
+          color: !isAvail
+            ? 0x7c6f61
+            : isSelected
+              ? CRAFT_PALETTE.terracotta
+              : CRAFT_PALETTE.walnutMid,
+        });
       card.addChild(nameBg);
 
       const nameTxt = new Text({
-        text: isSelected ? `✓ ${item.title}` : item.title,
-        style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '900', fill: 0xfbf7ee },
+        text: !isAvail ? `${item.title}` : isSelected ? `✓ ${item.title}` : item.title,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 17,
+          fontWeight: '900',
+          fill: !isAvail ? 0xe5dccd : 0xfbf7ee,
+        },
       });
       nameTxt.anchor.set(0.5);
       nameTxt.position.set(96 + (dCardW - 112) / 2, 35);
@@ -353,7 +455,7 @@ export class PreShiftBoardModal {
           fontSize: 13.5,
           lineHeight: 19,
           fontWeight: '800',
-          fill: CRAFT_PALETTE.espresso,
+          fill: !isAvail ? 0x6b5d4e : CRAFT_PALETTE.espresso,
           wordWrap: true,
           wordWrapWidth: dCardW - 114,
           breakWords: true,
@@ -363,15 +465,19 @@ export class PreShiftBoardModal {
       card.addChild(descTxt);
 
       const tagTxt = new Text({
-        text: item.tag,
+        text: isAvail ? item.tag : `暂未解锁 · ${item.unlockTag}`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 12,
+          fontSize: 12.5,
           fontWeight: '900',
-          fill: isSelected ? CRAFT_PALETTE.terracottaDark : 0x5c3a21,
+          fill: !isAvail
+            ? 0x6b5847
+            : isSelected
+              ? CRAFT_PALETTE.terracottaDark
+              : 0x5c3a21,
         },
       });
-      tagTxt.position.set(98, dCardH - 38);
+      tagTxt.position.set(98, dCardH - 36);
       fitTextWidth(tagTxt, dCardW - 116);
       card.addChild(tagTxt);
 
