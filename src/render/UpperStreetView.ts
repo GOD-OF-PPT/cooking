@@ -71,7 +71,9 @@ export class UpperStreetView {
   private animClock = 0;
   private slotAnims: Array<{
     slotIdx: number;
+    customerId: number;
     charSprite: Sprite;
+    ticketNode: Container;
     baseX: number;
     baseY: number;
     baseScaleX: number;
@@ -81,6 +83,7 @@ export class UpperStreetView {
     expression: CustomerSlotState['expression'];
     phase: CustomerSlotState['phase'];
   }> = [];
+  private readonly customerArriveAge = new Map<number, number>();
 
   constructor(
     catalog: GameCatalog,
@@ -438,7 +441,7 @@ export class UpperStreetView {
       }
     }
 
-    // 3. Hand-drawn espresso-outlined patience bars along the bottom of each hanging kraft ticket
+    // 3. Hand-drawn espresso-outlined patience bars cleanly INSET inside each hanging kraft slip (`9px` above paper bottom!)
     this.patienceBarsLayer.clear();
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];
@@ -447,7 +450,7 @@ export class UpperStreetView {
       const ticketW = Math.min(176, b.w - 8);
       const ticketX = b.x + Math.round((b.w - ticketW) / 2);
       const barX = ticketX + 12;
-      const barY = 199;
+      const barY = 200;
       const barW = ticketW - 24;
       const ratio = Math.max(0, Math.min(1, cust.patience / Math.max(1, cust.maxPatience)));
       const barColor =
@@ -460,38 +463,57 @@ export class UpperStreetView {
               : 0xb91c1c;
 
       this.patienceBarsLayer
-        .roundRect(barX, barY, barW, 9, 4.5)
-        .fill({ color: 0xf4e8d2, alpha: 0.92 })
-        .stroke({ color: 0x4b2f1c, width: 1.5 });
+        .roundRect(barX, barY, barW, 8, 4)
+        .fill({ color: 0xf7ecd7, alpha: 0.94 })
+        .stroke({ color: 0x4b2f1c, width: 1.4 });
       this.patienceBarsLayer
-        .roundRect(barX + 1.5, barY + 1.5, Math.max(4, (barW - 3) * ratio), 6, 3)
+        .roundRect(barX + 1.5, barY + 1.5, Math.max(4, (barW - 3) * ratio), 5, 2.5)
         .fill({ color: barColor });
     }
 
-    // 4. Live 60FPS wool customer gentle breathing & expressive motion
+    // 4. Live 60FPS wool customer spring arrival, gentle breathing & subtle hanging ticket breeze sway!
     for (const anim of this.slotAnims) {
       if (anim.charSprite.destroyed) continue;
       const t = this.animClock;
+      const prevAge = this.customerArriveAge.get(anim.customerId) ?? 0;
+      const arriveAge = Math.min(1, prevAge + dt);
+      this.customerArriveAge.set(anim.customerId, arriveAge);
+
+      let arriveDropY = 0;
+      let arriveScale = 1;
+      if (arriveAge < 0.3) {
+        const p = arriveAge / 0.3;
+        const c1 = 1.6;
+        const easeBack = 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+        arriveDropY = (1 - easeBack) * 58;
+        arriveScale = 0.88 + 0.12 * Math.min(1.06, easeBack);
+      }
+
       if (anim.expression === 'ANGRY') {
         anim.charSprite.x = anim.baseX + Math.sin(t * 28 + anim.slotIdx) * 2.4;
-        anim.charSprite.y = anim.baseY - Math.abs(Math.sin(t * 14)) * 4;
-        anim.charSprite.scale.set(anim.baseScaleX, anim.baseScaleY);
+        anim.charSprite.y = anim.baseY + arriveDropY - Math.abs(Math.sin(t * 14)) * 4;
+        anim.charSprite.scale.set(anim.baseScaleX * arriveScale, anim.baseScaleY * arriveScale);
       } else if (anim.expression === 'HEART_EYES' || anim.expression === 'CHEW') {
         const bounce = Math.abs(Math.sin(t * 9 + anim.slotIdx)) * 6;
         anim.charSprite.x = anim.baseX;
-        anim.charSprite.y = anim.baseY - bounce;
-        anim.charSprite.scale.set(anim.baseScaleX * 1.03, anim.baseScaleY * 1.03);
+        anim.charSprite.y = anim.baseY + arriveDropY - bounce;
+        anim.charSprite.scale.set(anim.baseScaleX * 1.03 * arriveScale, anim.baseScaleY * 1.03 * arriveScale);
       } else {
         const breath = Math.sin(t * 3.0 + anim.slotIdx * 1.7);
         anim.charSprite.x = anim.baseX;
-        anim.charSprite.y = anim.baseY - breath * 1.6;
+        anim.charSprite.y = anim.baseY + arriveDropY - breath * 1.6;
         anim.charSprite.scale.set(
-          anim.baseScaleX * (1 - breath * 0.014),
-          anim.baseScaleY * (1 + breath * 0.018),
+          anim.baseScaleX * (1 - breath * 0.014) * arriveScale,
+          anim.baseScaleY * (1 + breath * 0.018) * arriveScale,
         );
       }
+      if (!anim.ticketNode.destroyed) {
+        const swayBase = (anim.slotIdx % 2 === 0 ? -1 : 1) * 0.014;
+        const swayArrive = arriveAge < 0.45 ? Math.sin(arriveAge * 16) * 0.06 * (1 - arriveAge / 0.45) : 0;
+        anim.ticketNode.rotation = swayBase + Math.sin(t * 1.8 + anim.slotIdx * 1.3) * 0.012 + swayArrive;
+      }
       if (anim.fxSprite && !anim.fxSprite.destroyed) {
-        anim.fxSprite.y = anim.fxBaseY - Math.sin(t * 7 + anim.slotIdx) * 4;
+        anim.fxSprite.y = anim.fxBaseY + arriveDropY - Math.sin(t * 7 + anim.slotIdx) * 4;
         anim.fxSprite.rotation = Math.sin(t * 6 + anim.slotIdx) * 0.1;
       }
     }
@@ -788,87 +810,105 @@ export class UpperStreetView {
         fxSprite = fsp;
       }
     }
-    if (charSp) {
-      this.slotAnims.push({
-        slotIdx: cust.slotIndex,
-        charSprite: charSp,
-        baseX: charSp.x,
-        baseY: charSp.y,
-        baseScaleX: charSp.scale.x,
-        baseScaleY: charSp.scale.y,
-        fxSprite,
-        fxBaseY: 232,
-        expression: cust.expression,
-        phase: cust.phase,
-      });
-    }
-
-    // 2. Horizontal Crinkled Kraft Order Ticket clipped onto the top wooden rod (`Y: 128..214`)
+    // 2. Authentic Hand-Cut Crinkled Kraft Order Paper Slip clipped to the wooden rod (`Y: 126..218`)
     const ticketW = Math.min(176, b.w - 8);
-    const ticketH = 86;
-    const ticketX = centerX - Math.round(ticketW / 2);
-    const ticketY = 128;
+    const ticketH = 92;
+    const ticketY = 126;
 
+    // Pivot right at top-center clothespin grip so the paper slip gently swings in the breeze!
     const ticket = new Container();
-    ticket.position.set(ticketX, ticketY);
+    ticket.position.set(centerX, ticketY);
 
-    // Subtle paper drop shadow onto street alley behind
     const sh = new Graphics();
-    sh.roundRect(3, 5, ticketW, ticketH, 7).fill({ color: 0x160d08, alpha: 0.34 });
+    sh.roundRect(-ticketW / 2 + 3, 5, ticketW, ticketH, 4).fill({ color: 0x160d08, alpha: 0.34 });
     ticket.addChild(sh);
 
-    const kraftSlice = createCraftNineSlice('ui_btn_linen', ticketW, ticketH, 0.22);
-    if (kraftSlice) {
-      kraftSlice.tint = isGoldenTarget
-        ? 0xfff0c4
-        : cust.expression === 'ANGRY'
-          ? 0xffd8cf
-          : cust.isSultan
-            ? 0xffe8b5
-            : 0xe6cda3;
-      ticket.addChild(kraftSlice);
-    } else {
-      const kBg = new Graphics();
-      kBg
-        .roundRect(0, 0, ticketW, ticketH, 7)
-        .fill({ color: 0xe2c79a })
-        .stroke({ color: 0x8f6b43, width: 1.5 });
-      ticket.addChild(kBg);
-    }
+    const paperFill = isGoldenTarget
+      ? 0xf7e6be
+      : cust.expression === 'ANGRY'
+        ? 0xf5d4c9
+        : cust.isSultan
+          ? 0xf7e2ae
+          : 0xe6cea4;
+    const kBg = new Graphics();
+    kBg
+      .roundRect(-ticketW / 2, 0, ticketW, ticketH, 4)
+      .fill({ color: paperFill })
+      .stroke({ color: 0x8f6b43, width: 1.5 });
+    // Subtle warm kraft paper fold/crease texture bands (handcrafted paper, zero pill oval!)
+    kBg.rect(-ticketW / 2 + 3, 3, ticketW - 6, 14).fill({ color: 0xf7e7c8, alpha: 0.42 });
+    kBg
+      .moveTo(-ticketW / 2 + 6, 26)
+      .lineTo(ticketW / 2 - 6, 22)
+      .stroke({ color: 0xb69568, width: 1, alpha: 0.35 });
+    kBg
+      .moveTo(-ticketW / 2 + 8, 66)
+      .lineTo(ticketW / 2 - 8, 68)
+      .stroke({ color: 0xb69568, width: 1, alpha: 0.3 });
+    ticket.addChild(kBg);
 
-    // Tactile vertical balsa-wood clothespin clipped across the horizontal rod (`Y: -12..14`)
+    // Tactile vertical balsa-wood clothespin with brass wire spring clipped across the wooden rod (`Y: -12..14`)
     const pin = new Graphics();
-    pin.roundRect(ticketW / 2 - 6, -12, 12, 27, 2.5)
+    pin.roundRect(-6, -12, 12, 27, 2.5)
       .fill({ color: 0xd6ab76 })
       .stroke({ color: 0x5c3a1e, width: 1.3 });
-    pin.moveTo(ticketW / 2 - 5, 1).lineTo(ticketW / 2 + 5, 1).stroke({ color: 0x5c3a1e, width: 1.4 });
-    pin.rect(ticketW / 2 - 1.2, -10, 2.4, 23).fill({ color: 0x9c6e3c, alpha: 0.45 });
+    pin.moveTo(-5, 1).lineTo(5, 1).stroke({ color: 0x5c3a1e, width: 1.4 });
+    pin.rect(-1.2, -10, 2.4, 23).fill({ color: 0x9c6e3c, alpha: 0.45 });
     ticket.addChild(pin);
 
-    // 3. Pure Pictorial Order Icons directly on the kraft sheet (ZERO white vector sub-cards!)
+    // 3. Balanced Centered Pictorial Order Layout (ZERO 70%-blank dead space!)
     const items = cust.items;
     if (items.length === 1) {
       const it = items[0]!;
       const ingIcons = this.getWrapIngredientIcons(it);
       if (it.kind === 'wrap' && ingIcons.length > 0) {
-        // Left: Wrap icon (with `烤` / `×2` stamp if special), Right: compact row of filling icons
+        const recipe = this.catalog.recipeById.get(it.recipeId);
+        const shortName = (recipe?.name_cn ?? '烤肉卷')
+          .replace('经典纯肉沙威玛', '纯肉卷')
+          .replace('传统黄瓜白酱沙威玛', '黄瓜白酱')
+          .replace('薯条满载沙威玛', '薯条卷')
+          .replace('石榴糖浆风味卷', '石榴卷')
+          .replace('焦香压烤卷', '压烤卷')
+          .replace('鲜切番茄洋葱融合卷', '鲜蔬卷')
+          .replace('熔岩拉丝芝士豪华卷', '芝士卷')
+          .replace('火山哈里萨爆辣卷', '火山辣卷');
+
         const wTex = this.atlases.getCraftSprite('food_wrap_sleeved');
         if (wTex) {
           const wsp = new Sprite(wTex);
           wsp.anchor.set(0.5);
-          wsp.width = 44;
-          wsp.height = 44;
-          wsp.position.set(30, 38);
+          wsp.width = 48;
+          wsp.height = 48;
+          wsp.position.set(-ticketW / 2 + 34, 41);
           if (it.fulfilled) wsp.alpha = 0.45;
           ticket.addChild(wsp);
         }
-        this.drawWrapModifierStamp(ticket, it, 30, 38);
+        this.drawWrapModifierStamp(ticket, it, -ticketW / 2 + 34, 41);
+
+        // Crisp hand-inked dish title on top-right + centered row of filling icons right underneath!
+        const rightAreaLeft = -ticketW / 2 + 62;
+        const rightAreaW = ticketW - 72;
+        const rightCenterX = rightAreaLeft + rightAreaW / 2;
+
+        const nameTxt = new Text({
+          text: shortName,
+          style: {
+            fontFamily: CRAFT_FONT,
+            fontSize: 13.5,
+            fontWeight: '900',
+            fill: it.fulfilled ? CRAFT_PALETTE.sage : CRAFT_PALETTE.espresso,
+          },
+        });
+        nameTxt.anchor.set(0.5);
+        nameTxt.position.set(rightCenterX, 23);
+        fitTextWidth(nameTxt, rightAreaW - 4);
+        ticket.addChild(nameTxt);
 
         const shown = ingIcons.slice(0, 4);
-        const startX = 64;
-        const availW = ticketW - startX - 10;
-        const step = Math.min(28, Math.floor(availW / Math.max(1, shown.length)));
+        const step = Math.min(28, Math.floor(rightAreaW / Math.max(1, shown.length)));
         const iDim = Math.max(22, Math.min(28, step + 2));
+        const totalRowW = (shown.length - 1) * step;
+        const rowStartX = rightCenterX - totalRowW / 2;
         shown.forEach((ik, idx) => {
           const iTex = this.atlases.getCraftSprite(ik);
           if (!iTex) return;
@@ -876,7 +916,7 @@ export class UpperStreetView {
           isp.anchor.set(0.5);
           isp.width = iDim;
           isp.height = iDim;
-          isp.position.set(startX + Math.round(step / 2) + idx * step, 38);
+          isp.position.set(rowStartX + idx * step, 50);
           if (it.fulfilled) isp.alpha = 0.45;
           ticket.addChild(isp);
         });
@@ -885,27 +925,26 @@ export class UpperStreetView {
         if (tex) {
           const sp = new Sprite(tex);
           sp.anchor.set(0.5);
-          sp.width = 48;
-          sp.height = 48;
-          sp.position.set(ticketW / 2, 38);
+          sp.width = 50;
+          sp.height = 50;
+          sp.position.set(0, 40);
           if (it.fulfilled) sp.alpha = 0.45;
           ticket.addChild(sp);
         }
       }
       if (it.fulfilled) {
         const chk = new Graphics();
-        drawCraftIcon(chk, 'check', ticketW - 22, 36, 20, CRAFT_PALETTE.sage);
+        drawCraftIcon(chk, 'check', ticketW / 2 - 20, 38, 20, CRAFT_PALETTE.sage);
         ticket.addChild(chk);
       }
     } else {
-      // Multi-item combo order (e.g. Wrap + Fries + Drink — side-by-side icons just like the mockup!)
       const shownItems = items.slice(0, 3);
       const pad = 12;
       const cellW = Math.floor((ticketW - pad * 2) / shownItems.length);
-      const iconDim = shownItems.length >= 3 ? 38 : 44;
+      const iconDim = shownItems.length >= 3 ? 38 : 46;
 
       shownItems.forEach((it, idx) => {
-        const ix = pad + idx * cellW + Math.round(cellW / 2);
+        const ix = -ticketW / 2 + pad + idx * cellW + Math.round(cellW / 2);
         const iy = 38;
         const tex = this.atlases.getCraftSprite(this.getOrderSpriteKey(it));
         if (tex) {
@@ -919,7 +958,6 @@ export class UpperStreetView {
         }
         if (it.kind === 'wrap') {
           this.drawWrapModifierStamp(ticket, it, ix, iy);
-          // Show tiny filling pips along upper-right/bottom so player knows exact wrap recipe!
           const ings = this.getWrapIngredientIcons(it).filter((k) => k !== 'food_meat').slice(0, 3);
           ings.forEach((ik, kIdx) => {
             const iTex = this.atlases.getCraftSprite(ik);
@@ -928,7 +966,7 @@ export class UpperStreetView {
             isp.anchor.set(0.5);
             isp.width = 16;
             isp.height = 16;
-            isp.position.set(ix - 14 + kIdx * 14, iy + 21);
+            isp.position.set(ix - 14 + kIdx * 14, iy + 22);
             if (it.fulfilled) isp.alpha = 0.4;
             ticket.addChild(isp);
           });
@@ -943,10 +981,26 @@ export class UpperStreetView {
 
     this.ticketLayer.addChild(ticket);
 
-    // Subtle wax seal bonus pip only when a Golden Fresh wrap is ready to fly-serve
+    if (charSp) {
+      this.slotAnims.push({
+        slotIdx: cust.slotIndex,
+        customerId: cust.customerId,
+        charSprite: charSp,
+        ticketNode: ticket,
+        baseX: charSp.x,
+        baseY: charSp.y,
+        baseScaleX: charSp.scale.x,
+        baseScaleY: charSp.scale.y,
+        fxSprite,
+        fxBaseY: 232,
+        expression: cust.expression,
+        phase: cust.phase,
+      });
+    }
+
     if (freshBonusPct > 0) {
       const seal = new Container();
-      seal.position.set(ticketX + ticketW - 14, ticketY + 14);
+      seal.position.set(centerX + ticketW / 2 - 14, ticketY + 14);
       const sg = new Graphics();
       sg.circle(0, 0, 16).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 2 });
       const stxt = new Text({

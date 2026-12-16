@@ -8,12 +8,24 @@ interface FloatingLabel {
   vy: number;
   age: number;
   lifetime: number;
+  popDur: number;
 }
 
 interface BurstParticle {
   g: Graphics;
   vx: number;
   vy: number;
+  gravity: number;
+  drag: number;
+  rotSpeed: number;
+  scaleGrow: number;
+  age: number;
+  lifetime: number;
+  baseAlpha: number;
+}
+
+interface SlashArcFx {
+  g: Graphics;
   age: number;
   lifetime: number;
 }
@@ -31,20 +43,24 @@ interface ParabolicSprite {
   duration: number;
   spinRate: number;
   burstColor: number;
+  burstCount: number;
+  onLand?: () => void;
 }
 
 /**
- * Isolated L07 VFX & Parabolic Flight Layer:
- * - Juicy parabolic clay wrap & side-dish launches (`FLY_SERVE` straight into customer card!)
- * - Juicy parabolic kitchen-to-bowl restock arcs (`FLY_RESTOCK` from Spit/Fryer straight into ceramic bowls!)
- * - Floating score/combo/warning callouts & tactile sparkle bursts
- * - Sultan Fever golden vignette, Overcook red pulse border, 3-2-1 countdown & closing shutter
+ * Isolated L07 VFX & Tactile Stop-Motion Feedback Layer:
+ * - Juicy parabolic clay wrap, side-dish, restock, AND bowl-to-wrap ingredient flights with landing squash callback
+ * - Soft cream flour-dust puffs on flatbread slap / wrap roll
+ * - Gleaming curved knife-slash arcs & ember sparks on Shawarma Spit carving
+ * - Creamy sauce splash droplets when squeezing garlic mayo / pomegranate / harissa
+ * - Felt-star sparkle bursts, spring-pop floating callouts, Sultan/Hearth Fever vignette & countdown sign
  */
 export class VfxLayerView {
   public readonly view = new Container();
 
   private readonly addLayer = new Container();
   private readonly flightLayer = new Container();
+  private readonly slashLayer = new Container();
   private readonly textLayer = new Container();
   private readonly borderOverlay = new Graphics();
   private readonly shutterOverlay = new Graphics();
@@ -54,6 +70,7 @@ export class VfxLayerView {
   private readonly labels: FloatingLabel[] = [];
   private readonly particles: BurstParticle[] = [];
   private readonly flights: ParabolicSprite[] = [];
+  private readonly slashes: SlashArcFx[] = [];
   private pulseClock = 0;
 
   constructor() {
@@ -61,13 +78,14 @@ export class VfxLayerView {
     this.view.addChild(
       this.addLayer,
       this.flightLayer,
+      this.slashLayer,
       this.borderOverlay,
       this.textLayer,
       this.shutterOverlay,
       this.countdownBanner,
     );
 
-    // Hand-painted twine-hung wooden shop open sign for 3-2-1 countdown!
+    // Hand-painted twine-hung wooden shop open sign for 3-2-1 countdown
     const ropes = new Graphics();
     ropes
       .moveTo(-125, -140)
@@ -119,10 +137,19 @@ export class VfxLayerView {
     fromY: number,
     toX: number,
     toY: number,
-    options?: { size?: number; arcHeight?: number; duration?: number; burstColor?: number },
+    options?: {
+      size?: number;
+      arcHeight?: number;
+      duration?: number;
+      burstColor?: number;
+      burstCount?: number;
+      spinRate?: number;
+      onLand?: () => void;
+    },
   ): void {
     if (!tex) {
-      this.spawnBurst(toX, toY, options?.burstColor ?? 0xfde047, 8);
+      this.spawnBurst(toX, toY, options?.burstColor ?? 0xfde047, options?.burstCount ?? 8);
+      options?.onLand?.();
       return;
     }
     const sp = new Sprite(tex);
@@ -145,8 +172,10 @@ export class VfxLayerView {
       arcHeight: options?.arcHeight ?? 110,
       age: 0,
       duration: options?.duration ?? 0.34,
-      spinRate: fromX <= toX ? 5.2 : -5.2,
+      spinRate: options?.spinRate ?? (fromX <= toX ? 5.2 : -5.2),
       burstColor: options?.burstColor ?? 0xfde047,
+      burstCount: options?.burstCount ?? 8,
+      onLand: options?.onLand,
     });
   }
 
@@ -158,63 +187,180 @@ export class VfxLayerView {
         fontSize: 22,
         fontWeight: '900',
         fill: color,
-        stroke: { color: 0x231710, width: 4 },
+        stroke: { color: 0x231710, width: 4.5 },
       },
     });
     t.anchor.set(0.5);
     t.position.set(Math.max(120, Math.min(DESIGN_WIDTH - 120, x)), y);
+    t.scale.set(0.65);
     this.textLayer.addChild(t);
-    this.labels.push({ text: t, vy: -52, age: 0, lifetime: 1.15 });
+    this.labels.push({ text: t, vy: -54, age: 0, lifetime: 1.15, popDur: 0.16 });
   }
 
+  /** Tactile 4-point felt star + warm crumb burst! */
   public spawnBurst(x: number, y: number, color: number, count = 8): void {
     for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const spd = 45 + Math.random() * 85;
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = 55 + Math.random() * 110;
+      const r = 4 + Math.random() * 4;
       const g = new Graphics();
-      g.circle(0, 0, 5 + Math.random() * 4).fill({ color });
+      if (i % 3 === 0) {
+        g.poly([
+          0, -r * 1.65,
+          r * 0.5, -r * 0.5,
+          r * 1.65, 0,
+          r * 0.5, r * 0.5,
+          0, r * 1.65,
+          -r * 0.5, r * 0.5,
+          -r * 1.65, 0,
+          -r * 0.5, -r * 0.5,
+        ]).fill({ color });
+      } else {
+        g.circle(0, 0, r).fill({ color });
+      }
       g.position.set(x, y);
       this.addLayer.addChild(g);
       this.particles.push({
         g,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 35,
+        vy: Math.sin(ang) * spd - 42,
+        gravity: 220,
+        drag: 0.96,
+        rotSpeed: (Math.random() - 0.5) * 10,
+        scaleGrow: -0.5,
         age: 0,
-        lifetime: 0.46,
+        lifetime: 0.44 + Math.random() * 0.18,
+        baseAlpha: 0.95,
       });
     }
+  }
+
+  /** Soft expanding warm white flour-dust clouds when slapping flatbread or rolling a wrap! */
+  public spawnFlourPuff(x: number, y: number, count = 9): void {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const spd = 48 + Math.random() * 72;
+      const r = 8 + Math.random() * 9;
+      const g = new Graphics();
+      g.circle(0, 0, r).fill({ color: 0xfbf5e8, alpha: 0.72 });
+      g.circle(r * 0.4, -r * 0.3, r * 0.65).fill({ color: 0xf4e8d4, alpha: 0.55 });
+      g.position.set(x + Math.cos(ang) * 18, y + Math.sin(ang) * 12);
+      this.addLayer.addChild(g);
+      this.particles.push({
+        g,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd * 0.65 - 16,
+        gravity: -18,
+        drag: 0.91,
+        rotSpeed: (Math.random() - 0.5) * 2.5,
+        scaleGrow: 0.95,
+        age: 0,
+        lifetime: 0.42 + Math.random() * 0.16,
+        baseAlpha: 0.68,
+      });
+    }
+  }
+
+  /** Creamy organic sauce droplets bursting smoothly when drizzling garlic mayo / pomegranate / harissa! */
+  public spawnSauceSplash(fromX: number, fromY: number, toX: number, toY: number, color: number): void {
+    for (let i = 0; i < 10; i++) {
+      const t = i / 10;
+      const mx = fromX + (toX - fromX) * (0.25 + t * 0.75) + (Math.random() - 0.5) * 34;
+      const my = fromY + (toY - fromY) * (0.25 + t * 0.75) + (Math.random() - 0.5) * 22;
+      const r = 4.5 + Math.random() * 4.5;
+      const g = new Graphics();
+      g.circle(0, 0, r).fill({ color }).stroke({ color: 0x2b1708, width: 0.8, alpha: 0.22 });
+      g.position.set(mx, my);
+      this.addLayer.addChild(g);
+      this.particles.push({
+        g,
+        vx: (toX - fromX) * 0.45 + (Math.random() - 0.5) * 90,
+        vy: (toY - fromY) * 0.35 + (Math.random() - 0.5) * 60 - 20,
+        gravity: 210,
+        drag: 0.94,
+        rotSpeed: 0,
+        scaleGrow: -0.4,
+        age: 0,
+        lifetime: 0.32 + Math.random() * 0.16,
+        baseAlpha: 0.92,
+      });
+    }
+  }
+
+  /** Gleaming curved chef-knife slash arc + sizzling ember sparks across Bay 1 Shawarma Spit! */
+  public spawnKnifeSlashArc(cx: number, cy: number): void {
+    const g = new Graphics();
+    g.moveTo(cx + 38, cy - 68)
+      .quadraticCurveTo(cx - 24, cy - 4, cx + 18, cy + 72)
+      .stroke({ color: 0xfff8e7, width: 7, alpha: 0.92, cap: 'round' });
+    g.moveTo(cx + 34, cy - 62)
+      .quadraticCurveTo(cx - 14, cy - 2, cx + 14, cy + 64)
+      .stroke({ color: 0xfde047, width: 3.5, alpha: 0.95, cap: 'round' });
+    this.slashLayer.addChild(g);
+    this.slashes.push({ g, age: 0, lifetime: 0.24 });
+
+    this.spawnBurst(cx + 8, cy + 16, 0xfb923c, 7);
+    this.spawnBurst(cx + 4, cy + 8, 0xfef08a, 5);
   }
 
   public update(state: StageState, anyAlert: boolean, dt: number): void {
     this.pulseClock += dt;
 
-    // 1. Parabolic flying clay wraps & restock arcs
+    // 1. Parabolic flying clay wraps, ingredients & restock arcs
     for (let i = this.flights.length - 1; i >= 0; i--) {
       const f = this.flights[i]!;
       f.age += dt;
       const t = Math.min(1, f.age / Math.max(0.05, f.duration));
-      // Smooth ease-out arc
       const ease = 1 - Math.pow(1 - t, 2);
       const cx = f.fromX + (f.toX - f.fromX) * ease;
       const cy = f.fromY + (f.toY - f.fromY) * ease - Math.sin(t * Math.PI) * f.arcHeight;
-      const pop = 1 + Math.sin(t * Math.PI) * 0.28;
+      const pop = 1 + Math.sin(t * Math.PI) * 0.3;
       f.sprite.position.set(cx, cy);
       f.sprite.rotation = f.spinRate * f.age;
       f.sprite.scale.set(f.baseScaleX * pop, f.baseScaleY * pop);
       if (t >= 1) {
-        this.spawnBurst(f.toX, f.toY, f.burstColor, 9);
+        if (f.burstCount > 0) {
+          this.spawnBurst(f.toX, f.toY, f.burstColor, f.burstCount);
+        }
+        f.onLand?.();
         this.flightLayer.removeChild(f.sprite);
         f.sprite.destroy();
         this.flights.splice(i, 1);
       }
     }
 
-    // 2. Floating texts
+    // 2. Curved knife slash streaks
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      const s = this.slashes[i]!;
+      s.age += dt;
+      const t = Math.min(1, s.age / s.lifetime);
+      s.g.alpha = 1 - t * t;
+      s.g.y += 45 * dt;
+      if (t >= 1) {
+        this.slashLayer.removeChild(s.g);
+        s.g.destroy();
+        this.slashes.splice(i, 1);
+      }
+    }
+
+    // 3. Spring-pop floating callout texts
     for (let i = this.labels.length - 1; i >= 0; i--) {
       const item = this.labels[i]!;
       item.age += dt;
       item.text.y += item.vy * dt;
-      item.text.alpha = Math.max(0, 1 - item.age / item.lifetime);
+      item.vy *= 0.96;
+      if (item.age < item.popDur) {
+        const p = item.age / item.popDur;
+        const sc = 0.65 + Math.sin(p * Math.PI * 0.65) * 0.48;
+        item.text.scale.set(sc);
+      } else {
+        item.text.scale.set(1);
+      }
+      const fadeStart = item.lifetime * 0.58;
+      item.text.alpha =
+        item.age > fadeStart
+          ? Math.max(0, 1 - (item.age - fadeStart) / (item.lifetime - fadeStart))
+          : 1;
       if (item.age >= item.lifetime) {
         this.textLayer.removeChild(item.text);
         item.text.destroy();
@@ -222,22 +368,26 @@ export class VfxLayerView {
       }
     }
 
-    // 3. Particles
+    // 4. Particles (flour clouds, felt stars, creamy droplets)
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.age += dt;
+      const t = Math.min(1, p.age / p.lifetime);
+      p.vx *= p.drag;
+      p.vy = p.vy * p.drag + p.gravity * dt;
       p.g.x += p.vx * dt;
       p.g.y += p.vy * dt;
-      p.vy += 180 * dt;
-      p.g.alpha = Math.max(0, 1 - p.age / p.lifetime);
-      if (p.age >= p.lifetime) {
+      p.g.rotation += p.rotSpeed * dt;
+      p.g.scale.set(Math.max(0.2, 1 + t * p.scaleGrow));
+      p.g.alpha = p.baseAlpha * Math.max(0, 1 - t * t);
+      if (t >= 1) {
         this.addLayer.removeChild(p.g);
         p.g.destroy();
         this.particles.splice(i, 1);
       }
     }
 
-    // 4. Twine-hung Wooden Shop Open Sign Countdown (with gentle stop-motion swing!)
+    // 5. Twine-hung Wooden Shop Open Sign Countdown (with gentle stop-motion swing)
     if (state.countdownTimer > 0) {
       this.countdownBanner.visible = true;
       const sec = Math.ceil(state.countdownTimer);
@@ -249,35 +399,31 @@ export class VfxLayerView {
       this.countdownBanner.visible = false;
     }
 
-    // 5. Urgent red border (last 10s / fire alert) or Sultan Fever golden border
+    // 6. Urgent crimson border (last 10s / fire alert) or Sultan/Hearth Fever golden aura
     this.borderOverlay.clear();
-    if (state.feverTimer > 0) {
-      const a = 0.25 + Math.sin(this.pulseClock * 8) * 0.12;
+    if (state.feverTimer > 0 || state.hearthFeverTimer > 0) {
+      const a = 0.24 + Math.sin(this.pulseClock * 8) * 0.1;
       this.borderOverlay
-        .rect(6, 6, DESIGN_WIDTH - 12, DESIGN_HEIGHT - 12)
-        .stroke({ color: 0xfde047, width: 12, alpha: a });
+        .rect(5, 5, DESIGN_WIDTH - 10, DESIGN_HEIGHT - 10)
+        .stroke({ color: 0xfde047, width: 10, alpha: a });
     } else if (
       anyAlert ||
-      (state.mode !== 'endless' && state.remainingSec <= 10 && state.remainingSec > 0)
+      (state.mode !== 'endless' && state.remainingSec > 0 && state.remainingSec <= 10)
     ) {
-      const a = 0.22 + Math.sin(this.pulseClock * 10) * 0.14;
+      const a = 0.22 + Math.abs(Math.sin(this.pulseClock * 9)) * 0.28;
       this.borderOverlay
-        .rect(6, 6, DESIGN_WIDTH - 12, DESIGN_HEIGHT - 12)
-        .stroke({ color: 0xef4444, width: 12, alpha: a });
+        .rect(5, 5, DESIGN_WIDTH - 10, DESIGN_HEIGHT - 10)
+        .stroke({ color: 0xdc2626, width: 10, alpha: a });
     }
 
-    // 6. 00:00 metallic shutter slam overlay during buzzerSlowMoTimer
+    // 7. Closing shutter drop when stage finishes
     this.shutterOverlay.clear();
-    if (state.buzzerSlowMoTimer > 0) {
-      const progress = 1 - state.buzzerSlowMoTimer / 0.5;
-      const shutterH = Math.round(progress * DESIGN_HEIGHT);
-      this.shutterOverlay.rect(0, 0, DESIGN_WIDTH, shutterH).fill({ color: 0x2b221e, alpha: 0.72 });
-      for (let sy = 28; sy < shutterH; sy += 34) {
-        this.shutterOverlay
-          .moveTo(0, sy)
-          .lineTo(DESIGN_WIDTH, sy)
-          .stroke({ color: 0x4b3d36, width: 3 });
-      }
+    if (state.outcome?.finished) {
+      this.shutterOverlay.rect(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT).fill({ color: 0x160d08, alpha: 0.35 });
     }
+  }
+
+  public destroy(): void {
+    this.view.destroy({ children: true });
   }
 }

@@ -30,6 +30,8 @@ export interface ApplianceBayCallbacks {
   onClearHazard: () => void;
   onAssignOldManDuty: (duty: OldManDuty) => void;
   onCycleOldManDuty?: () => void;
+  onSpitSlashFx?: (screenX: number, screenY: number) => void;
+  onLockedApplianceTap?: (screenX: number, screenY: number, hint: string) => void;
 }
 
 const CHAPTER_COUNTER_TINT: Record<number, number> = {
@@ -39,17 +41,18 @@ const CHAPTER_COUNTER_TINT: Record<number, number> = {
   4: 0xf7e1d8,
 };
 
+interface BaySpring {
+  timer: number;
+  duration: number;
+  wobble: boolean;
+}
+
 /**
- * V7.2 Option A — Photographed Stop-Motion First-Person Appliance Counter (`Y: 356..664`, 1:1 with `v7_option_a_appliance_bay.jpg`):
- * - Uses bespoke photographed stop-motion backdrop `bg_appliance_counter_v7.webp` (recessed warm oak planks, central walnut
- *   pillar, terracotta brick side cheeks, and true 3D perspective unglazed terracotta square-tile counter slab)
- * - ALL 4 iconic physical craft appliances are ALWAYS installed on the terracotta counter across EVERY level (1-1..4-5):
- *   Bay 1 Vertical Shawarma Spit (+ carving knife & tilted kraft `削肉` hangtag),
- *   Bay 2 Brushed-Brass Fryer (+ integrated round Brass Sear Dial),
- *   Bay 3 Cast-Iron Ribbed Panini Press (+ searing wrap & cotton steam + integrated front dial),
- *   Bay 4 Hammered Copper Twin-Tap Drink Dispenser & Unglazed Clay Lentil Soup Pot
- * - Peeking Red-Fez Wool Old Man (`驻守` stitched cream-linen plaque) stands behind his single stationed bay; tap Old Man
- *   or his `驻守` plaque directly to cycle guard posts — ZERO `唤老头` pills, ZERO neon bay boxes, ZERO bottom vector bars!
+ * V7.4 Living Stop-Motion First-Person Appliance Counter (`Y: 356..664`):
+ * - Photographed backdrop `bg_appliance_counter_v7.webp` bathed in subtle breathing tungsten stall glow & spit embers
+ * - Clear visual state for unlocked vs pre-unlock standby appliances (warm linen cover tag & hidden cartoon white dials
+ *   on locked appliances; rich antique-brass recessed gauges on active Fryer & Panini Press!)
+ * - 60FPS bay squash-stretch springs, curved knife-slash recoil on Bay 1 Spit, and playful Old Man hop on guard switch!
  */
 export class ApplianceBayView {
   public readonly view = new Container();
@@ -62,6 +65,7 @@ export class ApplianceBayView {
 
   private readonly stageRoot = new Container();
   private readonly backdropLayer = new Container();
+  private readonly lightAtmosphereLayer = new Container();
   private readonly oldManLayer = new Container();
   private readonly baysLayer = new Container();
   private readonly extinguisherLayer = new Container();
@@ -69,9 +73,18 @@ export class ApplianceBayView {
   private readonly hazardLayer = new Container();
   private readonly hintHaloLayer = new Graphics();
 
+  private stallWarmGlow!: Graphics;
+  private spitEmberGlow!: Graphics;
+
   private spitKnifeSprite: Sprite | null = null;
-  private spitKnifeBaseY = 160;
+  private spitKnifeBaseY = 162;
   private knifeSlashTimer = 0;
+
+  private readonly bayAnimWrappers = new Map<number, Container>();
+  private readonly baySprings = new Map<number, BaySpring>();
+  private oldManWrapper: Container | null = null;
+  private oldManHopTimer = 0;
+  private lastOldManDuty: OldManDuty | null = null;
 
   private lastDigest = '';
   private animClock = 0;
@@ -98,6 +111,7 @@ export class ApplianceBayView {
 
     this.stageRoot.addChild(
       this.backdropLayer,
+      this.lightAtmosphereLayer,
       this.oldManLayer,
       this.baysLayer,
       this.extinguisherLayer,
@@ -107,11 +121,17 @@ export class ApplianceBayView {
     );
 
     this.buildPhotographedCounterBackdrop(state.chapter);
+    this.buildStallLightingAtmosphere();
   }
 
   public flashBayHint(bayIndex: 0 | 1 | 2 | 3): void {
     this.hintBayIndex = bayIndex;
     this.hintTimer = 1.6;
+    this.triggerBaySpring(bayIndex, true);
+  }
+
+  public triggerBaySpring(bayIndex: 0 | 1 | 2 | 3, wobble = false): void {
+    this.baySprings.set(bayIndex, { timer: 0, duration: 0.28, wobble });
   }
 
   public getBayScreenCenter(bayIndex: 0 | 1 | 2 | 3): { x: number; y: number } {
@@ -119,7 +139,6 @@ export class ApplianceBayView {
     return { x: r.x + r.w / 2, y: r.y + r.h * 0.56 };
   }
 
-  /** Returns whether `(sx, sy)` hits Red-Fez Old Man (for drag-feeding mistake/burned wraps cleanly). */
   public isPointOnOldMan(state: StageState, sx: number, sy: number): boolean {
     const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
     if (duty === 'HALL_GUARD') {
@@ -149,6 +168,21 @@ export class ApplianceBayView {
     }
   }
 
+  /** Soft tungsten under-sill light wash + glowing charcoal spit ember flicker integrating all 4 appliances. */
+  private buildStallLightingAtmosphere(): void {
+    this.stallWarmGlow = new Graphics();
+    this.stallWarmGlow.blendMode = 'add';
+    this.stallWarmGlow.ellipse(375, 456, 310, 118).fill({ color: 0xffb347, alpha: 0.08 });
+    this.stallWarmGlow.ellipse(110, 520, 96, 84).fill({ color: 0xff9233, alpha: 0.09 });
+    this.lightAtmosphereLayer.addChild(this.stallWarmGlow);
+
+    this.spitEmberGlow = new Graphics();
+    this.spitEmberGlow.blendMode = 'add';
+    this.spitEmberGlow.ellipse(66, 530, 32, 68).fill({ color: 0xff5a1f, alpha: 0.2 });
+    this.spitEmberGlow.ellipse(72, 536, 18, 42).fill({ color: 0xffb84d, alpha: 0.16 });
+    this.lightAtmosphereLayer.addChild(this.spitEmberGlow);
+  }
+
   private findStation(state: StageState, type: string): StationRuntime | undefined {
     for (const s of state.stations.values()) {
       if (s.type === type) return s;
@@ -176,12 +210,18 @@ export class ApplianceBayView {
       this.hintTimer = Math.max(0, this.hintTimer - dt);
       if (this.hintTimer <= 0) this.hintBayIndex = null;
     }
+
+    // Living warm lighting & charcoal embers
+    this.stallWarmGlow.alpha = 0.84 + 0.16 * Math.sin(this.animClock * 2.2);
+    this.spitEmberGlow.alpha =
+      0.7 + 0.3 * Math.sin(this.animClock * 6.5) * Math.cos(this.animClock * 2.8);
+
     if (this.knifeSlashTimer > 0) {
       this.knifeSlashTimer = Math.max(0, this.knifeSlashTimer - dt);
       if (this.spitKnifeSprite && !this.spitKnifeSprite.destroyed) {
-        const t = 1 - this.knifeSlashTimer / 0.22;
-        this.spitKnifeSprite.y = this.spitKnifeBaseY + Math.sin(t * Math.PI) * 52;
-        this.spitKnifeSprite.rotation = -0.32 + Math.sin(t * Math.PI) * 0.22;
+        const t = 1 - this.knifeSlashTimer / 0.24;
+        this.spitKnifeSprite.y = this.spitKnifeBaseY + Math.sin(t * Math.PI) * 58;
+        this.spitKnifeSprite.rotation = -0.32 + Math.sin(t * Math.PI) * 0.34;
       }
     }
 
@@ -223,6 +263,11 @@ export class ApplianceBayView {
         ),
     );
 
+    if (this.lastOldManDuty !== null && this.lastOldManDuty !== state.oldManDuty) {
+      this.oldManHopTimer = 0.26;
+    }
+    this.lastOldManDuty = state.oldManDuty;
+
     const pulseHalf = Math.floor(this.animClock * 4) % 2;
     const digest = [
       state.oldManDuty,
@@ -250,30 +295,76 @@ export class ApplianceBayView {
         : 'nh',
     ].join('|');
 
-    if (digest === this.lastDigest) return;
-    this.lastDigest = digest;
+    if (digest !== this.lastDigest) {
+      this.lastDigest = digest;
 
-    this.oldManLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.baysLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.extinguisherLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.hazardLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.spitKnifeSprite = null;
+      this.oldManLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.baysLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.extinguisherLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.hazardLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this.bayAnimWrappers.clear();
+      this.spitKnifeSprite = null;
+      this.oldManWrapper = null;
 
-    this.renderPeekingOldMan(state);
-    this.renderBay1Spit(state, spit);
-    this.renderBay2Fryer(state, fryer);
-    this.renderBay3PaniniPress(state, grill, activeWrapReadyForGrill, anyCustomerWantsGrill);
-    this.renderBay4DrinkAndSoup(state, soda, soup);
-    this.renderCenterExtinguisher(anyFire);
-    this.renderBayHazardOverlay(state);
+      this.renderPeekingOldMan(state);
+      this.renderBay1Spit(state, spit);
+      this.renderBay2Fryer(state, fryer);
+      this.renderBay3PaniniPress(state, grill, activeWrapReadyForGrill, anyCustomerWantsGrill);
+      this.renderBay4DrinkAndSoup(state, soda, soup);
+      this.renderCenterExtinguisher(anyFire);
+      this.renderBayHazardOverlay(state);
+    }
+
+    this.tickSprings(dt);
   }
 
-  /** Renders a tactile swinging kraft paper hangtag (`ui_tag_refill`) matching `v7_option_a_appliance_bay.jpg`. */
+  private tickSprings(dt: number): void {
+    // 1. Bay squash-stretch & wobble springs
+    for (const [idx, sp] of this.baySprings) {
+      sp.timer += dt;
+      const wrap = this.bayAnimWrappers.get(idx);
+      if (sp.timer >= sp.duration) {
+        if (wrap && !wrap.destroyed) {
+          wrap.scale.set(1, 1);
+          wrap.rotation = 0;
+        }
+        this.baySprings.delete(idx);
+        continue;
+      }
+      if (!wrap || wrap.destroyed) continue;
+      const p = sp.timer / sp.duration;
+      if (sp.wobble) {
+        wrap.rotation = Math.sin(p * Math.PI * 5) * 0.045 * (1 - p);
+        wrap.scale.set(1, 1);
+      } else {
+        const w = Math.sin(p * Math.PI * 1.6) * (1 - p);
+        wrap.scale.set(1 + w * 0.08, 1 - w * 0.07);
+        wrap.rotation = 0;
+      }
+    }
+
+    // 2. Old Man gentle breathing + pop-hop when switching guard posts
+    if (this.oldManWrapper && !this.oldManWrapper.destroyed) {
+      if (this.oldManHopTimer > 0) {
+        this.oldManHopTimer = Math.max(0, this.oldManHopTimer - dt);
+        const p = 1 - this.oldManHopTimer / 0.26;
+        const hop = Math.sin(p * Math.PI) * 14;
+        const sc = 0.84 + Math.sin(p * Math.PI * 0.7) * 0.22;
+        this.oldManWrapper.scale.set(Math.min(1.06, sc));
+        this.oldManWrapper.y = -hop;
+      } else {
+        const b = Math.sin(this.animClock * 2.8);
+        this.oldManWrapper.y = -b * 1.6;
+        this.oldManWrapper.scale.set(1 - b * 0.012, 1 + b * 0.015);
+      }
+    }
+  }
+
   private createKraftHangtag(
     label: string,
     w: number,
     h: number,
-    urgent: 'normal' | 'gold' | 'crimson' = 'normal',
+    urgent: 'normal' | 'gold' | 'crimson' | 'muted' = 'normal',
     rotation = -0.07,
   ): Container {
     const tag = new Container();
@@ -286,6 +377,10 @@ export class ApplianceBayView {
       sp.height = h;
       if (urgent === 'crimson') sp.tint = 0xffc8bd;
       else if (urgent === 'gold') sp.tint = 0xfff0b5;
+      else if (urgent === 'muted') {
+        sp.tint = 0xe7d6bc;
+        sp.alpha = 0.92;
+      }
       tag.addChild(sp);
     } else {
       const g = new Graphics();
@@ -298,9 +393,14 @@ export class ApplianceBayView {
       text: label,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
+        fontSize: urgent === 'muted' ? 13 : 15,
         fontWeight: '900',
-        fill: urgent === 'crimson' ? 0x991b1b : CRAFT_PALETTE.espresso,
+        fill:
+          urgent === 'crimson'
+            ? 0x991b1b
+            : urgent === 'muted'
+              ? 0x4b2b14
+              : CRAFT_PALETTE.espresso,
       },
     });
     txt.anchor.set(0.5);
@@ -310,7 +410,6 @@ export class ApplianceBayView {
     return tag;
   }
 
-  /** Soft multi-layered stop-motion felt flame tongues ONLY during real kitchen fires. */
   private drawStopMotionFlame(g: Graphics, cx: number, cy: number, size: number): void {
     const s = size / 68;
     g.moveTo(cx, cy - 34 * s)
@@ -328,6 +427,7 @@ export class ApplianceBayView {
       .fill({ color: 0xfef08a });
   }
 
+  /** Refined antique-brass recessed gauge (warm brass tint + bronze bezel ring — zero flat white sticker look!). */
   private drawIntegratedBrassDial(
     parent: Container,
     cx: number,
@@ -340,31 +440,33 @@ export class ApplianceBayView {
     if (!dialTex) return;
     const dial = new Container();
     dial.position.set(cx, cy);
+
+    const bezel = new Graphics();
+    bezel.circle(1, 2, size * 0.5 + 1.5).fill({ color: 0x1a0e07, alpha: 0.45 });
+    bezel.circle(0, 0, size * 0.49).stroke({ color: 0x5c3e20, width: 2.2 });
+    dial.addChild(bezel);
+
     const dsp = new Sprite(dialTex);
     dsp.anchor.set(0.5);
     dsp.width = size;
     dsp.height = size;
-    dsp.alpha = active ? 1 : 0.88;
+    dsp.tint = active ? 0xf2dfbd : 0xdcc7a4;
     dial.addChild(dsp);
 
     const rad = ((deg - 90) * Math.PI) / 180;
     const needle = new Graphics();
     needle
       .moveTo(0, 0)
-      .lineTo(Math.cos(rad) * (size * 0.34), Math.sin(rad) * (size * 0.34))
+      .lineTo(Math.cos(rad) * (size * 0.33), Math.sin(rad) * (size * 0.33))
       .stroke({ color: 0x2b1708, width: 2.6, cap: 'round' });
     needle.circle(0, 0, 3).fill({ color: 0xba5a3c }).stroke({ color: 0x2b1708, width: 1 });
     dial.addChild(needle);
     parent.addChild(dial);
   }
 
-  /**
-   * Large Peeking Red-Fez Wool Old Man behind his single stationed bay (`v7_option_a_appliance_bay.jpg` 1:1!)
-   * Tapping Old Man or his stitched `驻守` linen plaque cycles his guard post cleanly!
-   */
   private renderPeekingOldMan(state: StageState): void {
     const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
-    if (duty === 'HALL_GUARD') return; // Shown peeking in UpperStreetView right sill!
+    if (duty === 'HALL_GUARD') return;
 
     const bayIdx = duty === 'SPIT_POST' ? 0 : duty === 'FRY_PREP' ? 1 : 2;
     const rect = BAY_RECTS[bayIdx]!;
@@ -378,6 +480,7 @@ export class ApplianceBayView {
     omGroup.hitArea = new Rectangle(cx - 56, 360, 148, 152);
     omGroup.on('pointerdown', (ev) => {
       ev.stopPropagation();
+      this.oldManHopTimer = 0.26;
       if (this.callbacks.onCycleOldManDuty) {
         this.callbacks.onCycleOldManDuty();
       } else {
@@ -386,6 +489,10 @@ export class ApplianceBayView {
         this.callbacks.onAssignOldManDuty(next);
       }
     });
+
+    const animWrap = new Container();
+    omGroup.addChild(animWrap);
+    this.oldManWrapper = animWrap;
 
     const omTex =
       this.atlases.getCraftSprite(isBuffed ? 'char_oldman_work' : 'char_oldman_idle') ??
@@ -398,10 +505,9 @@ export class ApplianceBayView {
       sp.height = targetH;
       sp.width = Math.round(targetH * ratio);
       sp.position.set(cx, cy);
-      omGroup.addChild(sp);
+      animWrap.addChild(sp);
     }
 
-    // Single stitched cream-linen `驻守` wall plaque pinned right beside Old Man's red fez (exact mockup look!)
     const pinW = 78;
     const pinH = 34;
     const pinX = Math.min(750 - pinW - 18, cx + 44);
@@ -409,7 +515,7 @@ export class ApplianceBayView {
     const pin = new Container();
     pin.position.set(pinX, pinY);
     const sh = new Graphics();
-    sh.roundRect(2, 4, pinW, pinH, 8).fill({ color: 0x160d08, alpha: 0.34 });
+    sh.roundRect(2, 4, pinW, pinH, 8).fill({ color: 0x160d08, alpha: 0.36 });
     pin.addChild(sh);
     const slice = createCraftNineSlice('ui_btn_linen', pinW, pinH, 0.24);
     if (slice) {
@@ -434,7 +540,16 @@ export class ApplianceBayView {
     this.oldManLayer.addChild(omGroup);
   }
 
-  /** Bay 1 (`X: 12..188`): Vertical Shawarma Spit + Diagonal Carving Knife + Tilted Kraft `削肉` Hangtag */
+  /** Creates a bottom-anchored spring wrapper inside a bay so taps squash naturally onto the terracotta counter! */
+  private createBaySpringWrap(bay: Container, bayIndex: 0 | 1 | 2 | 3, rW: number): Container {
+    const wrap = new Container();
+    wrap.position.set(rW / 2, 278);
+    bay.addChild(wrap);
+    this.bayAnimWrappers.set(bayIndex, wrap);
+    return wrap;
+  }
+
+  /** Bay 1 (`X: 12..188`): Vertical Shawarma Spit + Diagonal Carving Knife + Gleaming Slash FX */
   private renderBay1Spit(state: StageState, spit: StationRuntime | undefined): void {
     const r = BAY_RECTS[0];
     const bay = new Container();
@@ -448,10 +563,11 @@ export class ApplianceBayView {
     const isEmpty = portions <= 0;
     const meatEmpty = state.workbench.trays.meat <= 0;
 
-    // Ground contact shadow on terracotta tiles
     const sh = new Graphics();
-    sh.ellipse(r.w / 2 - 12, 274, 62, 16).fill({ color: 0x160d08, alpha: 0.36 });
+    sh.ellipse(r.w / 2 - 12, 276, 64, 16).fill({ color: 0x100804, alpha: 0.44 });
     bay.addChild(sh);
+
+    const wrap = this.createBaySpringWrap(bay, 0, r.w);
 
     const spitTex = this.atlases.getCraftSprite(
       this.mods.spitAutoLv2 || this.mods.spitAutoLv3 ? 'st_spit_lv2' : 'st_spit',
@@ -463,26 +579,24 @@ export class ApplianceBayView {
       const ratio = spitTex.width / Math.max(1, spitTex.height);
       sp.height = h;
       sp.width = Math.round(h * ratio * (0.7 + 0.3 * (portions / Math.max(1, maxPortions))));
-      sp.position.set(r.w / 2 - 14, 282);
+      sp.position.set(-14, 4);
       if (isEmpty) sp.alpha = 0.58;
-      bay.addChild(sp);
+      wrap.addChild(sp);
     }
 
-    // Diagonal carving knife slicing across the vertical meat cone
     const knifeTex = this.atlases.getCraftSprite('prop_knife_spit');
     if (knifeTex && !isEmpty) {
       const ksp = new Sprite(knifeTex);
       ksp.anchor.set(0.5);
       ksp.width = 92;
       ksp.height = 92;
-      ksp.position.set(r.w / 2 + 22, 162);
+      ksp.position.set(22, -116);
       ksp.rotation = -0.32;
       this.spitKnifeSprite = ksp;
-      this.spitKnifeBaseY = 162;
-      bay.addChild(ksp);
+      this.spitKnifeBaseY = -116;
+      wrap.addChild(ksp);
     }
 
-    // Signature tilted kraft `削肉` hangtag pinned at top-right of meat spit (exact mockup detail!)
     const tag = this.createKraftHangtag(
       isEmpty ? '换肉柱!' : '削肉',
       82,
@@ -493,9 +607,15 @@ export class ApplianceBayView {
     tag.position.set(r.w - 34, 84);
     bay.addChild(tag);
 
-    // Direct downward swipe OR quick tap on Bay 1 carves fresh meat straight into Row 1 meat bowl!
     let swipeStartY: number | null = null;
     let swiped = false;
+    const fireCarve = (strokes: number) => {
+      this.knifeSlashTimer = 0.24;
+      this.triggerBaySpring(0, false);
+      this.callbacks.onSpitSlashFx?.(r.x + r.w / 2 - 4, r.y + 158);
+      this.callbacks.onCarveSpit(strokes);
+    };
+
     bay.on('pointerdown', (ev) => {
       swipeStartY = ev.global.y;
       swiped = false;
@@ -505,14 +625,12 @@ export class ApplianceBayView {
       if (ev.global.y - swipeStartY >= 24) {
         swiped = true;
         swipeStartY = null;
-        this.knifeSlashTimer = 0.22;
-        this.callbacks.onCarveSpit(2);
+        fireCarve(2);
       }
     });
     bay.on('pointerup', () => {
       if (!swiped && swipeStartY !== null) {
-        this.knifeSlashTimer = 0.22;
-        this.callbacks.onCarveSpit(1);
+        fireCarve(1);
       }
       swipeStartY = null;
       swiped = false;
@@ -521,10 +639,7 @@ export class ApplianceBayView {
     this.baysLayer.addChild(bay);
   }
 
-  /**
-   * Bay 2 (`X: 194..370`): Brushed-Brass Dual-Basket Deep Fryer — ALWAYS installed on the terracotta counter!
-   * Even on 1-1 before fries unlock in 1-2, the real brass fryer sits proudly on the counter (zero fake cutting boards!).
-   */
+  /** Bay 2 (`X: 194..370`): Brushed-Brass Fryer (active vs clean pre-unlock standby cover on 1-1!) */
   private renderBay2Fryer(state: StageState, fryer: StationRuntime | undefined): void {
     const r = BAY_RECTS[1];
     const bay = new Container();
@@ -534,13 +649,16 @@ export class ApplianceBayView {
     bay.cursor = 'pointer';
 
     const sh = new Graphics();
-    sh.ellipse(r.w / 2, 274, 68, 17).fill({ color: 0x160d08, alpha: 0.36 });
+    sh.ellipse(r.w / 2, 276, 68, 17).fill({ color: 0x100804, alpha: 0.44 });
     bay.addChild(sh);
 
+    const isUnlocked = Boolean(fryer);
     const isBurning = Boolean(fryer && (fryer.onFire || fryer.state === 'BURNED_ON_FIRE'));
     const isWarn = fryer?.state === 'OVERCOOK_WARN';
     const isReady = fryer?.state === 'READY';
     const isCooking = fryer?.state === 'PROCESSING';
+
+    const wrap = this.createBaySpringWrap(bay, 1, r.w);
 
     const fryerTex = this.atlases.getCraftSprite(this.mods.frySlots >= 2 ? 'st_fryer_lv2' : 'st_fryer');
     if (fryerTex) {
@@ -549,27 +667,37 @@ export class ApplianceBayView {
       const w = 166;
       sp.width = w;
       sp.height = Math.round((w * fryerTex.height) / Math.max(1, fryerTex.width));
-      sp.position.set(r.w / 2, isReady ? 270 : 282);
-      bay.addChild(sp);
+      sp.position.set(0, isReady ? -8 : 4);
+      if (!isUnlocked) {
+        sp.tint = 0xb5a08b;
+        sp.alpha = 0.82;
+      }
+      wrap.addChild(sp);
     }
 
-    // Round Brass Temperature Dial integrated neatly onto the front-right brass body of the fryer!
-    this.drawIntegratedBrassDial(
-      bay,
-      r.w - 42,
-      244,
-      40,
-      this.computeNeedleDeg(fryer),
-      Boolean(isCooking || isReady || isWarn),
-    );
+    if (isUnlocked) {
+      // Antique-brass recessed gauge ONLY on active/unlocked fryer
+      this.drawIntegratedBrassDial(
+        wrap,
+        46,
+        -34,
+        36,
+        this.computeNeedleDeg(fryer),
+        Boolean(isCooking || isReady || isWarn),
+      );
+    } else {
+      // Subtle resting standby kraft tag (`1-2 开启`) so 1-1 player immediately understands fryer unlocks next level
+      const standbyTag = this.createKraftHangtag('1-2 炸锅', 74, 34, 'muted', 0.04);
+      standbyTag.position.set(r.w / 2, 232);
+      bay.addChild(standbyTag);
+    }
 
     if (isBurning) {
       const fg = new Graphics();
-      this.drawStopMotionFlame(fg, r.w / 2, 168, 70);
-      bay.addChild(fg);
+      this.drawStopMotionFlame(fg, 0, -108, 70);
+      wrap.addChild(fg);
     }
 
-    // Compact physical kraft hangtag ONLY when fryer needs action (`提篮!` / `快糊!` / `起火!`)
     if (isBurning || isWarn || isReady) {
       const tag = this.createKraftHangtag(
         isBurning ? '起火!' : isWarn ? '快糊!' : '提篮!',
@@ -582,7 +710,6 @@ export class ApplianceBayView {
       bay.addChild(tag);
     }
 
-    // Compact Kibbeh quick-drop stitched micro-tag ONLY when Kibbeh unlocked (`3-2`+) & fryer idle
     if (fryer && this.unlockedRecipes.includes('R13_CRISPY_KIBBEH') && fryer.state === 'IDLE' && !isBurning) {
       const kTag = this.createKraftHangtag(
         `克比${state.workbench.trays.kibbeh}`,
@@ -596,19 +723,25 @@ export class ApplianceBayView {
       kTag.cursor = 'pointer';
       kTag.on('pointerdown', (ev) => {
         ev.stopPropagation();
+        this.triggerBaySpring(1, false);
         this.callbacks.onTapFryer(true);
       });
       bay.addChild(kTag);
     }
 
-    bay.on('pointerdown', () => this.callbacks.onTapFryer(false));
+    bay.on('pointerdown', () => {
+      if (!isUnlocked) {
+        this.triggerBaySpring(1, true);
+        this.callbacks.onLockedApplianceTap?.(r.x + r.w / 2, r.y + 130, '1-2 关解锁黄金脆薯炸锅');
+        return;
+      }
+      this.triggerBaySpring(1, false);
+      this.callbacks.onTapFryer(false);
+    });
     this.baysLayer.addChild(bay);
   }
 
-  /**
-   * Bay 3 (`X: 382..558`): Cast-Iron Ribbed Panini Press — ALWAYS installed on the terracotta counter!
-   * When searing a wrap, displays the striped wrap right on the ribbed plates with rising cotton steam wisps!
-   */
+  /** Bay 3 (`X: 382..558`): Cast-Iron Ribbed Panini Press (active vs clean standby on 1-1..1-3!) */
   private renderBay3PaniniPress(
     _state: StageState,
     grill: StationRuntime | undefined,
@@ -623,14 +756,17 @@ export class ApplianceBayView {
     bay.cursor = 'pointer';
 
     const sh = new Graphics();
-    sh.ellipse(r.w / 2, 274, 68, 17).fill({ color: 0x160d08, alpha: 0.36 });
+    sh.ellipse(r.w / 2, 276, 68, 17).fill({ color: 0x100804, alpha: 0.44 });
     bay.addChild(sh);
 
+    const isUnlocked = Boolean(grill);
     const isBurning = Boolean(grill && (grill.onFire || grill.state === 'BURNED_ON_FIRE'));
     const isWarn = grill?.state === 'OVERCOOK_WARN';
     const isReady = grill?.state === 'READY';
     const isCooking = grill?.state === 'PROCESSING';
     const isSearing = Boolean(isCooking || isReady || isWarn);
+
+    const wrap = this.createBaySpringWrap(bay, 2, r.w);
 
     const grillTex = this.atlases.getCraftSprite(isSearing ? 'st_grill_searing' : 'st_grill');
     if (grillTex) {
@@ -639,11 +775,14 @@ export class ApplianceBayView {
       const w = 166;
       sp.width = w;
       sp.height = Math.round((w * grillTex.height) / Math.max(1, grillTex.width));
-      sp.position.set(r.w / 2, 282);
-      bay.addChild(sp);
+      sp.position.set(0, 4);
+      if (!isUnlocked) {
+        sp.tint = 0xb5a08b;
+        sp.alpha = 0.82;
+      }
+      wrap.addChild(sp);
     }
 
-    // Striped wrap physically searing on the cast-iron grill plates (exact mockup detail!)
     if (isSearing && !isBurning) {
       const wrapTex = this.atlases.getCraftSprite('food_wrap_sleeved');
       if (wrapTex) {
@@ -652,20 +791,25 @@ export class ApplianceBayView {
         wsp.width = 94;
         wsp.height = 94;
         wsp.rotation = -0.22;
-        wsp.position.set(r.w / 2, 206);
+        wsp.position.set(0, -72);
         if (isReady) wsp.tint = 0xffebba;
         else if (isWarn) wsp.tint = 0xc9a08a;
-        bay.addChild(wsp);
+        wrap.addChild(wsp);
       }
     }
 
-    // Round Brass Sear Dial integrated onto the front bezel of the Panini Press
-    this.drawIntegratedBrassDial(bay, r.w / 2 + 34, 250, 36, this.computeNeedleDeg(grill), isSearing);
+    if (isUnlocked) {
+      this.drawIntegratedBrassDial(wrap, 34, -28, 34, this.computeNeedleDeg(grill), isSearing);
+    } else {
+      const standbyTag = this.createKraftHangtag('1-4 压烤', 74, 34, 'muted', -0.04);
+      standbyTag.position.set(r.w / 2, 232);
+      bay.addChild(standbyTag);
+    }
 
     if (isBurning) {
       const fg = new Graphics();
-      this.drawStopMotionFlame(fg, r.w / 2, 168, 70);
-      bay.addChild(fg);
+      this.drawStopMotionFlame(fg, 0, -108, 70);
+      wrap.addChild(fg);
     }
 
     if (isBurning || isWarn || isReady || (activeWrapReadyForGrill && anyCustomerWantsGrill)) {
@@ -680,14 +824,19 @@ export class ApplianceBayView {
       bay.addChild(tag);
     }
 
-    bay.on('pointerdown', () => this.callbacks.onTapGrill());
+    bay.on('pointerdown', () => {
+      if (!isUnlocked) {
+        this.triggerBaySpring(2, true);
+        this.callbacks.onLockedApplianceTap?.(r.x + r.w / 2, r.y + 130, '1-4 关解锁焦香压烤铁板');
+        return;
+      }
+      this.triggerBaySpring(2, false);
+      this.callbacks.onTapGrill();
+    });
     this.baysLayer.addChild(bay);
   }
 
-  /**
-   * Bay 4 (`X: 564..740`): Hammered Copper Twin-Tap Drink Dispenser & Clay Lentil Soup Pot —
-   * ALWAYS physically installed on the terracotta counter across EVERY level (ZERO cartoon vector flames!).
-   */
+  /** Bay 4 (`X: 564..740`): Hammered Copper Drink Dispenser & Clay Lentil Soup Pot */
   private renderBay4DrinkAndSoup(
     state: StageState,
     soda: StationRuntime | undefined,
@@ -701,10 +850,18 @@ export class ApplianceBayView {
     bay.cursor = 'pointer';
 
     const sh = new Graphics();
-    sh.ellipse(r.w / 2, 274, 70, 18).fill({ color: 0x160d08, alpha: 0.36 });
+    sh.ellipse(r.w / 2, 276, 70, 18).fill({ color: 0x100804, alpha: 0.44 });
     bay.addChild(sh);
 
-    // 1. Hammered Copper Twin-Tap Drink Dispenser at back-left of Bay 4
+    const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
+    const bay4Sides = scope.sideTrays.filter(
+      (s): s is 'orange_juice' | 'cola' | 'soup' | 'basbousa' =>
+        s === 'orange_juice' || s === 'cola' || s === 'soup' || s === 'basbousa',
+    );
+    const hasActiveBay4 = bay4Sides.length > 0;
+
+    const wrap = this.createBaySpringWrap(bay, 3, r.w);
+
     const dispTex =
       this.atlases.getCraftSprite('st_soda_lv2') ?? this.atlases.getCraftSprite('st_soda');
     if (dispTex) {
@@ -713,11 +870,14 @@ export class ApplianceBayView {
       const targetH = 166;
       sp.height = targetH;
       sp.width = Math.round((targetH * dispTex.width) / Math.max(1, dispTex.height));
-      sp.position.set(r.w / 2 - 22, 250);
-      bay.addChild(sp);
+      sp.position.set(-22, -28);
+      if (!hasActiveBay4) {
+        sp.tint = 0xb5a08b;
+        sp.alpha = 0.82;
+      }
+      wrap.addChild(sp);
     }
 
-    // 2. Unglazed Terracotta Clay Lentil Soup Pot sitting right in front-right of Bay 4
     const potTex = this.atlases.getCraftSprite('st_soup_pot');
     if (potTex) {
       const sp = new Sprite(potTex);
@@ -725,8 +885,18 @@ export class ApplianceBayView {
       const w = 112;
       sp.width = w;
       sp.height = Math.round((w * potTex.height) / Math.max(1, potTex.width));
-      sp.position.set(r.w / 2 + 30, 286);
-      bay.addChild(sp);
+      sp.position.set(30, 8);
+      if (!hasActiveBay4) {
+        sp.tint = 0xc5ad96;
+        sp.alpha = 0.86;
+      }
+      wrap.addChild(sp);
+    }
+
+    if (!hasActiveBay4) {
+      const standbyTag = this.createKraftHangtag('1-3 饮品', 74, 34, 'muted', 0.05);
+      standbyTag.position.set(r.w / 2 + 2, 232);
+      bay.addChild(standbyTag);
     }
 
     const isPouring = soda?.state === 'PROCESSING';
@@ -737,11 +907,6 @@ export class ApplianceBayView {
       bay.addChild(bar);
     }
 
-    const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
-    const bay4Sides = scope.sideTrays.filter(
-      (s): s is 'orange_juice' | 'cola' | 'soup' | 'basbousa' =>
-        s === 'orange_juice' || s === 'cola' || s === 'soup' || s === 'basbousa',
-    );
     const anySideEmpty = bay4Sides.some((s) => {
       const tk = s === 'orange_juice' ? 'orangeJuice' : s;
       return state.workbench.trays[tk] <= 0;
@@ -749,8 +914,8 @@ export class ApplianceBayView {
 
     if (soup?.onFire) {
       const fg = new Graphics();
-      this.drawStopMotionFlame(fg, r.w / 2 + 24, 198, 62);
-      bay.addChild(fg);
+      this.drawStopMotionFlame(fg, 24, -80, 62);
+      wrap.addChild(fg);
     }
     if (soup?.onFire || anySideEmpty) {
       const tag = this.createKraftHangtag(
@@ -764,11 +929,13 @@ export class ApplianceBayView {
       bay.addChild(tag);
     }
 
-    bay.on('pointerdown', () => this.callbacks.onTapDrinkSoup());
+    bay.on('pointerdown', () => {
+      this.triggerBaySpring(3, false);
+      this.callbacks.onTapDrinkSoup();
+    });
     this.baysLayer.addChild(bay);
   }
 
-  /** Center Wall-Mounted Red Foam Fire Extinguisher cleanly attached to the central dark-walnut divider post (`X: 375, Y: 444`). */
   private renderCenterExtinguisher(anyFire: boolean): void {
     const ext = new Container();
     ext.position.set(375, 444);
@@ -808,7 +975,6 @@ export class ApplianceBayView {
     this.extinguisherLayer.addChild(ext);
   }
 
-  /** Renders First-Person Chapter Hazards (Ch2 Truck Shutter, Ch3 Wharf Rat, Ch4 Volcano Spark) directly on the affected Bay. */
   private renderBayHazardOverlay(state: StageState): void {
     const hz = state.bayHazard;
     if (!hz) return;
@@ -868,7 +1034,15 @@ export class ApplianceBayView {
     this.fxLayer.clear();
     const t = this.animClock;
 
-    // Bubbling golden oil specks above Bay 2 Fryer
+    // Gentle rising wool-steam wisps from rotating Bay 1 Shawarma Spit!
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 0.85 + i * 0.33) % 1;
+      const sx = 86 + i * 10 + Math.sin(t * 2.4 + i) * 6;
+      const sy = 468 - phase * 46;
+      this.fxLayer.circle(sx, sy, 4.5 + phase * 6).fill({ color: 0xfbf4e6, alpha: (1 - phase) * 0.26 });
+    }
+
+    // Bubbling golden oil specks above active Bay 2 Fryer
     if (fryer && (fryer.state === 'PROCESSING' || fryer.state === 'READY' || fryer.state === 'OVERCOOK_WARN')) {
       const col = fryer.state === 'OVERCOOK_WARN' ? 0x6b7280 : 0xfef08a;
       for (let i = 0; i < 4; i++) {
@@ -879,7 +1053,7 @@ export class ApplianceBayView {
       }
     }
 
-    // Soft white cotton-wool steam wisps rising gently above Bay 3 Panini Press
+    // Soft white cotton-wool steam wisps rising gently above active Bay 3 Panini Press
     if (grill && (grill.state === 'PROCESSING' || grill.state === 'READY' || grill.state === 'OVERCOOK_WARN')) {
       const col = grill.state === 'OVERCOOK_WARN' ? 0x52525b : 0xfbf7ee;
       for (let i = 0; i < 5; i++) {
@@ -890,17 +1064,16 @@ export class ApplianceBayView {
       }
     }
 
-    // Subtle simmering steam above Bay 4 Clay Soup Pot
-    if (!soup || !soup.onFire) {
+    // Simmering steam above Bay 4 Soup Pot ONLY when Soup Pot is unlocked & active
+    if (soup && !soup.onFire) {
       for (let i = 0; i < 2; i++) {
         const phase = (t * 0.95 + i * 0.5) % 1;
         const sx = 674 + i * 16 + Math.sin(t * 2.3 + i) * 5;
         const sy = 582 - phase * 42;
-        this.fxLayer.circle(sx, sy, 5 + phase * 6).fill({ color: 0xfbf7ee, alpha: (1 - phase) * 0.3 });
+        this.fxLayer.circle(sx, sy, 5 + phase * 6).fill({ color: 0xfbf7ee, alpha: (1 - phase) * 0.34 });
       }
     }
 
-    // Brief warm spotlight pulse ONLY when linked from tapping an empty bowl below
     this.hintHaloLayer.clear();
     if (this.hintBayIndex !== null && this.hintTimer > 0) {
       const r = BAY_RECTS[this.hintBayIndex]!;

@@ -13,6 +13,7 @@ import {
 import {
   CRAFT_FONT,
   CRAFT_PALETTE,
+  drawBrassBrad,
   fitTextWidth,
 } from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
@@ -42,6 +43,7 @@ export interface WorkbenchCallbacks {
   onTriggerNearThumbBoost: () => void;
   onExtinguishAll: () => void;
   onDragStartItem: (payload: DragPayload, globalX: number, globalY: number) => void;
+  onLockedPropTap?: (screenX: number, screenY: number, hint: string) => void;
 }
 
 const FIXED_FIVE_BOWLS: Array<{
@@ -49,24 +51,55 @@ const FIXED_FIVE_BOWLS: Array<{
   label: string;
   sprite: string;
   bowlPrefix: string;
+  unlockHint: string;
   tabooMod?: string;
 }> = [
-  { key: 'meat', label: '烤肉', sprite: 'food_meat', bowlPrefix: 'meat' },
-  { key: 'pickle', label: '黄瓜', sprite: 'food_pickle', bowlPrefix: 'pickle', tabooMod: 'MOD_NO_PICKLE' },
-  { key: 'fries', label: '薯条', sprite: 'food_fries', bowlPrefix: 'fries' },
-  { key: 'tomatoOnion', label: '蔬丁', sprite: 'food_tomato_onion', bowlPrefix: 'veg' },
-  { key: 'cheese', label: '芝士', sprite: 'food_cheese', bowlPrefix: 'cheese' },
+  { key: 'meat', label: '烤肉', sprite: 'food_meat', bowlPrefix: 'meat', unlockHint: '1-1 现削烤肉' },
+  {
+    key: 'pickle',
+    label: '黄瓜',
+    sprite: 'food_pickle',
+    bowlPrefix: 'pickle',
+    unlockHint: '1-1 脆酸黄瓜',
+    tabooMod: 'MOD_NO_PICKLE',
+  },
+  { key: 'fries', label: '薯条', sprite: 'food_fries', bowlPrefix: 'fries', unlockHint: '1-2 解锁黄金脆薯' },
+  {
+    key: 'tomatoOnion',
+    label: '蔬丁',
+    sprite: 'food_tomato_onion',
+    bowlPrefix: 'veg',
+    unlockHint: '2-2 解锁鲜切蔬丁',
+  },
+  { key: 'cheese', label: '芝士', sprite: 'food_cheese', bowlPrefix: 'cheese', unlockHint: '2-3 解锁拉丝芝士' },
 ];
 
 const FIXED_THREE_SAUCES: Array<{
   key: SauceTrayKey;
   label: string;
   sprite: string;
+  unlockHint: string;
   tabooMod?: string;
 }> = [
-  { key: 'mayo', label: '白酱', sprite: 'prop_bottle_mayo', tabooMod: 'MOD_NO_SAUCE' },
-  { key: 'pomegranate', label: '石榴', sprite: 'prop_bottle_pomegranate' },
-  { key: 'harissa', label: '辣酱', sprite: 'prop_bottle_harissa' },
+  {
+    key: 'mayo',
+    label: '白酱',
+    sprite: 'prop_bottle_mayo',
+    unlockHint: '1-1 招牌蒜香白酱',
+    tabooMod: 'MOD_NO_SAUCE',
+  },
+  {
+    key: 'pomegranate',
+    label: '石榴',
+    sprite: 'prop_bottle_pomegranate',
+    unlockHint: '1-4 解锁石榴糖浆',
+  },
+  {
+    key: 'harissa',
+    label: '辣酱',
+    sprite: 'prop_bottle_harissa',
+    unlockHint: '3-1 解锁火山辣酱',
+  },
 ];
 
 const SIDE_META: Record<
@@ -81,20 +114,13 @@ const SIDE_META: Record<
   soup: { tray: 'soup', label: '热汤', sprite: 'food_soup_bowl' },
 };
 
-/**
- * V7.2 Option A Workbench Coordinates (`Y: 664..1334`, 1:1 with `v7_option_a_appliance_bay.jpg`):
- * - Row 1 (`Y: 668..812`): 5 full-size unglazed terracotta bowls on the raised dark-walnut shelf
- * - Row 2 (`Y: 840..942`): Compact centered 3-slot walnut Sauce Caddy ONLY (clean walnut wood left & right!)
- * - Row 3 (`Y: 948..1312`): Left Wooden Flatbread Paddle (+ conditional crispy wrap napkin) /
- *   Center Crinkled Kraft Parchment Wrap Mat / Right Carved Walnut Divided Serving Tray
- */
 export const WORKBENCH_ZONES = {
   hearthBeam: { x: 0, y: 664, w: 750, h: 0 },
   hearthGauge: { x: 552, y: 840, w: 184, h: 96 },
   nearThumbAction: { x: 552, y: 840, w: 184, h: 96 },
   bowlShelf: { x: 14, y: 668, w: 722, h: 140 },
   oldManPocket: { x: 16, y: 840, w: 180, h: 96 },
-  sauceCaddy: { x: 257, y: 844, w: 236, h: 94 },
+  sauceCaddy: { x: 257, y: 842, w: 236, h: 96 },
   grillButton: { x: 552, y: 840, w: 184, h: 96 },
   flatbreadBoard: { x: 14, y: 960, w: 188, h: 174 },
   stagingCradles: { x: 18, y: 1158, w: 176, h: 144 },
@@ -102,11 +128,20 @@ export const WORKBENCH_ZONES = {
   sideTray: { x: 554, y: 966, w: 184, h: 252 },
 } as const;
 
+interface BounceImpulse {
+  timer: number;
+  duration: number;
+  strength: number;
+  wobble: boolean;
+}
+
 /**
- * V7.2 Option A — Pure Tactile Stop-Motion Craft Workbench (`Y: 664..1334`):
- * - Photographed dark-walnut two-level backdrop (`bg_walnut_bench_v7.webp`): raised walnut 5-bowl shelf + walnut table
- * - ZERO bright yellow vector pills under bowls/bottles, ZERO neon circles, ZERO left/right Row 2 clutter cards,
- *   ZERO `丝滑四步` white instruction text walls, and ZERO giant white circles over the crinkled parchment mat!
+ * V7.4 Tactile Stop-Motion Craft Workbench (`Y: 664..1334`):
+ * - Sculpted 3D organic Bezier creamy garlic-mayo / pomegranate / harissa drizzle ribbons (ZERO jagged MS-Paint lines!)
+ * - True 3D layered walnut Sauce Caddy: bottles physically sit INSIDE the front walnut plank wall (zero front-clipping!)
+ * - 5 Terracotta Bowls on dark-walnut shelf: hand-turned walnut wooden lids with brass knobs on locked bowls,
+ *   subtle engraved shelf-lip stock numbers (`×4`), swaying kraft `补料!` hangtags, and persistent 60FPS squash-bounce springs!
+ * - Responsive flatbread slap, ingredient landing bounce, animated roll-up cue, and warm walnut side tray!
  */
 export class WorkbenchView {
   public readonly view = new Container();
@@ -125,6 +160,22 @@ export class WorkbenchView {
 
   private readonly bowlCenters = new Map<keyof WorkbenchTrays, { x: number; y: number }>();
 
+  // Persistent animated references updated smoothly at 60FPS across rebuilds
+  private readonly bowlNodes = new Map<keyof WorkbenchTrays, Container>();
+  private readonly bowlTags = new Map<keyof WorkbenchTrays, Container>();
+  private readonly bottleNodes = new Map<SauceTrayKey, Container>();
+  private paddleNode: Container | null = null;
+  private activeWrapStackNode: Container | null = null;
+  private matActionTabNode: Container | null = null;
+  private matActionBaseY = 0;
+
+  // Persistent spring impulse timers (survive digest rebuilds so tap animations NEVER snap-cut!)
+  private readonly bowlBounces = new Map<keyof WorkbenchTrays, BounceImpulse>();
+  private readonly bottleBounces = new Map<SauceTrayKey, BounceImpulse>();
+  private paddleBounce: BounceImpulse | null = null;
+  private wrapBounce: BounceImpulse | null = null;
+
+  private animClock = 0;
   private lastDigest = '';
   private flashTray: keyof WorkbenchTrays | null = null;
   private flashTimer = 0;
@@ -155,11 +206,33 @@ export class WorkbenchView {
   public flashEmptyTray(tray: keyof WorkbenchTrays): void {
     this.flashTray = tray;
     this.flashTimer = 0.75;
+    this.triggerBowlBounce(tray, 1.15, true);
     this.lastDigest = '';
+  }
+
+  public triggerBowlBounce(tray: keyof WorkbenchTrays, strength = 1.0, wobble = false): void {
+    this.bowlBounces.set(tray, { timer: 0, duration: 0.28, strength, wobble });
+  }
+
+  public triggerSauceBounce(sauce: SauceTrayKey, strength = 1.0, wobble = false): void {
+    this.bottleBounces.set(sauce, { timer: 0, duration: 0.34, strength, wobble });
+  }
+
+  public triggerPaddleBounce(): void {
+    this.paddleBounce = { timer: 0, duration: 0.26, strength: 1.0, wobble: false };
+  }
+
+  public triggerWrapBounce(strength = 1.0): void {
+    this.wrapBounce = { timer: 0, duration: 0.28, strength, wobble: false };
   }
 
   public getTrayScreenCenter(tray: keyof WorkbenchTrays): { x: number; y: number } {
     return this.bowlCenters.get(tray) ?? { x: 375, y: 736 };
+  }
+
+  public getWrapMatCenter(): { x: number; y: number } {
+    const mz = WORKBENCH_ZONES.linenMat;
+    return { x: mz.x + mz.w / 2, y: mz.y + Math.round(mz.h * 0.48) };
   }
 
   private buildPhotographedWalnutBackdrop(): void {
@@ -180,6 +253,7 @@ export class WorkbenchView {
   }
 
   public sync(state: StageState, dt: number): void {
+    this.animClock += dt;
     if (this.flashTimer > 0) {
       this.flashTimer = Math.max(0, this.flashTimer - dt);
       if (this.flashTimer <= 0) {
@@ -194,7 +268,6 @@ export class WorkbenchView {
     const activeMatch = findMatchingCustomerSlots(state.customers, wb.activeWrap);
     const hasMatchTarget = activeMatch.bestServeSlot !== null ? 1 : 0;
 
-    // Collect focused customer taboos for UPG_TOP_05 anti-mistake stamp
     const tabooSet = new Set<string>();
     if (this.mods.customModifiersUnlocked) {
       const firstWaiting = state.customers.find((c) => c && c.phase === 'WAITING');
@@ -242,24 +315,127 @@ export class WorkbenchView {
       state.priorityRestockTimer > 0 ? (state.priorityRestockTray ?? '') : '',
     ].join('|');
 
-    if (digest === this.lastDigest) return;
-    this.lastDigest = digest;
+    if (digest !== this.lastDigest) {
+      this.lastDigest = digest;
 
-    const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
-    const unlockedWrapSet = new Set<keyof WorkbenchTrays>(scope.wrapTrays);
+      const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
+      const unlockedWrapSet = new Set<keyof WorkbenchTrays>(scope.wrapTrays);
 
-    this.bowlCenters.clear();
-    this.renderRow1FiveTerracottaBowls(state, unlockedWrapSet, tabooSet);
-    this.renderRow2CenteredSauceCaddy(state, unlockedWrapSet, tabooSet);
-    this.renderRow3LeftFlatbreadPaddleAndReturnNapkin(state);
-    this.renderRow3CenterParchmentWrapMat(state, activeMatch.bestServeSlot !== null);
-    this.renderRow3RightWalnutSideTray(state, scope.sideTrays);
+      this.bowlCenters.clear();
+      this.renderRow1FiveTerracottaBowls(state, unlockedWrapSet, tabooSet);
+      this.renderRow2CenteredSauceCaddy(state, unlockedWrapSet, tabooSet);
+      this.renderRow3LeftFlatbreadPaddleAndReturnNapkin(state);
+      this.renderRow3CenterParchmentWrapMat(state, activeMatch.bestServeSlot !== null);
+      this.renderRow3RightWalnutSideTray(state, scope.sideTrays);
+    }
+
+    // Continuous 60FPS squash-stretch springs, swaying tags, and breathing roll/serve pull-tabs
+    this.tickAnimations(dt);
+  }
+
+  private tickAnimations(dt: number): void {
+    // 1. Terracotta bowl tap bounces & locked-lid rattles
+    for (const [key, b] of this.bowlBounces) {
+      b.timer += dt;
+      const node = this.bowlNodes.get(key);
+      if (b.timer >= b.duration) {
+        if (node && !node.destroyed) {
+          node.scale.set(1, 1);
+          node.rotation = 0;
+        }
+        this.bowlBounces.delete(key);
+        continue;
+      }
+      if (!node || node.destroyed) continue;
+      const p = b.timer / b.duration;
+      if (b.wobble) {
+        node.rotation = Math.sin(p * Math.PI * 5) * 0.08 * (1 - p) * b.strength;
+        node.scale.set(1 + Math.sin(p * Math.PI) * 0.04);
+      } else {
+        // Tactile clay squash-then-pop (`0.88 -> 1.07 -> 1.0`)
+        const wave = Math.sin(p * Math.PI * 1.65) * (1 - p);
+        const sx = 1 - wave * 0.14 * b.strength;
+        const sy = 1 + wave * 0.12 * b.strength;
+        node.scale.set(sx, sy);
+        node.rotation = 0;
+      }
+    }
+
+    // 2. Gentle ambient sway on any empty-bowl twine hangtag (`补料!`)
+    let tagIdx = 0;
+    for (const tag of this.bowlTags.values()) {
+      if (!tag.destroyed) {
+        tag.rotation = -0.055 + Math.sin(this.animClock * 2.4 + tagIdx * 1.1) * 0.045;
+      }
+      tagIdx += 1;
+    }
+
+    // 3. Squeeze bottle playful lift-tilt-squirt spring!
+    for (const [key, b] of this.bottleBounces) {
+      b.timer += dt;
+      const node = this.bottleNodes.get(key);
+      if (b.timer >= b.duration) {
+        if (node && !node.destroyed) {
+          node.scale.set(1, 1);
+          node.rotation = 0;
+          node.y = 0;
+        }
+        this.bottleBounces.delete(key);
+        continue;
+      }
+      if (!node || node.destroyed) continue;
+      const p = b.timer / b.duration;
+      if (b.wobble) {
+        node.rotation = Math.sin(p * Math.PI * 5) * 0.1 * (1 - p);
+        node.y = 0;
+      } else {
+        const lift = Math.sin(p * Math.PI);
+        node.y = -lift * 18;
+        node.rotation = lift * -0.24;
+        node.scale.set(1 + lift * 0.08, 1 - lift * 0.1);
+      }
+    }
+
+    // 4. Flatbread paddle tap bounce
+    if (this.paddleBounce) {
+      this.paddleBounce.timer += dt;
+      if (this.paddleBounce.timer >= this.paddleBounce.duration) {
+        if (this.paddleNode && !this.paddleNode.destroyed) this.paddleNode.scale.set(1, 1);
+        this.paddleBounce = null;
+      } else if (this.paddleNode && !this.paddleNode.destroyed) {
+        const p = this.paddleBounce.timer / this.paddleBounce.duration;
+        const wave = Math.sin(p * Math.PI * 1.5) * (1 - p);
+        this.paddleNode.scale.set(1 - wave * 0.1, 1 + wave * 0.09);
+      }
+    }
+
+    // 5. Active wrap landing/roll-up squash-stretch bounce
+    if (this.wrapBounce) {
+      this.wrapBounce.timer += dt;
+      if (this.wrapBounce.timer >= this.wrapBounce.duration) {
+        if (this.activeWrapStackNode && !this.activeWrapStackNode.destroyed) {
+          this.activeWrapStackNode.scale.set(1, 1);
+        }
+        this.wrapBounce = null;
+      } else if (this.activeWrapStackNode && !this.activeWrapStackNode.destroyed) {
+        const p = this.wrapBounce.timer / this.wrapBounce.duration;
+        const pop = Math.sin(p * Math.PI * 1.6) * (1 - p) * this.wrapBounce.strength;
+        this.activeWrapStackNode.scale.set(1 + pop * 0.12, 1 - pop * 0.09);
+      }
+    }
+
+    // 6. Gentle breathing float on the kraft `卷起 ↑` / `轻点飞送!` action tab
+    if (this.matActionTabNode && !this.matActionTabNode.destroyed) {
+      const bob = Math.sin(this.animClock * 4.2);
+      this.matActionTabNode.y = this.matActionBaseY + bob * 3.2;
+      this.matActionTabNode.scale.set(1 + bob * 0.028);
+    }
   }
 
   /**
-   * Row 1 (`Y: 668..812`): ALL 5 Unglazed Terracotta Bowls sitting side-by-side on the raised dark-walnut shelf!
-   * - ZERO yellow vector count pills underneath bowls, ZERO neon vector stroke circles!
-   * - Empty unlocked bowls hang the iconic twine-tied kraft paper tag `补料!` over the front shelf edge!
+   * Row 1 (`Y: 668..812`): 5 Grounded Unglazed Terracotta Bowls on the Raised Dark-Walnut Shelf:
+   * - Unlocked bowls show real 3-state food levels + subtle burnt-wood tally number on shelf front lip (`×4`)
+   * - Locked bowls on early levels wear a charming hand-turned walnut lid with matte brass knob (tap -> gentle rattle + unlock whisper!)
    */
   private renderRow1FiveTerracottaBowls(
     state: StageState,
@@ -267,10 +443,12 @@ export class WorkbenchView {
     tabooSet: ReadonlySet<string>,
   ): void {
     this.shelfLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bowlNodes.clear();
+    this.bowlTags.clear();
 
     const xs = [80, 227, 375, 523, 670];
     const centerY = 736;
-    const dim = 132;
+    const dim = 130;
 
     FIXED_FIVE_BOWLS.forEach((meta, idx) => {
       const cx = xs[idx]!;
@@ -287,23 +465,31 @@ export class WorkbenchView {
 
       const bowl = new Container();
       bowl.position.set(cx, centerY);
+      bowl.eventMode = 'static';
+      bowl.cursor = 'pointer';
+      bowl.hitArea = new Rectangle(-68, -66, 136, 146);
 
       if (isUnlocked) {
-        bowl.eventMode = 'static';
-        bowl.cursor = 'pointer';
-        bowl.hitArea = new Rectangle(-68, -66, 136, 146);
-        bowl.on('pointerdown', () => this.callbacks.onTapTray(meta.key));
+        bowl.on('pointerdown', () => {
+          this.triggerBowlBounce(meta.key, 1.0, false);
+          this.callbacks.onTapTray(meta.key);
+        });
+      } else {
+        bowl.on('pointerdown', () => {
+          this.triggerBowlBounce(meta.key, 0.9, true);
+          this.callbacks.onLockedPropTap?.(cx, centerY - 26, meta.unlockHint);
+        });
       }
 
-      // Soft natural contact shadow directly on the dark-walnut wooden shelf
+      // Rich grounded dark-walnut ambient occlusion shadow directly beneath each terracotta bowl
       const sh = new Graphics();
-      sh.ellipse(2, 18, 56, 36).fill({ color: 0x160d08, alpha: 0.42 });
+      sh.ellipse(3, 24, 54, 28).fill({ color: 0x100804, alpha: 0.52 });
+      sh.ellipse(1, 18, 48, 24).fill({ color: 0x140a05, alpha: 0.36 });
       if (isFlashing) {
         sh.circle(0, 0, 62).stroke({ color: 0xfef08a, width: 3, alpha: 0.85 });
       }
       bowl.addChild(sh);
 
-      // Authentic 3-state top-down unglazed terracotta bowl sprite (`full` / `half` / `empty_clay`)
       const spriteKey = isEmpty
         ? 'bowl_empty_clay'
         : stock / maxStock >= 0.5
@@ -318,35 +504,77 @@ export class WorkbenchView {
         sp.height = dim;
         sp.position.set(0, -2);
         if (!isUnlocked) {
-          sp.alpha = 0.88;
-          sp.tint = 0xd6c1ad;
+          sp.tint = 0xd2bca6;
         }
         bowl.addChild(sp);
       }
 
-      // Subtle warm golden culinary glint inside freshly carved/fried bowls (organic sparkle, zero neon border!)
-      if (isGoldenFresh) {
-        const glint = new Graphics();
-        glint.circle(-18, -14, 3.2).fill({ color: 0xfef08a, alpha: 0.88 });
-        glint.circle(20, -6, 2.5).fill({ color: 0xfef9c3, alpha: 0.82 });
-        glint.circle(-4, 14, 2.6).fill({ color: 0xfde047, alpha: 0.78 });
-        bowl.addChild(glint);
+      // Hand-turned walnut wooden bowl lid snugly nested INSIDE the 3/4-perspective terracotta opening
+      if (!isUnlocked) {
+        const lid = new Graphics();
+        // Inner terracotta rim drop shadow beneath lid edge
+        lid.ellipse(0, -1, 52, 43).fill({ color: 0x180c06, alpha: 0.48 });
+        // Turned walnut lid rim bevel (3D thickness visible on front-lower crescent)
+        lid
+          .ellipse(0, -4, 51, 41)
+          .fill({ color: 0x4c2c16 })
+          .stroke({ color: 0x2b170b, width: 1.8 });
+        // Main upper carved walnut lid face
+        lid
+          .ellipse(0, -8, 49, 39)
+          .fill({ color: 0x6f4627 })
+          .stroke({ color: 0x422512, width: 1.5 });
+        // Inner stepped lathe dish & warm top-left bevel highlight
+        lid
+          .ellipse(0, -9, 38, 30)
+          .fill({ color: 0x7e5331 })
+          .stroke({ color: 0x54331a, width: 1.2, alpha: 0.72 });
+        lid.ellipse(-4, -12, 24, 17).stroke({ color: 0xb07f52, width: 1.3, alpha: 0.34 });
+        // Center antique brass lid knob with soft drop shadow
+        lid.ellipse(2, -6, 10, 8).fill({ color: 0x1c0f08, alpha: 0.38 });
+        drawBrassBrad(lid, 0, -9, 8.5);
+        bowl.addChild(lid);
+      } else {
+        // Subtle organic golden culinary shimmer dots ONLY inside fresh golden bowls
+        if (isGoldenFresh) {
+          const glint = new Graphics();
+          glint.circle(-18, -14, 2.8).fill({ color: 0xfef08a, alpha: 0.85 });
+          glint.circle(20, -6, 2.2).fill({ color: 0xfef9c3, alpha: 0.8 });
+          bowl.addChild(glint);
+        }
+
+        // Subtle warm engraved stock numeral tucked right onto the dark-walnut shelf front lip (`Y: +74` -> screen `810`)
+        if (stock > 0) {
+          const isLow = stock === 1;
+          const tally = new Text({
+            text: `×${stock}`,
+            style: {
+              fontFamily: CRAFT_FONT,
+              fontSize: 13,
+              fontWeight: '900',
+              fill: isLow ? 0xfde047 : 0xe9d6b9,
+              stroke: { color: 0x261409, width: 3.2 },
+            },
+          });
+          tally.anchor.set(0.5);
+          tally.position.set(0, 74);
+          bowl.addChild(tally);
+        }
       }
 
-      // Taboo warning cross ONLY when customer explicitly forbids this ingredient
       if (isTaboo) {
         const xMark = new Graphics();
-        xMark.circle(36, -34, 14).fill({ color: 0x991b1b }).stroke({ color: 0xfef08a, width: 2 });
+        xMark.circle(38, -34, 14).fill({ color: 0x991b1b }).stroke({ color: 0xfef08a, width: 2 });
         xMark
-          .moveTo(30, -40)
-          .lineTo(42, -28)
-          .moveTo(42, -40)
-          .lineTo(30, -28)
+          .moveTo(32, -40)
+          .lineTo(44, -28)
+          .moveTo(44, -40)
+          .lineTo(32, -28)
           .stroke({ color: 0xfef9c3, width: 2.6, cap: 'round' });
         bowl.addChild(xMark);
       }
 
-      // Signature twine-tied swinging kraft `补料!` hangtag over the front walnut shelf lip when an unlocked bowl hits 0!
+      // Swinging twine-tied kraft `补料!` hangtag over the front walnut shelf lip when an unlocked bowl hits 0
       if (isUnlocked && stock <= 0) {
         const twine = new Graphics();
         twine
@@ -357,7 +585,7 @@ export class WorkbenchView {
 
         const tagHolder = new Container();
         tagHolder.position.set(2, 68);
-        tagHolder.rotation = -0.06;
+        tagHolder.rotation = -0.055;
         const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
         if (tagTex) {
           const tsp = new Sprite(tagTex);
@@ -386,15 +614,17 @@ export class WorkbenchView {
         tTxt.position.set(4, 1);
         tagHolder.addChild(tTxt);
         bowl.addChild(tagHolder);
+        this.bowlTags.set(meta.key, tagHolder);
       }
 
+      this.bowlNodes.set(meta.key, bowl);
       this.shelfLayer.addChild(bowl);
     });
   }
 
   /**
-   * Row 2 (`Y: 840..944`): ONLY the compact centered 3-slot dark-walnut wooden Sauce Caddy (`v7_option_a_appliance_bay.jpg` 1:1!)
-   * Clean dark-walnut butcher-block wood left & right — ZERO cork cards, ZERO hearth progress boxes, ZERO yellow bottle pills!
+   * Row 2 (`Y: 840..944`): True 3D Layered Wooden Sauce Caddy!
+   * Bottles stand physically INSIDE the 3 wooden slots behind a real walnut front plank lip (ZERO front-edge clipping!).
    */
   private renderRow2CenteredSauceCaddy(
     state: StageState,
@@ -402,10 +632,13 @@ export class WorkbenchView {
     tabooSet: ReadonlySet<string>,
   ): void {
     this.row2Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.bottleNodes.clear();
 
     const scz = WORKBENCH_ZONES.sauceCaddy;
+
+    // 1. Cast shadow + rear walnut caddy box
     const shadow = new Graphics();
-    shadow.roundRect(scz.x + 4, scz.y + 10, scz.w - 4, scz.h - 4, 10).fill({ color: 0x160d08, alpha: 0.44 });
+    shadow.roundRect(scz.x + 5, scz.y + 12, scz.w - 6, scz.h - 4, 8).fill({ color: 0x100804, alpha: 0.48 });
     this.row2Layer.addChild(shadow);
 
     const caddyTex = this.atlases.getCraftSprite('ui_sauce_caddy');
@@ -425,11 +658,21 @@ export class WorkbenchView {
       this.row2Layer.addChild(caddyBg);
     }
 
-    const xs = [302, 375, 448];
+    // 2. Three squeeze bottles nested cleanly INSIDE the wooden slots (masked just behind the photographic walnut front plank!)
+    const wallY = scz.y + 52;
+    const wallH = scz.h - 52;
+    const bottlesLayer = new Container();
+    const slotMask = new Graphics();
+    slotMask.rect(scz.x - 16, scz.y - 60, scz.w + 32, wallY - (scz.y - 60) + 4).fill({ color: 0xffffff });
+    this.row2Layer.addChild(slotMask);
+    bottlesLayer.mask = slotMask;
+    this.row2Layer.addChild(bottlesLayer);
+
+    const xs = [300, 375, 450];
     FIXED_THREE_SAUCES.forEach((meta, idx) => {
       const cx = xs[idx]!;
-      const cy = scz.y + 20;
-      this.bowlCenters.set(meta.key, { x: cx, y: cy });
+      const baseY = scz.y + 26;
+      this.bowlCenters.set(meta.key, { x: cx, y: baseY - 12 });
 
       const isUnlocked = unlockedWrapSet.has(meta.key);
       const stock = state.workbench.trays[meta.key];
@@ -437,25 +680,28 @@ export class WorkbenchView {
       const isEmpty = isUnlocked && !isInfinite && stock <= 0;
       const isTaboo = Boolean(isUnlocked && meta.tabooMod && tabooSet.has(meta.tabooMod));
 
-      const bottle = new Container();
-      bottle.position.set(cx, cy);
+      const holder = new Container();
+      holder.position.set(cx, baseY);
+
+      const animNode = new Container();
+      holder.addChild(animNode);
 
       const bTex = this.atlases.getCraftSprite(meta.sprite);
       if (bTex) {
         const sp = new Sprite(bTex);
         sp.anchor.set(0.5);
         const ratio = bTex.width / Math.max(1, bTex.height);
-        sp.height = 92;
-        sp.width = Math.round(92 * ratio);
-        sp.position.set(0, -4);
+        sp.height = isUnlocked ? 90 : 78;
+        sp.width = Math.round(sp.height * ratio);
+        sp.position.set(0, isUnlocked ? -2 : 8);
         if (!isUnlocked) {
-          sp.tint = 0x9b8c7e;
-          sp.alpha = 0.84;
+          sp.tint = 0x807062;
+          sp.alpha = 0.72;
         } else if (isEmpty) {
           sp.alpha = 0.55;
           sp.rotation = 0.14;
         }
-        bottle.addChild(sp);
+        animNode.addChild(sp);
       }
 
       if (isTaboo) {
@@ -467,60 +713,99 @@ export class WorkbenchView {
           .moveTo(23, -37)
           .lineTo(13, -27)
           .stroke({ color: 0xfef9c3, width: 2.2, cap: 'round' });
-        bottle.addChild(xMark);
+        animNode.addChild(xMark);
       }
 
-      if (isEmpty) {
-        const pill = new Graphics();
-        pill.roundRect(-22, 16, 44, 20, 5).fill({ color: CRAFT_PALETTE.kraft }).stroke({ color: 0x991b1b, width: 1.4 });
-        const txt = new Text({
-          text: '补酱',
-          style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: 0x991b1b },
-        });
-        txt.anchor.set(0.5);
-        txt.position.set(0, 26);
-        bottle.addChild(pill, txt);
-      }
+      holder.eventMode = 'static';
+      holder.cursor = 'pointer';
+      holder.hitArea = new Rectangle(-34, -56, 68, 114);
 
       if (isUnlocked) {
-        bottle.eventMode = 'static';
-        bottle.cursor = 'pointer';
-        bottle.hitArea = new Rectangle(-34, -52, 68, 114);
-
         let downAt: { x: number; y: number } | null = null;
         let dragStarted = false;
-        bottle.on('pointerdown', (ev) => {
+        holder.on('pointerdown', (ev) => {
           downAt = { x: ev.global.x, y: ev.global.y };
           dragStarted = false;
         });
-        bottle.on('pointermove', (ev) => {
+        holder.on('pointermove', (ev) => {
           if (!downAt || dragStarted) return;
           if (Math.hypot(ev.global.x - downAt.x, ev.global.y - downAt.y) >= 14) {
             dragStarted = true;
+            this.triggerSauceBounce(meta.key, 0.8, false);
             this.callbacks.onDragStartItem({ kind: 'sauce', sauce: meta.key }, ev.global.x, ev.global.y);
           }
         });
-        bottle.on('pointerup', () => {
+        holder.on('pointerup', () => {
           if (!dragStarted && downAt) {
+            this.triggerSauceBounce(meta.key, 1.0, false);
             this.callbacks.onDrizzleSauce(meta.key);
           }
           downAt = null;
           dragStarted = false;
         });
+      } else {
+        holder.on('pointerdown', () => {
+          this.triggerSauceBounce(meta.key, 0.9, true);
+          this.callbacks.onLockedPropTap?.(cx, baseY - 36, meta.unlockHint);
+        });
       }
 
-      this.row2Layer.addChild(bottle);
+      this.bottleNodes.set(meta.key, animNode);
+      bottlesLayer.addChild(holder);
+    });
+
+    // 3. Foreground Photographic Walnut Front Plank Lip (exact pixel-matched lower slice of `ui_sauce_caddy`!)
+    // Overlaid across the bottom of the bottles -> 100% seamless real wood grain with authentic 3D recessed box depth!
+    const innerLipShadow = new Graphics();
+    innerLipShadow.rect(scz.x + 12, wallY - 3, scz.w - 24, 4).fill({ color: 0x160c06, alpha: 0.42 });
+    this.row2Layer.addChild(innerLipShadow);
+
+    if (caddyTex) {
+      const frontClip = new Graphics();
+      frontClip.rect(scz.x, wallY, scz.w, wallH + 4).fill({ color: 0xffffff });
+      this.row2Layer.addChild(frontClip);
+      const frontCaddy = new Sprite(caddyTex);
+      frontCaddy.anchor.set(0, 0);
+      frontCaddy.position.set(scz.x, scz.y);
+      frontCaddy.width = scz.w;
+      frontCaddy.height = scz.h;
+      frontCaddy.mask = frontClip;
+      this.row2Layer.addChild(frontCaddy);
+    } else {
+      const frontWall = new Graphics();
+      frontWall
+        .roundRect(scz.x + 4, wallY, scz.w - 8, wallH, 4)
+        .fill({ color: 0x624024 })
+        .stroke({ color: 0x2f1b0d, width: 1.6 });
+      this.row2Layer.addChild(frontWall);
+    }
+
+    // Subtle engraved stock tally pips (`×12` / `补`) on front plank lip ONLY for unlocked sauces
+    FIXED_THREE_SAUCES.forEach((meta, idx) => {
+      if (!unlockedWrapSet.has(meta.key)) return;
+      const stock = state.workbench.trays[meta.key];
+      const isInfinite = meta.key === 'pomegranate' && this.mods.pomegranateInfinite;
+      const isEmpty = !isInfinite && stock <= 0;
+      const lbl = new Text({
+        text: isEmpty ? '补酱!' : isInfinite ? '∞' : `×${stock}`,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 12,
+          fontWeight: '900',
+          fill: isEmpty ? 0xfca5a5 : 0xe9d6b9,
+          stroke: { color: 0x241308, width: 2.8 },
+        },
+      });
+      lbl.anchor.set(0.5);
+      lbl.position.set(xs[idx]!, wallY + wallH / 2 + 2);
+      this.row2Layer.addChild(lbl);
     });
   }
 
-  /**
-   * Row 3 Left (`X: 14..204, Y: 960..1302`):
-   * - Angled Wooden Flatbread Paddle (`prop_flatbread_board`) resting naturally on the walnut butcher-block table
-   *   (ZERO `拍面饼 x12` vector pill, ZERO yellow border, ZERO permanent empty `焦香出炉盘` box!)
-   * - When a finished grilled wrap actually sits in `stagingSlots[0/1]`, displays it on a small folded cream napkin below!
-   */
+  /** Row 3 Left (`X: 14..204, Y: 960..1302`): Angled Wooden Flatbread Paddle + Conditional Crispy Return Napkin */
   private renderRow3LeftFlatbreadPaddleAndReturnNapkin(state: StageState): void {
     this.leftRow3Layer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.paddleNode = null;
 
     const fz = WORKBENCH_ZONES.flatbreadBoard;
     this.bowlCenters.set('tortilla', { x: fz.x + fz.w / 2, y: fz.y + fz.h / 2 });
@@ -530,10 +815,13 @@ export class WorkbenchView {
     pitaBoard.eventMode = 'static';
     pitaBoard.cursor = 'pointer';
     pitaBoard.hitArea = new Rectangle(-94, -84, 188, 170);
-    pitaBoard.on('pointerdown', () => this.callbacks.onTapMat());
+    pitaBoard.on('pointerdown', () => {
+      this.triggerPaddleBounce();
+      this.callbacks.onTapMat();
+    });
 
     const sh = new Graphics();
-    sh.ellipse(4, 18, 78, 52).fill({ color: 0x160d08, alpha: 0.4 });
+    sh.ellipse(4, 20, 80, 50).fill({ color: 0x100804, alpha: 0.44 });
     pitaBoard.addChild(sh);
 
     const paddleTex = this.atlases.getCraftSprite('prop_flatbread_board');
@@ -554,9 +842,10 @@ export class WorkbenchView {
         pitaBoard.addChild(sp);
       }
     }
+    this.paddleNode = pitaBoard;
     this.leftRow3Layer.addChild(pitaBoard);
 
-    // Conditional Crispy Return Napkin — appears ONLY when a pre-grilled wrap is actually waiting in stagingSlots!
+    // Conditional Crispy Return Napkin — appears ONLY when a pre-grilled wrap sits in stagingSlots
     const wb = state.workbench;
     const activeSlotIdx: 0 | 1 | null = wb.stagingSlots[0] ? 0 : wb.stagingSlots[1] ? 1 : null;
     const readyWrap = activeSlotIdx !== null ? wb.stagingSlots[activeSlotIdx] : null;
@@ -574,7 +863,7 @@ export class WorkbenchView {
       });
 
       const nSh = new Graphics();
-      nSh.roundRect(-58, -42, 118, 92, 10).fill({ color: 0x160d08, alpha: 0.36 });
+      nSh.roundRect(-58, -42, 118, 92, 10).fill({ color: 0x160d08, alpha: 0.38 });
       nSh.roundRect(-60, -46, 118, 90, 10)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: readyWrap.burned ? 0x991b1b : 0xb89668, width: 1.8 });
@@ -613,13 +902,11 @@ export class WorkbenchView {
     }
   }
 
-  /**
-   * Row 3 Center (`X: 196..554, Y: 950..1302`): Crinkled Kraft Parchment & Folded Cream-Linen Hero Wrap Mat!
-   * - ZERO giant opaque white circle (`轻点铺面饼 或直点陶碗!`), ZERO red bottom button bar, ZERO top-left red vector pill!
-   * - Even when `activeWrap === null`, displays a clean artisan flatbread waiting on crinkled kraft paper (1:1 with mockup!)
-   */
-  private renderRow3CenterParchmentWrapMat(state: StageState, _hasMatchingCustomer: boolean): void {
+  /** Row 3 Center (`X: 196..554, Y: 950..1302`): Crinkled Kraft Parchment & Folded Cream-Linen Hero Wrap Mat */
+  private renderRow3CenterParchmentWrapMat(state: StageState, hasMatchingCustomer: boolean): void {
     this.wrapMatLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.activeWrapStackNode = null;
+    this.matActionTabNode = null;
 
     const mz = WORKBENCH_ZONES.linenMat;
     const mat = new Container();
@@ -631,7 +918,7 @@ export class WorkbenchView {
     const parchmentTex = this.atlases.getCraftSprite('ui_parchment_mat');
     if (parchmentTex) {
       const sh = new Graphics();
-      sh.roundRect(10, 14, mz.w - 16, mz.h - 16, 16).fill({ color: 0x160d08, alpha: 0.36 });
+      sh.roundRect(10, 14, mz.w - 16, mz.h - 16, 16).fill({ color: 0x100804, alpha: 0.42 });
       mat.addChild(sh);
 
       const psp = new Sprite(parchmentTex);
@@ -650,7 +937,6 @@ export class WorkbenchView {
       mat.addChild(matBg);
     }
 
-    // When idle (`!wrap`), rest an inviting artisan flatbread directly on the crinkled kraft parchment (1:1 with mockup!)
     if (!wrap) {
       const pitaTex = this.atlases.getCraftSprite('food_tortilla');
       if (pitaTex) {
@@ -661,68 +947,89 @@ export class WorkbenchView {
         pita.position.set(mz.w / 2, mz.h / 2 - 4);
         pita.alpha = 0.94;
         mat.addChild(pita);
+        this.activeWrapStackNode = pita as unknown as Container;
       }
       mat.eventMode = 'static';
       mat.cursor = 'pointer';
       mat.hitArea = new Rectangle(0, 0, mz.w, mz.h);
-      mat.on('pointerdown', () => this.callbacks.onTapMat());
+      mat.on('pointerdown', () => {
+        this.triggerWrapBounce(1.0);
+        this.callbacks.onTapMat();
+      });
       this.wrapMatLayer.addChild(mat);
       return;
     }
 
     // Active wrap visual stack centered right on the parchment paper
     const stack = this.buildRealClayWrapStack(wrap);
-    stack.position.set(mz.w / 2, Math.round(mz.h * 0.48));
+    stack.position.set(mz.w / 2, Math.round(mz.h * 0.47));
     mat.addChild(stack);
+    this.activeWrapStackNode = stack;
 
-    // Subtle, non-intrusive stitched kraft corner tab ONLY when ready to roll/serve (never covers the flatbread!)
+    // Tactile breathing kraft pull-tab when ready to roll or fly-serve
     if (!wrap.rolled && wrap.bitmask !== 0 && !wrap.burned) {
       const rollTab = new Container();
-      rollTab.position.set(mz.w - 58, mz.h - 32);
+      const baseY = mz.h - 32;
+      rollTab.position.set(mz.w - 64, baseY);
+      const tSh = new Graphics();
+      tSh.roundRect(-48, -15, 98, 38, 7).fill({ color: 0x160d08, alpha: 0.34 });
+      rollTab.addChild(tSh);
       const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
       if (tagTex) {
         const sp = new Sprite(tagTex);
         sp.anchor.set(0.5);
-        sp.width = 88;
-        sp.height = 36;
+        sp.width = 98;
+        sp.height = 40;
+        if (hasMatchingCustomer) sp.tint = 0xfff0b5;
         rollTab.addChild(sp);
       } else {
         const g = new Graphics();
-        g.roundRect(-40, -16, 80, 32, 7).fill({ color: CRAFT_PALETTE.kraft }).stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
+        g.roundRect(-46, -18, 92, 36, 7)
+          .fill({ color: CRAFT_PALETTE.kraft })
+          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
         rollTab.addChild(g);
       }
       const txt = new Text({
-        text: '卷起 ↑',
-        style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+        text: '上滑卷起 ↑',
+        style: { fontFamily: CRAFT_FONT, fontSize: 13.5, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
       });
       txt.anchor.set(0.5);
       txt.position.set(4, 0);
+      fitTextWidth(txt, 76);
       rollTab.addChild(txt);
       rollTab.eventMode = 'static';
       rollTab.cursor = 'pointer';
       rollTab.on('pointerdown', (ev) => {
         ev.stopPropagation();
+        this.triggerWrapBounce(1.3);
         this.callbacks.onSwipeRoll();
       });
       mat.addChild(rollTab);
+      this.matActionTabNode = rollTab;
+      this.matActionBaseY = baseY;
     } else if (wrap.rolled && !wrap.burned) {
       const serveTab = new Container();
-      serveTab.position.set(mz.w / 2, mz.h - 30);
+      const baseY = mz.h - 32;
+      serveTab.position.set(mz.w / 2, baseY);
+      const tSh = new Graphics();
+      tSh.roundRect(-60, -16, 122, 40, 8).fill({ color: 0x160d08, alpha: 0.36 });
+      serveTab.addChild(tSh);
       const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
       if (tagTex) {
         const sp = new Sprite(tagTex);
         sp.anchor.set(0.5);
-        sp.width = 110;
-        sp.height = 38;
-        sp.tint = 0xfff0b5;
+        sp.width = 122;
+        sp.height = 42;
+        sp.tint = hasMatchingCustomer ? 0xffe896 : 0xf2dfc0;
         serveTab.addChild(sp);
       }
       const txt = new Text({
-        text: '轻点飞送!',
+        text: hasMatchingCustomer ? '轻点飞送!' : '点送 / 压烤',
         style: { fontFamily: CRAFT_FONT, fontSize: 15, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
       });
       txt.anchor.set(0.5);
       txt.position.set(4, 0);
+      fitTextWidth(txt, 98);
       serveTab.addChild(txt);
       serveTab.eventMode = 'static';
       serveTab.cursor = 'pointer';
@@ -731,11 +1038,10 @@ export class WorkbenchView {
         this.callbacks.onAutoServeWrap('active');
       });
       mat.addChild(serveTab);
+      this.matActionTabNode = serveTab;
+      this.matActionBaseY = baseY;
     }
 
-    // Mobile Gestures on the Hero Mat:
-    // - Open wrap with fillings: swipe up (>= 28px) OR tap rolls & sleeves in 1 step! Drag left feeds Old Man!
-    // - Rolled wrap: tap OR short upward flick flies straight to matching customer; drag aims at customer or Panini Press!
     let downPos: { x: number; y: number } | null = null;
     let consumed = false;
     mat.eventMode = 'static';
@@ -750,9 +1056,10 @@ export class WorkbenchView {
       const dx = ev.global.x - downPos.x;
       const dyUp = downPos.y - ev.global.y;
       if (!wrap.rolled) {
-        if (dyUp >= 28 && wrap.bitmask !== 0) {
+        if (dyUp >= 26 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
+          this.triggerWrapBounce(1.3);
           this.callbacks.onSwipeRoll();
         } else if (dx <= -36) {
           consumed = true;
@@ -776,6 +1083,7 @@ export class WorkbenchView {
         } else if (wrap.rolled) {
           this.callbacks.onAutoServeWrap('active');
         } else if (wrap.bitmask !== 0) {
+          this.triggerWrapBounce(1.3);
           this.callbacks.onSwipeRoll();
         }
       }
@@ -786,16 +1094,64 @@ export class WorkbenchView {
     this.wrapMatLayer.addChild(mat);
   }
 
+  /**
+   * Sculpted organic 3D Bezier creamy squeeze-bottle drizzle ribbon (replaces jagged straight-line MS-Paint "Z"!)
+   * Renders soft contact drop shadow -> rich matte rim -> thick creamy core -> delicate rounded highlight thread.
+   */
+  private drawOrganicSauceRibbon(
+    parent: Container,
+    baseColor: number,
+    edgeColor: number,
+    highlightColor: number,
+    offsetY: number,
+    widthScale = 1.0,
+  ): void {
+    const traceCurve = (g: Graphics, dx: number, dy: number) => {
+      const y = offsetY + dy;
+      g.moveTo(-48 + dx, -34 + y)
+        .bezierCurveTo(-8 + dx, -42 + y, 56 + dx, -30 + y, 48 + dx, -18 + y)
+        .bezierCurveTo(40 + dx, -6 + y, -54 + dx, -12 + y, -46 + dx, 2 + y)
+        .bezierCurveTo(-38 + dx, 14 + y, 54 + dx, 8 + y, 46 + dx, 22 + y)
+        .bezierCurveTo(38 + dx, 34 + y, -20 + dx, 28 + y, -36 + dx, 38 + y);
+    };
+
+    const sg = new Graphics();
+    // 1. Soft grounded shadow cast onto flatbread & fillings
+    traceCurve(sg, 2.5, 4.5);
+    sg.stroke({ color: 0x261409, width: 12 * widthScale, alpha: 0.26, cap: 'round', join: 'round' });
+
+    // 2. Sculpted outer matte rim for real creamy depth
+    traceCurve(sg, 0, 0.8);
+    sg.stroke({ color: edgeColor, width: 11.2 * widthScale, alpha: 0.94, cap: 'round', join: 'round' });
+
+    // 3. Thick appetizing creamy core
+    traceCurve(sg, 0, 0);
+    sg.stroke({ color: baseColor, width: 8.4 * widthScale, alpha: 0.98, cap: 'round', join: 'round' });
+
+    // 4. Soft creamy top highlight ridge (matte-velvet, never harsh neon)
+    traceCurve(sg, -0.8, -1.6);
+    sg.stroke({ color: highlightColor, width: 3.0 * widthScale, alpha: 0.62, cap: 'round', join: 'round' });
+
+    // 5. Little organic squeeze-droplet beads near start & end tips
+    sg.circle(-54, -33 + offsetY, 3.6 * widthScale).fill({ color: baseColor, alpha: 0.95 });
+    sg.circle(-43, 41 + offsetY, 3.0 * widthScale).fill({ color: baseColor, alpha: 0.92 });
+
+    parent.addChild(sg);
+  }
+
   private buildRealClayWrapStack(wrap: WrapState): Container {
     const g = new Container();
 
     if (wrap.rolled) {
+      const sh = new Graphics();
+      sh.ellipse(4, 16, 74, 34).fill({ color: 0x160d08, alpha: 0.3 });
+      g.addChild(sh);
       const tex = this.atlases.getCraftSprite('food_wrap_sleeved');
       if (tex) {
         const sp = new Sprite(tex);
         sp.anchor.set(0.5);
-        sp.width = 178;
-        sp.height = 178;
+        sp.width = 182;
+        sp.height = 182;
         if (wrap.burned) sp.tint = 0x453b36;
         else if (wrap.grilled) sp.tint = 0xe8be88;
         g.addChild(sp);
@@ -805,6 +1161,9 @@ export class WorkbenchView {
 
     const pitaTex = this.atlases.getCraftSprite('food_tortilla');
     if (pitaTex) {
+      const sh = new Graphics();
+      sh.ellipse(3, 10, 102, 86).fill({ color: 0x261409, alpha: 0.16 });
+      g.addChild(sh);
       const pita = new Sprite(pitaTex);
       pita.anchor.set(0.5);
       pita.width = 228;
@@ -833,42 +1192,20 @@ export class WorkbenchView {
       g.addChild(sp);
     }
 
-    const drawZigzagSauce = (color: number, offsetY: number, strokeW: number): void => {
-      const sg = new Graphics();
-      sg.moveTo(-58, -36 + offsetY)
-        .lineTo(52, -20 + offsetY)
-        .lineTo(-52, 0 + offsetY)
-        .lineTo(54, 20 + offsetY)
-        .lineTo(-42, 38 + offsetY)
-        .stroke({ color, width: strokeW, alpha: 0.94, cap: 'round', join: 'round' });
-      g.addChild(sg);
-    };
-    if ((wrap.bitmask & WrapBit.MAYO) !== 0) drawZigzagSauce(0xfaf3e0, 0, 10);
-    if ((wrap.bitmask & WrapBit.POMEGRANATE) !== 0) drawZigzagSauce(0x881337, 6, 8);
-    if ((wrap.bitmask & WrapBit.HARISSA) !== 0) drawZigzagSauce(0xdc2626, -6, 8);
-
-    if (wrap.freshCount > 0) {
-      const spark = new Graphics();
-      for (const [sx, sy] of [
-        [-48, -48],
-        [52, -34],
-        [-42, 46],
-        [48, 40],
-      ] as const) {
-        spark.circle(sx, sy, 4).fill({ color: 0xfef08a, alpha: 0.9 });
-      }
-      g.addChild(spark);
+    if ((wrap.bitmask & WrapBit.MAYO) !== 0) {
+      this.drawOrganicSauceRibbon(g, 0xfcf5e3, 0xd8c6a6, 0xffffff, 0, 1.0);
+    }
+    if ((wrap.bitmask & WrapBit.POMEGRANATE) !== 0) {
+      this.drawOrganicSauceRibbon(g, 0x831838, 0x4c091e, 0xc75274, 7, 0.84);
+    }
+    if ((wrap.bitmask & WrapBit.HARISSA) !== 0) {
+      this.drawOrganicSauceRibbon(g, 0xd43124, 0x7f1810, 0xf87166, -7, 0.84);
     }
 
     return g;
   }
 
-  /**
-   * Row 3 Right (`X: 554..738, Y: 966..1218`): Carved Walnut Divided Wooden Serving Tray (`v7_option_a_appliance_bay.jpg` 1:1!)
-   * - ZERO `丝滑四步` white instruction text wall!
-   * - ZERO opaque beige/white vector `roundRect` grid tiles covering the walnut wood!
-   * - Unlocked 3D side food props sit DIRECTLY inside the dark-walnut wooden recesses with soft contact shadows!
-   */
+  /** Row 3 Right (`X: 554..738, Y: 966..1218`): Carved Walnut Divided Wooden Serving Tray */
   private renderRow3RightWalnutSideTray(
     state: StageState,
     unlockedSides: SideServeKind[],
@@ -878,7 +1215,7 @@ export class WorkbenchView {
     const tz = WORKBENCH_ZONES.sideTray;
 
     const sh = new Graphics();
-    sh.roundRect(tz.x + 5, tz.y + 10, tz.w - 4, tz.h - 4, 14).fill({ color: 0x160d08, alpha: 0.42 });
+    sh.roundRect(tz.x + 5, tz.y + 12, tz.w - 4, tz.h - 4, 14).fill({ color: 0x100804, alpha: 0.46 });
     this.sidesLayer.addChild(sh);
 
     const trayTex = this.atlases.getCraftSprite('ui_wood_tray_divided');
@@ -899,7 +1236,16 @@ export class WorkbenchView {
     }
 
     if (unlockedSides.length === 0) {
-      // On 1-1 before sides unlock, the carved walnut serving tray sits cleanly empty on the table — ZERO text walls!
+      // Keep pure clean photographed walnut twin tray on 1-1; tapping whispers the 1-2 unlock!
+      const hit = new Container();
+      hit.position.set(tz.x, tz.y);
+      hit.hitArea = new Rectangle(0, 0, tz.w, tz.h);
+      hit.eventMode = 'static';
+      hit.cursor = 'pointer';
+      hit.on('pointerdown', () => {
+        this.callbacks.onLockedPropTap?.(tz.x + tz.w / 2, tz.y + 84, '1-2 解锁配餐小食托盘');
+      });
+      this.sidesLayer.addChild(hit);
       return;
     }
 
@@ -936,16 +1282,14 @@ export class WorkbenchView {
       slot.hitArea = new Rectangle(-cellW / 2, -cellH / 2, cellW, cellH);
       slot.on('pointerdown', () => this.callbacks.onAutoServeSide(sideKey));
 
-      // Subtle warm glow ONLY if a waiting customer actively wants this stocked side dish
       if (isWanted && !isEmpty) {
         const glow = new Graphics();
         glow.circle(0, 0, Math.min(cellW, cellH) * 0.42).fill({ color: 0xfde047, alpha: 0.24 });
         slot.addChild(glow);
       }
 
-      // Soft contact shadow directly on the dark walnut wood recess
       const sSh = new Graphics();
-      sSh.ellipse(2, 16, Math.min(34, cellW * 0.36), 11).fill({ color: 0x160d08, alpha: 0.38 });
+      sSh.ellipse(2, 16, Math.min(34, cellW * 0.36), 11).fill({ color: 0x100804, alpha: 0.42 });
       slot.addChild(sSh);
 
       const tex = this.atlases.getCraftSprite(meta.sprite);
@@ -960,7 +1304,6 @@ export class WorkbenchView {
         slot.addChild(sp);
       }
 
-      // Tiny discreet kraft count pip tucked at bottom-right corner (`×3` or `补!`) — never obscures the food prop!
       const pip = new Graphics();
       pip.roundRect(cellW / 2 - 34, cellH / 2 - 22, 32, 18, 5)
         .fill({ color: isEmpty ? 0x991b1b : CRAFT_PALETTE.kraft, alpha: 0.92 })

@@ -18,7 +18,7 @@ import {
 import type { CoopNetworkSession } from '@net/CoopClient';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
-import type { OldManDuty, SimCommand, SimEvent, StageOutcome } from '@sim/types';
+import type { OldManDuty, SimCommand, SimEvent, StageOutcome, WorkbenchTrays } from '@sim/types';
 import {
   CRAFT_FONT,
   CRAFT_PALETTE,
@@ -98,6 +98,9 @@ export class StageScene {
   private tutorialText!: Text;
   private speedBtnContainer = new Container();
   private speedMultiplier: GameplaySpeedMult = 1;
+  private displayedScore = 0;
+  private scorePopTimer = 0;
+  private microShakeTimer = 0;
   private latestRankSnapshot: LeaderboardSnapshot | null = null;
   private leaderboardModalNode: Container | null = null;
 
@@ -172,8 +175,22 @@ export class StageScene {
         onClearHazard: () => this.dispatchCommand({ type: 'BAY_CLEAR_HAZARD' }),
         onAssignOldManDuty: (duty) => this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty }),
         onCycleOldManDuty: cycleOldManDuty,
+        onSpitSlashFx: (sx, sy) => this.vfxView.spawnKnifeSlashArc(sx, sy),
+        onLockedApplianceTap: (sx, sy, hint) => {
+          this.audio.playSfx('SFX_UI_LOCKED');
+          this.audio.pulseHaptic('light');
+          this.vfxView.spawnFloatingText(sx, sy, hint, 0xf6e3c2);
+        },
       },
     );
+
+    const TRAY_FLY_SPRITE: Partial<Record<keyof WorkbenchTrays, string>> = {
+      meat: 'food_meat',
+      pickle: 'food_pickle',
+      fries: 'food_fries',
+      tomatoOnion: 'food_tomato_onion',
+      cheese: 'food_cheese',
+    };
 
     this.workbenchView = new WorkbenchView(
       catalog,
@@ -181,10 +198,73 @@ export class StageScene {
       this.sim.unlockedRecipes,
       this.sim.mods,
       {
-        onTapMat: () => this.dispatchCommand({ type: 'WB_TAP_MAT' }),
-        onTapTray: (tray) => this.dispatchCommand({ type: 'WB_TAP_TRAY', tray }),
-        onDrizzleSauce: (sauce) => this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce }),
-        onSwipeRoll: () => this.dispatchCommand({ type: 'WB_SWIPE_ROLL' }),
+        onTapMat: () => {
+          const hadWrap = Boolean(this.sim.state.workbench.activeWrap);
+          this.dispatchCommand({ type: 'WB_TAP_MAT' });
+          if (!hadWrap && this.sim.state.workbench.activeWrap) {
+            const from = this.workbenchView.getTrayScreenCenter('tortilla');
+            const to = this.workbenchView.getWrapMatCenter();
+            this.vfxView.spawnFlyingSprite(
+              this.atlases.getCraftSprite('food_tortilla'),
+              from.x,
+              from.y,
+              to.x,
+              to.y,
+              {
+                size: 108,
+                arcHeight: 46,
+                duration: 0.17,
+                burstCount: 0,
+                spinRate: 3.4,
+                onLand: () => {
+                  this.vfxView.spawnFlourPuff(to.x, to.y, 9);
+                  this.workbenchView.triggerWrapBounce(1.1);
+                },
+              },
+            );
+          }
+        },
+        onTapTray: (tray) => {
+          const stockBefore = this.sim.state.workbench.trays[tray];
+          this.dispatchCommand({ type: 'WB_TAP_TRAY', tray });
+          const spriteKey = TRAY_FLY_SPRITE[tray];
+          if (stockBefore > 0 && spriteKey) {
+            const from = this.workbenchView.getTrayScreenCenter(tray);
+            const to = this.workbenchView.getWrapMatCenter();
+            this.vfxView.spawnFlyingSprite(
+              this.atlases.getCraftSprite(spriteKey),
+              from.x,
+              from.y,
+              to.x + (Math.random() - 0.5) * 34,
+              to.y + (Math.random() - 0.5) * 26,
+              {
+                size: 62,
+                arcHeight: 54,
+                duration: 0.19,
+                burstColor: 0xfef3c7,
+                burstCount: 5,
+                spinRate: from.x <= to.x ? 4.4 : -4.4,
+                onLand: () => this.workbenchView.triggerWrapBounce(0.9),
+              },
+            );
+          }
+        },
+        onDrizzleSauce: (sauce) => {
+          const stockBefore = this.sim.state.workbench.trays[sauce];
+          this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce });
+          if (stockBefore > 0 || (sauce === 'pomegranate' && this.sim.mods.pomegranateInfinite)) {
+            const from = this.workbenchView.getTrayScreenCenter(sauce);
+            const to = this.workbenchView.getWrapMatCenter();
+            this.vfxView.spawnSauceSplash(from.x, from.y, to.x, to.y, SAUCE_SPRITE_MAP[sauce].color);
+            this.workbenchView.triggerWrapBounce(0.85);
+          }
+        },
+        onSwipeRoll: () => {
+          this.dispatchCommand({ type: 'WB_SWIPE_ROLL' });
+          const to = this.workbenchView.getWrapMatCenter();
+          this.vfxView.spawnFlourPuff(to.x, to.y, 10);
+          this.vfxView.spawnBurst(to.x, to.y, 0xfde047, 7);
+        },
         onPackageWrap: (slotIndex) => this.dispatchCommand({ type: 'WB_PACKAGE_WRAP', slotIndex }),
         onAutoServeWrap: (wrapSource) =>
           this.dispatchCommand({ type: 'WB_AUTO_SERVE_WRAP', wrapSource }),
@@ -192,14 +272,25 @@ export class StageScene {
           this.dispatchCommand({ type: 'WB_AUTO_SERVE_SIDE', side }),
         onSendToGrill: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex }),
-        onPullGrill: () => this.dispatchCommand({ type: 'WB_PULL_GRILL' }),
+        onPullGrill: () => {
+          this.microShakeTimer = 0.12;
+          this.dispatchCommand({ type: 'WB_PULL_GRILL' });
+        },
         onFeedOldMan: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
         onCycleOldManDuty: cycleOldManDuty,
         onTriggerNearThumbBoost: () =>
           this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
-        onExtinguishAll: () => this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' }),
+        onExtinguishAll: () => {
+          this.microShakeTimer = 0.14;
+          this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' });
+        },
         onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
+        onLockedPropTap: (sx, sy, hint) => {
+          this.audio.playSfx('SFX_UI_LOCKED');
+          this.audio.pulseHaptic('light');
+          this.vfxView.spawnFloatingText(sx, sy, hint, 0xf6e3c2);
+        },
       },
     );
 
@@ -455,7 +546,7 @@ export class StageScene {
 
   private renderSpeedToggleButton(): void {
     this.speedBtnContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const w = 76;
+    const w = 84;
     const h = 54;
     const mult = this.speedMultiplier;
     const txtColor = mult === 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso;
@@ -464,7 +555,7 @@ export class StageScene {
       mult === 2 ? 'ui_btn_terracotta' : mult === 1.5 ? 'ui_btn_cork' : 'ui_btn_linen',
       w,
       h,
-      0.24,
+      0.22,
     );
     if (slice) {
       if (mult === 1.5) slice.tint = 0xffe49c;
@@ -487,14 +578,14 @@ export class StageScene {
             : '1x 常速',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
+        fontSize: 13.5,
         fontWeight: '900',
         fill: txtColor,
       },
     });
     lbl.anchor.set(0.5);
     lbl.position.set(w / 2, h / 2);
-    fitTextWidth(lbl, w - 22);
+    fitTextWidth(lbl, w - 26);
     this.speedBtnContainer.addChild(lbl);
   }
 
@@ -531,22 +622,22 @@ export class StageScene {
     this.audio.setBgmSpeedMultiplier(this.speedMultiplier);
     this.hudLayer.addChild(this.speedBtnContainer);
 
-    // Stitched linen score + timer plaque (`X: 208..542`, 100% clear of WeChat capsule `550..750`!)
-    const infoSlice = createCraftNineSlice('ui_btn_linen', 334, 58, 0.22);
+    // Stitched linen score + timer plaque (`X: 214..544`, 100% clear of WeChat capsule `554..734`!)
+    const infoSlice = createCraftNineSlice('ui_btn_linen', 330, 58, 0.22);
     if (infoSlice) {
-      infoSlice.position.set(208, 10);
+      infoSlice.position.set(214, 10);
       this.hudLayer.addChild(infoSlice);
     }
     const infoCard = new Graphics();
     if (!infoSlice) {
       infoCard
-        .roundRect(208, 10, 334, 58, 10)
+        .roundRect(214, 10, 330, 58, 10)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-      drawDashedRect(infoCard, 213, 15, 324, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+      drawDashedRect(infoCard, 219, 15, 320, 48, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
     }
-    drawCraftIcon(infoCard, 'coin', 232, 39, 20, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 392, 39, 19, CRAFT_PALETTE.terracottaDark);
+    drawCraftIcon(infoCard, 'coin', 238, 39, 20, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 396, 39, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
@@ -559,7 +650,7 @@ export class StageScene {
       },
     });
     this.scoreText.anchor.set(0, 0.5);
-    this.scoreText.position.set(249, 39);
+    this.scoreText.position.set(255, 39);
 
     this.timerText = new Text({
       text: '02:30',
@@ -571,7 +662,7 @@ export class StageScene {
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(408, 39);
+    this.timerText.position.set(412, 39);
 
     this.comboText = new Text({
       text: '',
@@ -900,11 +991,39 @@ export class StageScene {
     }
     const st = this.sim.state;
 
+    // Smooth rolling score counter + tactile scale pop on coin gains!
+    if (st.score !== this.displayedScore) {
+      const diff = st.score - this.displayedScore;
+      if (diff > 0) this.scorePopTimer = 0.22;
+      const step = Math.sign(diff) * Math.max(1, Math.ceil(Math.abs(diff) * Math.min(1, dt * 14)));
+      this.displayedScore =
+        Math.abs(diff) <= Math.abs(step) ? st.score : this.displayedScore + step;
+    }
+    if (this.scorePopTimer > 0) {
+      this.scorePopTimer = Math.max(0, this.scorePopTimer - dt);
+      const p = this.scorePopTimer / 0.22;
+      this.scoreText.scale.set(1 + Math.sin(p * Math.PI) * 0.16);
+    } else {
+      this.scoreText.scale.set(1);
+    }
+
+    // Subtle crisp tactile micro-thump on fire putout / crispy grill pull
+    if (this.microShakeTimer > 0) {
+      this.microShakeTimer = Math.max(0, this.microShakeTimer - dt);
+      const amp = (this.microShakeTimer / 0.14) * 2.8;
+      this.view.position.set(
+        Math.sin(this.microShakeTimer * 95) * amp,
+        Math.cos(this.microShakeTimer * 80) * amp,
+      );
+    } else if (this.view.x !== 0 || this.view.y !== 0) {
+      this.view.position.set(0, 0);
+    }
+
     const starTarget = this.sim.levelSpec?.stars.star1 ?? 300;
     this.scoreText.text =
       st.mode === 'endless'
-        ? `${st.score} · 心${st.endlessHearts}/${st.endlessMaxHearts}`
-        : `${st.score} / ${starTarget}`;
+        ? `${this.displayedScore} · 心${st.endlessHearts}/${st.endlessMaxHearts}`
+        : `${this.displayedScore} / ${starTarget}`;
 
     const mins = Math.floor(st.remainingSec / 60);
     const secs = Math.floor(st.remainingSec % 60);
