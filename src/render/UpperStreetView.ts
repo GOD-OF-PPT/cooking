@@ -243,12 +243,12 @@ export class UpperStreetView {
     const insertIdx = this.view.getChildIndex(this.fleeingBeggarLayer);
     this.view.addChildAt(hit, insertIdx);
 
-    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 268..310`)
+    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 262..314`, enlarged 52px mobile thumb strip!)
     const swipeHit = new Container();
     const swipeFill = new Graphics();
-    swipeFill.rect(0, 268, 750, 42).fill({ color: 0xffffff, alpha: 0.001 });
+    swipeFill.rect(0, 262, 750, 52).fill({ color: 0xffffff, alpha: 0.001 });
     swipeHit.addChild(swipeFill);
-    swipeHit.hitArea = new Rectangle(0, 268, 750, 42);
+    swipeHit.hitArea = new Rectangle(0, 262, 750, 52);
     swipeHit.eventMode = 'static';
     swipeHit.cursor = 'pointer';
     swipeHit.on('pointerdown', () => this.callbacks.onSwipeCoins());
@@ -557,7 +557,8 @@ export class UpperStreetView {
         )
         .join('|') +
       `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}` +
-      `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}`;
+      `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}` +
+      `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}`;
 
     if (digest === this.lastRenderDigest) return;
     this.lastRenderDigest = digest;
@@ -566,6 +567,32 @@ export class UpperStreetView {
     this.bubbleLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.coinLayer.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     this.slotAnims = [];
+
+    // V7 Hall Guard visual presence: Red-Fez Old Man stands guard at the right corner of the counter sill!
+    if (state.oldManDuty === 'HALL_GUARD') {
+      const omTex =
+        this.atlases.getCraftSprite('char_oldman_idle') ?? this.atlases.getCraftSprite('char_oldman');
+      if (omTex) {
+        const gsp = new Sprite(omTex);
+        gsp.anchor.set(0.5, 0.85);
+        gsp.height = 108;
+        gsp.width = Math.round((108 * omTex.width) / Math.max(1, omTex.height));
+        gsp.position.set(708, 286);
+        this.customerBodyLayer.addChild(gsp);
+      }
+      const badge = new Graphics();
+      badge
+        .roundRect(668, 242, 74, 24, 6)
+        .fill({ color: 0xfacc15 })
+        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+      const bTxt = new Text({
+        text: '驻守防盗',
+        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: CRAFT_PALETTE.espresso },
+      });
+      bTxt.anchor.set(0.5);
+      bTxt.position.set(705, 254);
+      this.bubbleLayer.addChild(badge, bTxt);
+    }
 
     for (let i = 0; i < slotCount; i++) {
       const cust = state.customers[i];

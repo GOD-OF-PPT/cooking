@@ -36,22 +36,28 @@ const DUTY_CARDS: ReadonlyArray<{
   tag: string;
 }> = [
   {
+    duty: 'SPIT_POST',
+    title: '驻守烤肉柱',
+    desc: '自动削肉补碗、换新肉柱',
+    tag: '解放左手·专心搓卷',
+  },
+  {
     duty: 'FRY_PREP',
-    title: '切炸岗',
-    desc: '专盯切土豆/蔬菜\n与炸锅起锅防糊',
+    title: '驻守热油炸锅',
+    desc: '自动下篮提篮防糊 + 切配',
     tag: '推荐多炸物关卡',
   },
   {
-    duty: 'SPIT_SOUP',
-    title: '烤肉汤饮岗',
-    desc: '专盯削烤肉、补酱\n煲汤洗碗与饮品',
-    tag: '推荐快节奏/汤饮关',
+    duty: 'GRILL_DRINK',
+    title: '驻守压烤茶饮',
+    desc: '卡金区掀盖压烤 + 补饮煲汤',
+    tag: '推荐中后期压烤关',
   },
   {
     duty: 'HALL_GUARD',
-    title: '大堂防盗岗',
-    desc: '自动拍摸金贼、敲\n逃单乞丐并收金币',
-    tag: '推荐夜市/Boss关',
+    title: '驻守大堂防盗',
+    desc: '自动拍小偷、敲乞丐并收银',
+    tag: '推荐夜市 / Boss 关',
   },
 ];
 
@@ -91,7 +97,7 @@ export class PreShiftBoardModal {
 
   constructor(opts: PreShiftBoardOptions) {
     this.opts = opts;
-    this.selectedDuty = opts.initialDuty;
+    this.selectedDuty = opts.initialDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : opts.initialDuty;
     this.render();
   }
 
@@ -230,8 +236,8 @@ export class PreShiftBoardModal {
       text:
         `${tm.detail}\n` +
         `${starLine}\n` +
-        '• 真实粗陶料碗会见底：烤肉见底点碗直接下滑削肉，热锅盯紧黄铜表盘金区起锅 (+35%)\n' +
-        '• 烧焦起火 (-12币) 与废饼喂老头 (-6币) 将记入打烊牛皮纸损益账单',
+        '• 中区四大实景厨具由你亲手直操：下滑削肉、提篮炸薯、压烤掀盖、接满冰饮！\n' +
+        '• 红帽老头仅驻守单台工位（局内随时点厨具右上【唤老头】秒换岗）',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 15,
@@ -247,35 +253,39 @@ export class PreShiftBoardModal {
     if (forecastTxt.height > 136) forecastTxt.scale.set(136 / forecastTxt.height);
     panel.addChild(forecastTxt);
 
-    // 5. Red-Fez Old Man 3-Post Duty Assignment (`Y: 404..760`)
+    // 5. Red-Fez Old Man 4-Post Single-Bay Assignment (`Y: 404..768`, crisp 2×2 grid!)
     const secTitle = new Text({
-      text: '指派红帽老头今日岗位（轻点切换 · 局内也可随时换岗）',
+      text: '指派红帽老头驻守 1 台厨具（其余厨具由你亲手操控 · 局内可随时换岗）',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: '900',
         fill: 0xfbf7ee,
       },
     });
     secTitle.anchor.set(0.5, 0);
-    secTitle.position.set(cardW / 2, 404);
-    fitTextWidth(secTitle, cardW - 56);
+    secTitle.position.set(cardW / 2, 402);
+    fitTextWidth(secTitle, cardW - 48);
     panel.addChild(secTitle);
 
     const gap = 14;
-    const dCardW = Math.floor((cardW - 64 - gap * 2) / 3);
-    const dCardH = 306;
-    const dCardY = 442;
+    const dCardW = Math.floor((cardW - 64 - gap) / 2);
+    const dCardH = 154;
+    const baseY = 438;
     const oldManTex =
+      this.opts.atlases.getCraftSprite('portrait_oldman') ??
       this.opts.atlases.getCraftSprite('char_oldman_idle') ??
       this.opts.atlases.getCraftSprite('char_oldman');
 
     DUTY_CARDS.forEach((item, idx) => {
       const isSelected = this.selectedDuty === item.duty;
-      const dx = 32 + idx * (dCardW + gap);
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const dx = 32 + col * (dCardW + gap);
+      const dy = baseY + row * (dCardH + gap);
 
       const card = new Container();
-      card.position.set(dx, dCardY);
+      card.position.set(dx, dy);
       card.eventMode = 'static';
       card.cursor = 'pointer';
       card.on('pointertap', () => {
@@ -289,7 +299,7 @@ export class PreShiftBoardModal {
       sh.roundRect(2, 6, dCardW, dCardH, 14).fill({ color: 0x160d08, alpha: 0.4 });
       card.addChild(sh);
 
-      const bgSlice = createCraftNineSlice(isSelected ? 'ui_btn_linen' : 'ui_btn_linen', dCardW, dCardH, 0.18);
+      const bgSlice = createCraftNineSlice('ui_btn_linen', dCardW, dCardH, 0.18);
       if (bgSlice) {
         bgSlice.tint = isSelected ? 0xfff5dc : 0xd9cbb6;
         card.addChild(bgSlice);
@@ -307,50 +317,49 @@ export class PreShiftBoardModal {
         ring
           .roundRect(-2, -2, dCardW + 4, dCardH + 4, 15)
           .stroke({ color: 0xfacc15, width: 4 });
-        drawBrassBrad(ring, dCardW / 2, 14, 7);
+        drawBrassBrad(ring, dCardW - 22, 22, 5.5);
         card.addChild(ring);
       }
 
       if (oldManTex) {
         const sp = new Sprite(oldManTex);
         sp.anchor.set(0.5);
-        const h = 112;
-        sp.height = h;
-        sp.width = Math.round((h * oldManTex.width) / Math.max(1, oldManTex.height));
-        sp.position.set(dCardW / 2, 86);
+        sp.width = 76;
+        sp.height = 76;
+        sp.position.set(52, dCardH / 2);
         sp.alpha = isSelected ? 1 : 0.72;
         card.addChild(sp);
       }
 
       const nameBg = new Graphics();
       nameBg
-        .roundRect(14, 150, dCardW - 28, 34, 8)
+        .roundRect(96, 18, dCardW - 112, 34, 8)
         .fill({ color: isSelected ? CRAFT_PALETTE.terracotta : CRAFT_PALETTE.walnutMid });
       card.addChild(nameBg);
 
       const nameTxt = new Text({
         text: isSelected ? `✓ ${item.title}` : item.title,
-        style: { fontFamily: CRAFT_FONT, fontSize: 18, fontWeight: '900', fill: 0xfbf7ee },
+        style: { fontFamily: CRAFT_FONT, fontSize: 17, fontWeight: '900', fill: 0xfbf7ee },
       });
       nameTxt.anchor.set(0.5);
-      nameTxt.position.set(dCardW / 2, 167);
-      fitTextWidth(nameTxt, dCardW - 38);
+      nameTxt.position.set(96 + (dCardW - 112) / 2, 35);
+      fitTextWidth(nameTxt, dCardW - 124);
       card.addChild(nameTxt);
 
       const descTxt = new Text({
         text: item.desc,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 14,
-          lineHeight: 21,
+          fontSize: 13.5,
+          lineHeight: 19,
           fontWeight: '800',
           fill: CRAFT_PALETTE.espresso,
-          align: 'center',
+          wordWrap: true,
+          wordWrapWidth: dCardW - 114,
+          breakWords: true,
         },
       });
-      descTxt.anchor.set(0.5, 0);
-      descTxt.position.set(dCardW / 2, 196);
-      fitTextWidth(descTxt, dCardW - 22);
+      descTxt.position.set(98, 58);
       card.addChild(descTxt);
 
       const tagTxt = new Text({
@@ -358,13 +367,12 @@ export class PreShiftBoardModal {
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 12,
-          fontWeight: '800',
-          fill: isSelected ? CRAFT_PALETTE.terracottaDark : CRAFT_PALETTE.espressoMuted,
+          fontWeight: '900',
+          fill: isSelected ? CRAFT_PALETTE.terracottaDark : 0x5c3a21,
         },
       });
-      tagTxt.anchor.set(0.5);
-      tagTxt.position.set(dCardW / 2, dCardH - 26);
-      fitTextWidth(tagTxt, dCardW - 22);
+      tagTxt.position.set(98, dCardH - 38);
+      fitTextWidth(tagTxt, dCardW - 116);
       card.addChild(tagTxt);
 
       panel.addChild(card);

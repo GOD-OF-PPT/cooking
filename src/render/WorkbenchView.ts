@@ -20,8 +20,8 @@ import {
 } from '@ui/CraftComponents';
 import type { AtlasRegistry } from './AtlasRegistry';
 
-export const WORKBENCH_TOP_Y = 620;
-export const WORKBENCH_HEIGHT = 1334 - WORKBENCH_TOP_Y; // 714 (53.5% expanded thumb sweet-spot!)
+export const WORKBENCH_TOP_Y = 668;
+export const WORKBENCH_HEIGHT = 1334 - WORKBENCH_TOP_Y; // 666 (clean 3-row thumb workbench directly beneath Appliance Bay!)
 
 export type SauceTrayKey = 'mayo' | 'pomegranate' | 'harissa';
 
@@ -43,6 +43,7 @@ export interface WorkbenchCallbacks {
   onFeedOldMan: (slotIndex: -1 | 0 | 1) => void;
   onCycleOldManDuty: () => void;
   onTriggerNearThumbBoost: () => void;
+  onExtinguishAll: () => void;
   onDragStartItem: (payload: DragPayload, globalX: number, globalY: number) => void;
 }
 
@@ -57,9 +58,11 @@ const SOLID_BOWL_META: Partial<
 };
 
 const DUTY_SHORT_LABEL: Record<OldManDuty, string> = {
-  FRY_PREP: '切炸岗',
-  SPIT_SOUP: '烤肉汤饮岗',
-  HALL_GUARD: '大堂防盗岗',
+  SPIT_POST: '驻守·烤肉柱',
+  FRY_PREP: '驻守·炸锅',
+  GRILL_DRINK: '驻守·压烤饮',
+  SPIT_SOUP: '驻守·压烤饮',
+  HALL_GUARD: '驻守·防盗',
 };
 
 const SAUCE_BOTTLE_META: Record<SauceTrayKey, { label: string; sprite: string; ribbonColor: number; tabooMod?: string }> = {
@@ -81,21 +84,23 @@ const SIDE_META: Record<
 };
 
 /**
- * V5.1 Mobile-Ergonomic Workbench Coordinates (750×1334 @2x = 375×667 CSS pt):
- * Every frequent tap zone >= 56×56 CSS pt (112×112 design px) with generous edge inset!
+ * V7 Option A Mobile-Ergonomic Workbench Coordinates (Y: 668..1334, matching `v7_option_a_appliance_bay.jpg`):
+ * Row 1 (Y: 676..810): 5 large 3-state terracotta bowls directly beneath Bays 1..4;
+ * Row 2 (Y: 818..918): Left Old Man Post Switcher + Center 3-Slot Walnut Sauce Caddy + Right Hearth Heat / Emergency Foam;
+ * Row 3 (Y: 928..1308): Left Flatbread Paddle & Crispy Return Tray / Center Huge Parchment Wrap Mat / Right Side-Dish Tray.
  */
 export const WORKBENCH_ZONES = {
-  hearthBeam: { x: 0, y: 620, w: 750, h: 96 },
-  hearthGauge: { x: 16, y: 628, w: 300, h: 80 },
-  nearThumbAction: { x: 326, y: 624, w: 408, h: 88 },
-  bowlShelf: { x: 18, y: 720, w: 714, h: 130 },
-  oldManPocket: { x: 18, y: 856, w: 164, h: 112 },
-  sauceCaddy: { x: 192, y: 856, w: 366, h: 112 },
-  grillButton: { x: 568, y: 856, w: 164, h: 112 },
-  flatbreadBoard: { x: 18, y: 976, w: 164, h: 162 },
-  stagingCradles: { x: 18, y: 1146, w: 164, h: 160 },
-  linenMat: { x: 192, y: 976, w: 366, h: 330 },
-  sideTray: { x: 568, y: 976, w: 164, h: 330 },
+  hearthBeam: { x: 0, y: 668, w: 750, h: 0 },
+  hearthGauge: { x: 570, y: 818, w: 164, h: 100 },
+  nearThumbAction: { x: 570, y: 818, w: 164, h: 100 },
+  bowlShelf: { x: 14, y: 676, w: 722, h: 134 },
+  oldManPocket: { x: 16, y: 818, w: 164, h: 100 },
+  sauceCaddy: { x: 190, y: 818, w: 370, h: 100 },
+  grillButton: { x: 570, y: 818, w: 164, h: 100 },
+  flatbreadBoard: { x: 16, y: 928, w: 164, h: 178 },
+  stagingCradles: { x: 16, y: 1116, w: 164, h: 190 },
+  linenMat: { x: 190, y: 928, w: 370, h: 378 },
+  sideTray: { x: 570, y: 928, w: 164, h: 378 },
 } as const;
 
 /**
@@ -163,31 +168,25 @@ export class WorkbenchView {
   }
 
   private buildStaticBenchBackdrop(): void {
-    // Near-thumb Pass-Through Walnut Beam (Y: 620..716)
-    const beamBg = new Graphics();
-    beamBg.rect(0, 620, 750, 96).fill({ color: 0x4b2e1b });
-    beamBg.rect(0, 620, 750, 5).fill({ color: 0x26160c });
-    beamBg.rect(0, 712, 750, 4).fill({ color: 0x26160c });
-    this.view.addChild(beamBg);
-
-    // Warm butcher-block wooden workbench surface (Y: 716..1334)
+    // Warm butcher-block wooden workbench surface (`Y: 668..1334`) sitting seamlessly below the Appliance Bay ledge!
     const bgTex = this.atlases.getCraftBackdrop('bg_workbench');
     if (bgTex) {
       const sp = new Sprite(bgTex);
-      sp.position.set(0, 716);
+      sp.anchor.set(0, 0);
+      sp.position.set(0, WORKBENCH_TOP_Y);
       sp.width = 750;
-      sp.height = 1334 - 716;
+      sp.height = 1334 - WORKBENCH_TOP_Y;
       this.view.addChild(sp);
     } else {
       const bg = new Graphics();
-      bg.rect(0, 716, 750, 1334 - 716).fill({ color: 0x9e7147 });
-      bg.rect(0, 716, 750, 136).fill({ color: 0xc9a578 });
+      bg.rect(0, WORKBENCH_TOP_Y, 750, 1334 - WORKBENCH_TOP_Y).fill({ color: 0x9e7147 });
+      bg.rect(0, WORKBENCH_TOP_Y, 750, 144).fill({ color: 0xc9a578 });
       this.view.addChild(bg);
     }
 
-    // Raised shelf shadow divider under Row 1 bowls + bottom 26px Home-Indicator safe wood skirt
+    // Raised wooden lip under Row 1 terracotta bowls (`Y: 808`) + bottom 26px Home-Indicator safe wood skirt
     const lip = new Graphics();
-    lip.rect(0, 848, 750, 6).fill({ color: 0x2a180d, alpha: 0.45 });
+    lip.rect(0, 808, 750, 6).fill({ color: 0x2a180d, alpha: 0.48 });
     lip.rect(0, 1308, 750, 26).fill({ color: 0x3b2416, alpha: 0.62 });
     this.view.addChild(lip);
   }
@@ -264,6 +263,9 @@ export class WorkbenchView {
       ? `${state.nearThumbPrompt.kind}:${state.nearThumbPrompt.label}:${Math.floor(this.pulseClock * 4) % 2}`
       : 'idle';
 
+    const anyBurning = Array.from(state.stations.values()).some(
+      (s) => s.onFire || s.state === 'BURNED_ON_FIRE',
+    );
     const digest = [
       t.tortilla,
       t.meat,
@@ -297,6 +299,8 @@ export class WorkbenchView {
       hasMatchTarget,
       oldManBuffed,
       state.oldManDuty,
+      anyBurning ? 1 : 0,
+      state.thief.active ? state.thief.hp : 0,
       Math.round(state.hearthHeat / 4),
       state.hearthFeverTimer > 0 ? Math.ceil(state.hearthFeverTimer) : 0,
       promptSig,
@@ -337,152 +341,9 @@ export class WorkbenchView {
     this.renderRow3RightSideDishTray(state, scope.sideTrays);
   }
 
-  /** Near-Thumb Hearth Heat Gauge + Single 204×44pt Big Action Pill (`Y: 620..716`) */
-  private renderNearThumbHearthBeam(state: StageState): void {
+  /** V7 Option A: Hearth Beam merged cleanly into Row 2 Right Walnut Plaque so Row 1 Bowls sit right beneath the 4 Close-Up Bays! */
+  private renderNearThumbHearthBeam(_state: StageState): void {
     this.hearthBeamLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-
-    // 1. Left Carved Walnut & Ember Hearth Heat Gauge (`X: 16..316, Y: 628..708`)
-    const gz = WORKBENCH_ZONES.hearthGauge;
-    const isFever = state.hearthFeverTimer > 0;
-    const heatRatio = Math.max(0, Math.min(1, state.hearthHeat / 100));
-
-    const plaque = createCraftNineSlice('ui_walnut_plaque', gz.w, gz.h, 0.22);
-    if (plaque) {
-      plaque.position.set(gz.x, gz.y);
-      if (isFever) plaque.tint = 0xffd7a8;
-      this.hearthBeamLayer.addChild(plaque);
-    }
-
-    const gauge = new Graphics();
-    if (!plaque) {
-      gauge
-        .roundRect(gz.x, gz.y, gz.w, gz.h, 12)
-        .fill({ color: isFever ? 0x7c2d12 : 0x2d1a0f })
-        .stroke({ color: isFever ? 0xfde047 : 0xb5894d, width: isFever ? 3 : 2.2 });
-    } else if (isFever) {
-      gauge.roundRect(gz.x + 2, gz.y + 2, gz.w - 4, gz.h - 4, 10).stroke({ color: 0xfde047, width: 3 });
-    }
-    // Inner ember track
-    const barX = gz.x + 16;
-    const barY = gz.y + 44;
-    const barW = gz.w - 32;
-    const barH = 21;
-    gauge
-      .roundRect(barX, barY, barW, barH, 8)
-      .fill({ color: 0x1a0e07 })
-      .stroke({ color: 0x8f6b47, width: 1.4 });
-    if (heatRatio > 0.02) {
-      const fillColor = isFever ? 0xfacc15 : state.hearthHeat >= 50 ? 0xea580c : 0xd97706;
-      gauge
-        .roundRect(barX + 2, barY + 2, Math.max(10, (barW - 4) * heatRatio), barH - 4, 6)
-        .fill({ color: fillColor });
-    }
-    this.hearthBeamLayer.addChild(gauge);
-
-    const gTitle = new Text({
-      text: isFever
-        ? `炉火狂热 ×1.5 (${Math.ceil(state.hearthFeverTimer)}s)`
-        : state.hearthHeat >= 50
-          ? `旺火提速 · 炉火热度 ${Math.round(state.hearthHeat)}%`
-          : `炉火热度 ${Math.round(state.hearthHeat)}%`,
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 15,
-        fontWeight: '900',
-        fill: isFever ? 0xfef08a : 0xf6e3c2,
-      },
-    });
-    gTitle.position.set(gz.x + 18, gz.y + 14);
-    fitTextWidth(gTitle, gz.w - 36);
-    this.hearthBeamLayer.addChild(gTitle);
-
-    // 2. Right Oversized 204×44pt Unified Near-Thumb Kitchen Boost Button (`X: 326..734, Y: 624..712`)
-    const az = WORKBENCH_ZONES.nearThumbAction;
-    const prompt = state.nearThumbPrompt;
-    const btn = new Container();
-    btn.position.set(az.x, az.y);
-
-    if (prompt) {
-      const pulse = Math.floor(this.pulseClock * 4) % 2 === 0;
-      const sliceKey =
-        prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF'
-          ? 'ui_btn_terracotta'
-          : prompt.kind === 'GOLDEN_SIZZLE'
-            ? 'ui_btn_cork'
-            : 'ui_btn_terracotta';
-      const slice = createCraftNineSlice(sliceKey, az.w, az.h, 0.2);
-      const textCol = prompt.kind === 'GOLDEN_SIZZLE' ? 0x2b1708 : 0xfef9c3;
-
-      if (slice) {
-        if (prompt.kind === 'EXTINGUISH' || prompt.kind === 'WHACK_THIEF') {
-          slice.tint = pulse ? 0xffcfc2 : 0xe8a696;
-        } else if (prompt.kind === 'GOLDEN_SIZZLE') {
-          slice.tint = pulse ? 0xffe48c : 0xf5cc68;
-        } else {
-          slice.tint = pulse ? 0xa3d49c : 0x87bd80;
-        }
-        btn.addChild(slice);
-        const halo = new Graphics();
-        halo
-          .roundRect(2, 2, az.w - 4, az.h - 4, 14)
-          .stroke({ color: 0xfef08a, width: pulse ? 3.2 : 2.0 });
-        btn.addChild(halo);
-      } else {
-        const bg = new Graphics();
-        bg.roundRect(0, 0, az.w, az.h, 14)
-          .fill({ color: prompt.kind === 'GOLDEN_SIZZLE' ? 0xeab308 : 0xb91c1c })
-          .stroke({ color: 0xfef08a, width: 3 });
-        btn.addChild(bg);
-      }
-
-      const mainTxt = new Text({
-        text: prompt.label,
-        style: { fontFamily: CRAFT_FONT, fontSize: 21, fontWeight: '900', fill: textCol },
-      });
-      mainTxt.anchor.set(0.5);
-      mainTxt.position.set(az.w / 2, 31);
-      fitTextWidth(mainTxt, az.w - 34);
-
-      const subTxt = new Text({
-        text: prompt.sublabel,
-        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '800', fill: textCol, wordWrap: false },
-      });
-      subTxt.anchor.set(0.5);
-      subTxt.position.set(az.w / 2, 60);
-      fitTextWidth(subTxt, az.w - 34);
-      btn.addChild(mainTxt, subTxt);
-
-      btn.eventMode = 'static';
-      btn.cursor = 'pointer';
-      btn.on('pointerdown', (ev) => {
-        ev.stopPropagation();
-        this.callbacks.onTriggerNearThumbBoost();
-      });
-    } else {
-      const idlePlaque = createCraftNineSlice('ui_walnut_plaque', az.w, az.h - 8, 0.22);
-      if (idlePlaque) {
-        idlePlaque.y = 4;
-        btn.addChild(idlePlaque);
-      } else {
-        const bg = new Graphics();
-        bg.roundRect(0, 4, az.w, az.h - 8, 12)
-          .fill({ color: 0x352013, alpha: 0.92 })
-          .stroke({ color: 0x7a5535, width: 1.8 });
-        btn.addChild(bg);
-      }
-
-      const dutyHint = DUTY_SHORT_LABEL[state.oldManDuty];
-      const idleTxt = new Text({
-        text: `红帽老头[${dutyHint}]待命 · 盯紧料碗与黄铜火候盘`,
-        style: { fontFamily: CRAFT_FONT, fontSize: 14, fontWeight: '800', fill: 0xe6d2b5 },
-      });
-      idleTxt.anchor.set(0.5);
-      idleTxt.position.set(az.w / 2, az.h / 2);
-      fitTextWidth(idleTxt, az.w - 34);
-      btn.addChild(idleTxt);
-    }
-
-    this.hearthBeamLayer.addChild(btn);
   }
 
   /** Row 1 (`Y: 720..850`): 2..5 Real Top-Down 3-State Terracotta Bowls (Full / Half / Empty Clay + Refill Hangtag!) */
@@ -684,9 +545,9 @@ export class WorkbenchView {
     if (omTex) {
       const sp = new Sprite(omTex);
       sp.anchor.set(0.5);
-      sp.width = 66;
-      sp.height = 66;
-      sp.position.set(oz.w / 2, 41);
+      sp.width = 58;
+      sp.height = 58;
+      sp.position.set(oz.w / 2, 36);
       oldManBox.addChild(sp);
     }
 
@@ -828,139 +689,115 @@ export class WorkbenchView {
       });
     }
 
-    // 3. Right Cast-Iron Panini Press & V6 Live Brass Sear Dial (`X: 568..732, Y: 856..968`)
-    const grz = WORKBENCH_ZONES.grillButton;
-    const grillBox = new Container();
-    grillBox.position.set(grz.x, grz.y);
-
-    const activeWrap = state.workbench.activeWrap;
-    const isActiveSear =
-      grillState === 'PROCESSING' || grillState === 'READY' || grillState === 'OVERCOOK_WARN';
-    const canSendGrill = Boolean(
-      hasGrillStation &&
-        !isActiveSear &&
-        activeWrap &&
-        activeWrap.bitmask !== 0 &&
-        !activeWrap.grilled &&
-        !activeWrap.burned,
+    // 3. Right Carved Walnut Hearth Heat Gauge & Emergency Extinguish/Thief Quick-Action (`X: 570..734, Y: 818..918`)
+    const gz = WORKBENCH_ZONES.hearthGauge;
+    const anyBurning = Array.from(state.stations.values()).some(
+      (s) => s.onFire || s.state === 'BURNED_ON_FIRE',
     );
-    const shouldGlow =
-      (canSendGrill && anyCustomerWantsGrill) ||
-      grillState === 'READY' ||
-      grillState === 'OVERCOOK_WARN';
+    const isFever = state.hearthFeverTimer > 0;
+    const heatRatio = Math.max(0, Math.min(1, state.hearthHeat / 100));
 
-    const gPlaque = createCraftNineSlice('ui_walnut_plaque', grz.w, grz.h, 0.2);
-    if (gPlaque) {
-      if (!hasGrillStation) gPlaque.alpha = 0.55;
-      else if (grillState === 'READY') gPlaque.tint = 0xffe4a0;
-      else if (grillState === 'OVERCOOK_WARN') gPlaque.tint = 0xffa899;
-      grillBox.addChild(gPlaque);
-    } else {
-      const gBg = new Graphics();
-      gBg
-        .roundRect(0, 0, grz.w, grz.h, 12)
-        .fill({ color: 0x3b2d26, alpha: hasGrillStation ? 0.95 : 0.6 })
-        .stroke({ color: shouldGlow ? 0xfde047 : CRAFT_PALETTE.kraftEdge, width: 2.5 });
-      grillBox.addChild(gBg);
-    }
+    const hearthBox = new Container();
+    hearthBox.position.set(gz.x, gz.y);
 
-    if (shouldGlow) {
+    if (anyBurning || state.thief.active) {
+      const alertSlice = createCraftNineSlice('ui_btn_terracotta', gz.w, gz.h, 0.22);
+      if (alertSlice) {
+        hearthBox.addChild(alertSlice);
+      } else {
+        const abg = new Graphics();
+        abg.roundRect(0, 0, gz.w, gz.h, 12).fill({ color: 0xb91c1c });
+        hearthBox.addChild(abg);
+      }
       const ring = new Graphics();
-      ring
-        .roundRect(1, 1, grz.w - 2, grz.h - 2, 12)
-        .stroke({ color: grillState === 'OVERCOOK_WARN' ? 0xef4444 : 0xfacc15, width: 3.4 });
-      grillBox.addChild(ring);
-    }
+      ring.roundRect(1, 1, gz.w - 2, gz.h - 2, 12).stroke({ color: 0xfef08a, width: 3.2 });
+      hearthBox.addChild(ring);
 
-    const grillTex = this.atlases.getCraftSprite(isActiveSear ? 'st_grill_searing' : 'st_grill');
-    if (grillTex) {
-      const sp = new Sprite(grillTex);
-      sp.anchor.set(0.5);
-      const gDim = isActiveSear ? 66 : 70;
-      const ratio = grillTex.width / Math.max(1, grillTex.height);
-      sp.width = gDim;
-      sp.height = Math.round(gDim / ratio);
-      sp.position.set(hasGrillStation ? 46 : grz.w / 2, 42);
-      sp.alpha = hasGrillStation ? 1 : 0.35;
-      grillBox.addChild(sp);
-    }
-
-    // Live Brass Sear Dial (`ui_brass_dial`) mounted right beside the cast-iron press!
-    const dialTex = hasGrillStation ? this.atlases.getCraftSprite('ui_brass_dial') : null;
-    if (dialTex) {
-      const dial = new Container();
-      dial.position.set(120, 42);
-      const dsp = new Sprite(dialTex);
-      dsp.anchor.set(0.5);
-      dsp.width = 62;
-      dsp.height = 62;
-      dsp.alpha = isActiveSear ? 1 : 0.62;
-      dial.addChild(dsp);
-
-      // Rotating matte espresso & terracotta brass needle!
-      const rad = ((grillNeedleDeg - 90) * Math.PI) / 180;
-      const needle = new Graphics();
-      needle
-        .moveTo(0, 0)
-        .lineTo(Math.cos(rad) * 21, Math.sin(rad) * 21)
-        .stroke({ color: 0x2b1708, width: 3.2, cap: 'round' });
-      needle.circle(0, 0, 4).fill({ color: 0xba5a3c }).stroke({ color: 0x2b1708, width: 1.2 });
-      dial.addChild(needle);
-      grillBox.addChild(dial);
-    }
-
-    const gTag = new Graphics();
-    gTag
-      .roundRect(8, grz.h - 32, grz.w - 16, 25, 6)
-      .fill({
-        color:
-          grillState === 'OVERCOOK_WARN'
-            ? 0xb91c1c
-            : grillState === 'READY'
-              ? 0xfacc15
-              : shouldGlow
-                ? 0xf6c945
-                : CRAFT_PALETTE.linen,
-      })
-      .stroke({ color: CRAFT_PALETTE.espresso, width: 1.5 });
-    grillBox.addChild(gTag);
-
-    const gLbl = new Text({
-      text: !hasGrillStation
-        ? '本关无压烤'
-        : grillState === 'READY'
-          ? '黄金焦脆 · 速取!'
-          : grillState === 'OVERCOOK_WARN'
-            ? '冒烟快糊 · 速取!'
-            : grillState === 'PROCESSING'
-              ? '压烤升温中…'
-              : shouldGlow
-                ? '点此压烤焦香!'
-                : '压烤铁板槽',
-      style: {
-        fontFamily: CRAFT_FONT,
-        fontSize: 12,
-        fontWeight: '900',
-        fill: grillState === 'OVERCOOK_WARN' ? 0xfef9c3 : CRAFT_PALETTE.espresso,
-      },
-    });
-    gLbl.anchor.set(0.5);
-    gLbl.position.set(grz.w / 2, grz.h - 19.5);
-    fitTextWidth(gLbl, grz.w - 22);
-    grillBox.addChild(gLbl);
-
-    if (hasGrillStation) {
-      grillBox.eventMode = 'static';
-      grillBox.cursor = 'pointer';
-      grillBox.on('pointerdown', () => {
-        if (isActiveSear) {
-          this.callbacks.onPullGrill();
-        } else {
-          this.callbacks.onSendToGrill(-1);
-        }
+      const mainTxt = new Text({
+        text: anyBurning ? '一键灭火!' : '拍飞小偷!',
+        style: { fontFamily: CRAFT_FONT, fontSize: 20, fontWeight: '900', fill: 0xfef9c3 },
       });
+      mainTxt.anchor.set(0.5);
+      mainTxt.position.set(gz.w / 2, 36);
+      fitTextWidth(mainTxt, gz.w - 20);
+
+      const subTxt = new Text({
+        text: anyBurning ? '喷射泡沫扑灭全灶' : `剩 ${state.thief.hp} 下 · 赏金+15`,
+        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '800', fill: 0xfef08a },
+      });
+      subTxt.anchor.set(0.5);
+      subTxt.position.set(gz.w / 2, 68);
+      fitTextWidth(subTxt, gz.w - 20);
+      hearthBox.addChild(mainTxt, subTxt);
+
+      hearthBox.eventMode = 'static';
+      hearthBox.cursor = 'pointer';
+      hearthBox.on('pointerdown', (ev) => {
+        ev.stopPropagation();
+        if (anyBurning) this.callbacks.onExtinguishAll();
+        else this.callbacks.onTriggerNearThumbBoost();
+      });
+    } else {
+      const plaque = createCraftNineSlice('ui_walnut_plaque', gz.w, gz.h, 0.22);
+      if (plaque) {
+        if (isFever) plaque.tint = 0xffe4a0;
+        hearthBox.addChild(plaque);
+      } else {
+        const bg = new Graphics();
+        bg.roundRect(0, 0, gz.w, gz.h, 12).fill({ color: 0x3b2416 });
+        hearthBox.addChild(bg);
+      }
+      if (isFever) {
+        const ring = new Graphics();
+        ring.roundRect(1, 1, gz.w - 2, gz.h - 2, 12).stroke({ color: 0xfacc15, width: 3 });
+        hearthBox.addChild(ring);
+      }
+
+      const hTitle = new Text({
+        text: isFever ? `炉火狂热 ×1.5` : `炉火热度 ${Math.round(state.hearthHeat)}%`,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 14,
+          fontWeight: '900',
+          fill: isFever ? 0xfef08a : 0xf6e3c2,
+        },
+      });
+      hTitle.anchor.set(0.5);
+      hTitle.position.set(gz.w / 2, 26);
+      fitTextWidth(hTitle, gz.w - 24);
+      hearthBox.addChild(hTitle);
+
+      const bar = new Graphics();
+      bar
+        .roundRect(14, 46, gz.w - 28, 18, 7)
+        .fill({ color: 0x1a0e07 })
+        .stroke({ color: 0x8f6b47, width: 1.4 });
+      if (heatRatio > 0.02) {
+        bar
+          .roundRect(16, 48, Math.max(8, (gz.w - 32) * heatRatio), 14, 5)
+          .fill({ color: isFever ? 0xfacc15 : state.hearthHeat >= 50 ? 0xea580c : 0xd97706 });
+      }
+      hearthBox.addChild(bar);
+
+      const hSub = new Text({
+        text: isFever
+          ? `剩余 ${Math.ceil(state.hearthFeverTimer)}s · 自动吸币`
+          : state.hearthHeat >= 50
+            ? '旺火提速中!'
+            : '满100%触发狂热',
+        style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '800', fill: 0xe6d2b5 },
+      });
+      hSub.anchor.set(0.5);
+      hSub.position.set(gz.w / 2, 79);
+      fitTextWidth(hSub, gz.w - 22);
+      hearthBox.addChild(hSub);
     }
-    this.row2Layer.addChild(grillBox);
+
+    this.row2Layer.addChild(hearthBox);
+    void hasGrillStation;
+    void grillState;
+    void grillNeedleDeg;
+    void anyCustomerWantsGrill;
   }
 
   /** Row 3 Left (`X: 18..182, Y: 976..1306`): Blistered Flatbread Stack + Crispy Grilled Return Cradle */
@@ -1185,14 +1022,14 @@ export class WorkbenchView {
       mat.addChild(hintCircle);
 
       const emptyTxt = new Text({
-        text: '轻点铺面饼\n开始搓卷!',
+        text: '轻点铺面饼\n或直点陶碗!',
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 23,
+          fontSize: 22,
           fontWeight: '900',
           fill: CRAFT_PALETTE.espresso,
           align: 'center',
-          lineHeight: 33,
+          lineHeight: 32,
         },
       });
       emptyTxt.anchor.set(0.5);
@@ -1248,10 +1085,10 @@ export class WorkbenchView {
       : isReadyWrap
         ? hasMatchingCustomer
           ? '轻点飞送匹配顾客!'
-          : '轻点飞送 / 点右上压烤'
+          : '轻点飞送 / 点上方压烤'
         : wrap.bitmask === 0
           ? '点上方大陶碗抓料'
-          : '↑ 上滑一步卷紧套纸袋';
+          : '↑ 上滑或点此卷紧套袋';
 
     const ctaBtn = new Container();
     ctaBtn.position.set(18, mz.h - 62);

@@ -38,6 +38,7 @@ import {
   RAW_THROWABLE_KINDS,
   WrapBit,
   type ActorState,
+  type BayHazardState,
   type CookLifecycleState,
   type CounterCoinPile,
   type CustomerSlotState,
@@ -124,6 +125,7 @@ export interface CoopFullSnapshot {
   priorityRestockTimer: number;
   brigadeHustleTimer: number;
   oldManDuty: OldManDuty;
+  bayHazard: BayHazardState | null;
   shiftTheme: ShiftThemeId;
   grossRevenue: number;
   goldenTipBonus: number;
@@ -405,29 +407,29 @@ export class StageSimulation {
 
     const initialTrays: WorkbenchTrays = {
       tortilla: 12,
-      meat: 6,
-      pickle: hasWrapTray('pickle') ? 7 : 0,
+      meat: 4,
+      pickle: hasWrapTray('pickle') ? 5 : 0,
       mayo: hasWrapTray('mayo') ? 12 : 0,
-      fries: hasWrapTray('fries') || hasSide('fries') ? 5 : 0,
-      tomatoOnion: hasWrapTray('tomatoOnion') ? 5 : 0,
-      cheese: hasWrapTray('cheese') ? 5 : 0,
+      fries: hasWrapTray('fries') || hasSide('fries') ? 3 : 0,
+      tomatoOnion: hasWrapTray('tomatoOnion') ? 4 : 0,
+      cheese: hasWrapTray('cheese') ? 4 : 0,
       pomegranate: hasWrapTray('pomegranate') ? 12 : 0,
       harissa: hasWrapTray('harissa') ? 12 : 0,
-      orangeJuice: hasSide('orange_juice') ? 4 : 0,
+      orangeJuice: hasSide('orange_juice') ? 3 : 0,
       cola: hasSide('cola') ? 2 : 0,
-      kibbeh: hasSide('kibbeh') ? 3 : 0,
-      basbousa: hasSide('basbousa') ? 3 : 0,
+      kibbeh: hasSide('kibbeh') ? 2 : 0,
+      basbousa: hasSide('basbousa') ? 2 : 0,
       soup: hasSide('soup') ? 1 : 0,
     };
 
     const initialFreshTrays: WorkbenchTrays = {
       tortilla: 12,
-      meat: 4,
-      pickle: hasWrapTray('pickle') ? 4 : 0,
+      meat: 3,
+      pickle: hasWrapTray('pickle') ? 3 : 0,
       mayo: hasWrapTray('mayo') ? 6 : 0,
-      fries: hasWrapTray('fries') || hasSide('fries') ? 3 : 0,
-      tomatoOnion: hasWrapTray('tomatoOnion') ? 3 : 0,
-      cheese: hasWrapTray('cheese') ? 3 : 0,
+      fries: hasWrapTray('fries') || hasSide('fries') ? 2 : 0,
+      tomatoOnion: hasWrapTray('tomatoOnion') ? 2 : 0,
+      cheese: hasWrapTray('cheese') ? 2 : 0,
       pomegranate: hasWrapTray('pomegranate') ? 6 : 0,
       harissa: hasWrapTray('harissa') ? 6 : 0,
       orangeJuice: 0,
@@ -438,7 +440,15 @@ export class StageSimulation {
     };
 
     const hasFryerStation = Array.from(stations.values()).some((s) => s.type === 'FRYER');
-    const defaultDuty: OldManDuty = hasFryerStation ? 'FRY_PREP' : 'SPIT_SOUP';
+    const hasGrillStation = Array.from(stations.values()).some((s) => s.type === 'GRILL');
+    const defaultDuty: OldManDuty =
+      levelId === '1-5' || levelId === '4-4'
+        ? 'HALL_GUARD'
+        : hasGrillStation
+          ? 'GRILL_DRINK'
+          : hasFryerStation
+            ? 'FRY_PREP'
+            : 'SPIT_POST';
     const shiftTheme: ShiftThemeId =
       levelId === '1-1' || levelId === '1-2'
         ? 'NORMAL'
@@ -525,6 +535,7 @@ export class StageSimulation {
       priorityRestockTimer: 0,
       brigadeHustleTimer: 0,
       oldManDuty: defaultDuty,
+      bayHazard: null,
       shiftTheme,
       grossRevenue: 0,
       goldenTipBonus: 0,
@@ -609,6 +620,24 @@ export class StageSimulation {
         break;
       case 'SET_OLDMAN_DUTY':
         this.handleSetOldManDuty(cmd.duty);
+        break;
+      case 'BAY_CARVE_SPIT':
+        this.handleBayCarveSpit(cmd.strokes ?? 1);
+        break;
+      case 'BAY_TAP_FRYER':
+        this.handleBayTapFryer(Boolean(cmd.preferKibbeh));
+        break;
+      case 'BAY_TAP_GRILL':
+        this.handleBayTapGrill();
+        break;
+      case 'BAY_TAP_DRINK_SOUP':
+        this.handleBayTapDrinkSoup(cmd.targetSide);
+        break;
+      case 'BAY_EXTINGUISH_ALL':
+        this.handleBayExtinguishAll();
+        break;
+      case 'BAY_CLEAR_HAZARD':
+        this.handleBayClearHazard();
         break;
       case 'TRIGGER_NEAR_THUMB_BOOST':
         this.handleTriggerNearThumbBoost();
@@ -784,6 +813,9 @@ export class StageSimulation {
       this.lastAlertState = anyAlert;
       this.eventQueue.push({ type: 'ALERT_STATE', anyOvercookOrFire: anyAlert });
     }
+
+    // 9b. V7 First-Person Bay Auto-Deliver for SODA_MACHINE pours & Chapter Bay Hazards
+    this.tickFirstPersonBayFlow(dt);
 
     // 10. Tick customers, queue hold, patience, beggar & corner thief
     tickCustomersAndThief(
@@ -1570,6 +1602,8 @@ export class StageSimulation {
           spriteKey: 'food_meat',
           fromGridX: st.x,
           fromGridY: st.y,
+          fromScreenX: 98,
+          fromScreenY: 495,
           tray: 'meat',
           isGolden: true,
         });
@@ -1639,6 +1673,8 @@ export class StageSimulation {
         spriteKey: 'food_meat',
         fromGridX: spit.x,
         fromGridY: spit.y,
+        fromScreenX: 98,
+        fromScreenY: 495,
         tray: 'meat',
         isGolden: true,
       });
@@ -1663,7 +1699,8 @@ export class StageSimulation {
   }
 
   private handleSetOldManDuty(duty: OldManDuty): void {
-    this.state.oldManDuty = duty;
+    const normalized: OldManDuty = duty === 'SPIT_SOUP' ? 'GRILL_DRINK' : duty;
+    this.state.oldManDuty = normalized;
     const om = this.state.actors.AI_OR_P2;
     if (om.manualControlTimer <= 0 && !om.holding) {
       om.taskQueue = [];
@@ -1671,20 +1708,618 @@ export class StageSimulation {
       om.pendingInteractTarget = null;
     }
     const label =
-      duty === 'FRY_PREP'
-        ? '切炸岗（专盯切配与炸锅）'
-        : duty === 'SPIT_SOUP'
-          ? '烤肉汤饮岗（专盯烤肉/汤/饮品）'
-          : '大堂防盗岗（自动拍贼/敲乞丐/收币）';
+      normalized === 'SPIT_POST'
+        ? '烤肉柱（自动削肉换柱）'
+        : normalized === 'FRY_PREP'
+          ? '热油炸锅（自动下篮提篮防糊）'
+          : normalized === 'GRILL_DRINK'
+            ? '压烤茶饮（金区掀盖 + 接饮补汤）'
+            : '大堂防盗（拍小偷 / 敲乞丐 / 扫金币）';
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_TOGGLE' });
     this.eventQueue.push({
       type: 'FLOATING_TEXT',
-      zone: 'lower',
-      x: 150,
-      y: 880,
-      text: `红帽老头已切至：${label}`,
+      zone: 'middle',
+      x: 375,
+      y: 356,
+      text: `红帽老头驻守：${label}`,
       color: 0xfde047,
     });
+  }
+
+  /** V7 Option A Bay 1: Direct swipe-down or tap-carve on the big close-up Shawarma Meat Spit. */
+  private handleBayCarveSpit(strokes = 1): void {
+    if (this.state.bayHazard?.bayIndex === 0) {
+      this.handleBayClearHazard();
+      return;
+    }
+    const spit = Array.from(this.state.stations.values()).find((s) => s.type === 'SPIT');
+    if (!spit) return;
+    if (spit.onFire || spit.state === 'BURNED_ON_FIRE') {
+      this.handleBayExtinguishAll();
+      return;
+    }
+    if (spit.spitPortions <= 0) {
+      spit.spitPortions = spit.spitMaxPortions;
+      spit.spitShaveTaps = 0;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 98,
+        y: 440,
+        text: '换上鲜嫩新肉柱！',
+        color: 0x86efac,
+      });
+      return;
+    }
+
+    const needed = this.mods.spitAutoLv2 || this.mods.spitAutoLv3 ? 1 : Math.min(2, this.mods.spitShaveTaps);
+    spit.spitShaveTaps += Math.max(1, strokes);
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_KNIFE_SHAVE' });
+    this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+
+    if (spit.spitShaveTaps >= needed) {
+      spit.spitShaveTaps = 0;
+      const taken = Math.min(spit.spitPortions, Math.max(3, this.mods.spitPortionsPerShave));
+      spit.spitPortions = Math.max(0, spit.spitPortions - taken);
+      this.state.workbench.trays.meat = Math.min(TRAY_MAX.meat, this.state.workbench.trays.meat + taken);
+      this.state.workbench.freshTrays.meat = Math.min(
+        TRAY_MAX.meat,
+        this.state.workbench.freshTrays.meat + taken,
+      );
+      this.state.activeSpitShave = null;
+      this.addHearthHeat(8);
+      this.eventQueue.push({
+        type: 'FLY_RESTOCK',
+        spriteKey: 'food_meat',
+        fromGridX: spit.x,
+        fromGridY: spit.y,
+        fromScreenX: 98,
+        fromScreenY: 495,
+        tray: 'meat',
+        isGolden: true,
+      });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 98,
+        y: 445,
+        text: `现削烤肉 +${taken}!`,
+        color: 0xfde047,
+      });
+    } else {
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 98,
+        y: 445,
+        text: '再划一刀落碗!',
+        color: 0xf4e6d2,
+      });
+    }
+  }
+
+  /** V7 Option A Bay 2: Direct tap on close-up Brass Deep Fryer (drop basket / golden dial lift / foam extinguish / 1-1 prep chop). */
+  private handleBayTapFryer(preferKibbeh = false): void {
+    if (this.state.bayHazard?.bayIndex === 1) {
+      this.handleBayClearHazard();
+      return;
+    }
+    const fryer = Array.from(this.state.stations.values()).find((s) => s.type === 'FRYER');
+    if (!fryer) {
+      // On 1-1 (before fryer unlocks), Bay 2 is the fresh Pickle & Garlic Chopping Prep Station!
+      this.state.workbench.trays.pickle = Math.min(TRAY_MAX.pickle, this.state.workbench.trays.pickle + 5);
+      this.state.workbench.freshTrays.pickle = Math.min(TRAY_MAX.pickle, this.state.workbench.freshTrays.pickle + 4);
+      this.state.workbench.trays.mayo = Math.min(TRAY_MAX.mayo, this.state.workbench.trays.mayo + 6);
+      this.state.workbench.freshTrays.mayo = Math.min(TRAY_MAX.mayo, this.state.workbench.freshTrays.mayo + 4);
+      this.addHearthHeat(8);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
+      this.eventQueue.push({
+        type: 'FLY_RESTOCK',
+        spriteKey: 'food_pickle',
+        fromGridX: 0,
+        fromGridY: 0,
+        fromScreenX: 282,
+        fromScreenY: 495,
+        tray: 'pickle',
+        isGolden: true,
+      });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 282,
+        y: 440,
+        text: '现切酸黄瓜 +5 · 白酱补满!',
+        color: 0x86efac,
+      });
+      return;
+    }
+
+    if (fryer.onFire || fryer.state === 'BURNED_ON_FIRE' || fryer.state === 'EXTINGUISHED_CHAR') {
+      fryer.onFire = false;
+      fryer.state = 'IDLE';
+      fryer.item = null;
+      fryer.progress = 0;
+      fryer.overcookTimer = 0;
+      fryer.fireSpreadTimer = 0;
+      fryer.extinguishProgress = 0;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 282,
+        y: 440,
+        text: '泡沫扑灭油锅 · 恢复待命!',
+        color: 0x86efac,
+      });
+      return;
+    }
+
+    if (fryer.state === 'IDLE' || !fryer.item) {
+      const hasKibbeh = this.unlockedRecipes.includes('R13_CRISPY_KIBBEH');
+      const useKibbeh =
+        hasKibbeh &&
+        (preferKibbeh || (this.state.workbench.trays.kibbeh <= 0 && this.state.workbench.trays.fries >= 3));
+      fryer.item = { kind: useKibbeh ? 'RAW_KIBBEH' : 'CHOPPED_POTATO' };
+      fryer.state = 'PROCESSING';
+      fryer.progress = 0;
+      fryer.overcookTimer = 0;
+      fryer.startedByBrigade = false;
+      fryer.cookDuration = useKibbeh
+        ? Math.max(2.0, this.mods.fryDuration * 0.65)
+        : Math.min(3.4, this.mods.fryDuration * 0.78);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FRY_SIZZLE' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 282,
+        y: 440,
+        text: useKibbeh ? '克比下油锅滋滋炸…' : '薯条下篮热油翻滚…',
+        color: 0xfde047,
+      });
+      return;
+    }
+
+    if (fryer.state === 'PROCESSING' && fryer.progress < 0.75) {
+      // Gentle speed-shake feedback when tapping basket early
+      fryer.progress = Math.min(0.75, fryer.progress + 0.08);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FRY_SIZZLE' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 282,
+        y: 440,
+        text: '抖篮升温中 · 等金区起锅!',
+        color: 0xf4e6d2,
+      });
+      return;
+    }
+
+    // Lift wire basket in Golden Zone (`READY` / `>= 0.75`) or rescue (`OVERCOOK_WARN`)!
+    const isKib = fryer.item.kind === 'RAW_KIBBEH' || fryer.item.kind === 'COOKED_KIBBEH';
+    const isGolden = fryer.state === 'READY' || (fryer.state === 'PROCESSING' && fryer.progress >= 0.75);
+    fryer.item = null;
+    fryer.state = 'IDLE';
+    fryer.progress = 0;
+    fryer.overcookTimer = 0;
+    fryer.startedByBrigade = false;
+
+    const targetTray: keyof WorkbenchTrays = isKib ? 'kibbeh' : 'fries';
+    this.state.workbench.trays[targetTray] = Math.min(TRAY_MAX[targetTray], this.state.workbench.trays[targetTray] + 4);
+    this.state.workbench.freshTrays[targetTray] = Math.min(
+      TRAY_MAX[targetTray],
+      this.state.workbench.freshTrays[targetTray] + (isGolden ? 4 : 2),
+    );
+    this.addHearthHeat(isGolden ? 20 : 8);
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: isGolden ? 4 : 2 });
+    this.eventQueue.push({ type: 'HAPTIC', kind: isGolden ? 'medium' : 'light' });
+    this.eventQueue.push({
+      type: 'FLY_RESTOCK',
+      spriteKey: isKib ? 'food_kibbeh' : 'food_fries',
+      fromGridX: fryer.x,
+      fromGridY: fryer.y,
+      fromScreenX: 282,
+      fromScreenY: 495,
+      tray: targetTray,
+      isGolden,
+    });
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'middle',
+      x: 282,
+      y: 435,
+      text: isGolden ? (isKib ? '金脆炸克比 +4!' : '黄金脆薯提篮 +4!') : '惊险提篮防糊 +4!',
+      color: isGolden ? 0xfde047 : 0x86efac,
+    });
+  }
+
+  /** V7 Option A Bay 3: Direct tap on close-up Cast-Iron Panini Press (load wrap / pop golden lid / extinguish / early-level prep). */
+  private handleBayTapGrill(): void {
+    if (this.state.bayHazard?.bayIndex === 2) {
+      this.handleBayClearHazard();
+      return;
+    }
+    const grill = Array.from(this.state.stations.values()).find((s) => s.type === 'GRILL');
+    if (!grill) {
+      // On 1-1..1-3 before Panini Grill unlocks: Bay 3 is the Fresh Condiment & Sauce Prep Station!
+      this.state.workbench.trays.pickle = Math.min(TRAY_MAX.pickle, this.state.workbench.trays.pickle + 5);
+      this.state.workbench.freshTrays.pickle = Math.min(TRAY_MAX.pickle, this.state.workbench.freshTrays.pickle + 4);
+      this.state.workbench.trays.mayo = Math.min(TRAY_MAX.mayo, this.state.workbench.trays.mayo + 8);
+      this.state.workbench.freshTrays.mayo = Math.min(TRAY_MAX.mayo, this.state.workbench.freshTrays.mayo + 6);
+      this.addHearthHeat(10);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SAUCE_SQUIRT' });
+      this.eventQueue.push({
+        type: 'FLY_RESTOCK',
+        spriteKey: 'food_pickle',
+        fromGridX: 0,
+        fromGridY: 0,
+        fromScreenX: 466,
+        fromScreenY: 495,
+        tray: 'pickle',
+        isGolden: true,
+      });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 466,
+        y: 440,
+        text: '鲜料补货 · 酸黄瓜与白酱满格!',
+        color: 0x86efac,
+      });
+      return;
+    }
+
+    if (grill.onFire || grill.state === 'BURNED_ON_FIRE' || grill.state === 'EXTINGUISHED_CHAR') {
+      grill.onFire = false;
+      grill.state = 'IDLE';
+      grill.item = null;
+      grill.progress = 0;
+      grill.overcookTimer = 0;
+      grill.fireSpreadTimer = 0;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 466,
+        y: 440,
+        text: '泡沫扑灭压烤机!',
+        color: 0x86efac,
+      });
+      return;
+    }
+
+    if (grill.state === 'IDLE' || !grill.item?.wrap) {
+      if (this.state.workbench.activeWrap && this.state.workbench.activeWrap.bitmask !== 0) {
+        this.handleSendWrapToGrill(-1);
+      } else if (this.state.workbench.stagingSlots[0] && !this.state.workbench.stagingSlots[0].grilled) {
+        this.handleSendWrapToGrill(0);
+      } else {
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: 466,
+          y: 440,
+          text: '先在下方卷饼垫抓料再点此压烤!',
+          color: 0xfde047,
+        });
+      }
+      return;
+    }
+
+    this.handlePullGrill();
+  }
+
+  /** V7 Option A Bay 4: Direct tap on Hammered Copper Drink Tap & Lentil Soup Pot (or Hearth Bellows on 1-1/1-2). */
+  private handleBayTapDrinkSoup(
+    targetSide?: 'orange_juice' | 'cola' | 'soup' | 'basbousa',
+  ): void {
+    if (this.state.bayHazard?.bayIndex === 3) {
+      this.handleBayClearHazard();
+      return;
+    }
+    const scope = computeActiveWorkbenchScope(this.catalog, this.unlockedRecipes, this.mods);
+    const bay4Sides = scope.sideTrays.filter(
+      (s): s is 'orange_juice' | 'cola' | 'soup' | 'basbousa' =>
+        s === 'orange_juice' || s === 'cola' || s === 'soup' || s === 'basbousa',
+    );
+    if (bay4Sides.length === 0) {
+      // On 1-1 & 1-2: Bay 4 is the Charcoal Hearth Bellows boosting Hearth Fever!
+      this.addHearthHeat(18);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 650,
+        y: 440,
+        text: '鼓风旺火 · 炉温 +18%!',
+        color: 0xfde047,
+      });
+      return;
+    }
+
+    const trayFor = (s: 'orange_juice' | 'cola' | 'soup' | 'basbousa'): keyof WorkbenchTrays =>
+      s === 'orange_juice' ? 'orangeJuice' : s;
+
+    // Pick requested side, else lowest-stock unlocked side (prioritizing sides ordered by waiting customers!)
+    let chosen = targetSide && bay4Sides.includes(targetSide) ? targetSide : bay4Sides[0]!;
+    if (!targetSide) {
+      let bestScore = Infinity;
+      for (const s of bay4Sides) {
+        const tk = trayFor(s);
+        const stock = this.state.workbench.trays[tk];
+        const ordered = this.state.customers.some(
+          (c) => c && c.phase === 'WAITING' && c.items.some((it) => it.kind === s && !it.fulfilled),
+        );
+        const sc = stock - (ordered ? 3 : 0);
+        if (sc < bestScore) {
+          bestScore = sc;
+          chosen = s;
+        }
+      }
+    }
+
+    const soda = Array.from(this.state.stations.values()).find((s) => s.type === 'SODA_MACHINE');
+    if (soda && soda.state === 'PROCESSING') {
+      // Tapping again while pouring boosts pour speed cleanly!
+      soda.progress = Math.min(1, soda.progress + 0.45);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
+      return;
+    }
+
+    const tk = trayFor(chosen);
+    const amount = chosen === 'orange_juice' ? 3 : chosen === 'basbousa' ? 3 : chosen === 'soup' ? 2 : 2;
+    const sprite =
+      chosen === 'orange_juice'
+        ? 'food_orange_juice'
+        : chosen === 'cola'
+          ? 'food_cola'
+          : chosen === 'basbousa'
+            ? 'food_basbousa'
+            : 'food_soup_bowl';
+
+    if (soda && chosen === 'cola' && !this.mods.colaAutoCup) {
+      soda.state = 'PROCESSING';
+      soda.progress = 0;
+      soda.cookDuration = 1.25;
+      soda.item = { kind: 'COLA_FULL' };
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 650,
+        y: 440,
+        text: '紫铜龙头现打冰可乐…',
+        color: 0xfde047,
+      });
+      return;
+    }
+
+    this.state.workbench.trays[tk] = Math.min(TRAY_MAX[tk], this.state.workbench.trays[tk] + amount);
+    this.state.workbench.freshTrays[tk] = Math.min(
+      TRAY_MAX[tk],
+      this.state.workbench.freshTrays[tk] + amount,
+    );
+    this.addHearthHeat(8);
+    this.eventQueue.push({ type: 'SFX', cue: 'SFX_SINK_WASH' });
+    this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
+    this.eventQueue.push({
+      type: 'FLY_RESTOCK',
+      spriteKey: sprite,
+      fromGridX: 0,
+      fromGridY: 0,
+      fromScreenX: 650,
+      fromScreenY: 495,
+      tray: tk,
+      isGolden: true,
+    });
+    const labelMap: Record<typeof chosen, string> = {
+      orange_juice: '冰橙汁冷柜补货 +3!',
+      cola: '现打冰可乐 +2!',
+      soup: '香料扁豆热汤盛满 +2!',
+      basbousa: '巴斯布萨甜点出炉 +3!',
+    };
+    this.eventQueue.push({
+      type: 'FLOATING_TEXT',
+      zone: 'middle',
+      x: 650,
+      y: 440,
+      text: labelMap[chosen],
+      color: 0x86efac,
+    });
+  }
+
+  /** V7 Option A Center Pillar Extinguisher: 1-tap foam spray across all burning stations & volcanic sparks! */
+  private handleBayExtinguishAll(): void {
+    let extinguished = 0;
+    for (const st of this.state.stations.values()) {
+      if (st.onFire || st.state === 'BURNED_ON_FIRE' || st.state === 'EXTINGUISHED_CHAR') {
+        st.onFire = false;
+        st.state = 'IDLE';
+        st.item = null;
+        st.progress = 0;
+        st.overcookTimer = 0;
+        st.fireSpreadTimer = 0;
+        st.extinguishProgress = 0;
+        extinguished += 1;
+      }
+    }
+    if (this.state.bayHazard?.kind === 'VOLCANO_SPARK') {
+      this.state.bayHazard = null;
+      extinguished += 1;
+    }
+    if (extinguished > 0) {
+      this.addHearthHeat(12);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+      this.eventQueue.push({ type: 'HAPTIC', kind: 'heavy' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 375,
+        y: 410,
+        text: '泡沫灭火器全灶扑灭!',
+        color: 0x86efac,
+      });
+    } else {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_TOGGLE' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: 375,
+        y: 410,
+        text: '灭火器待命中（起火时点此一键喷灭）',
+        color: 0xf4e6d2,
+      });
+    }
+  }
+
+  /** V7 Option A First-Person Chapter Bay Hazard interaction (bonk Wharf Rat, flick Volcano Spark, unlatch Truck Shutter). */
+  private handleBayClearHazard(): void {
+    const hz = this.state.bayHazard;
+    if (!hz) return;
+    hz.tapsLeft -= 1;
+    const bayX = [98, 282, 466, 650][hz.bayIndex]!;
+    if (hz.tapsLeft > 0) {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_CHOP_WOOD' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: bayX,
+        y: 420,
+        text: `再点 ${hz.tapsLeft} 下解除!`,
+        color: 0xfde047,
+      });
+      return;
+    }
+
+    this.state.bayHazard = null;
+    if (hz.kind === 'WHARF_RAT') {
+      this.state.collectedGold += 10;
+      this.state.score += 10;
+      this.state.bountyGold += 10;
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: bayX,
+        y: 420,
+        text: '拍飞偷菜鼠！赏金 +10',
+        color: 0x86efac,
+      });
+    } else if (hz.kind === 'VOLCANO_SPARK') {
+      this.addHearthHeat(15);
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_FOAM_EXTINGUISH' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: bayX,
+        y: 420,
+        text: '拍灭火山火星！炉温 +15%',
+        color: 0xfde047,
+      });
+    } else {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'middle',
+        x: bayX,
+        y: 420,
+        text: '拉开餐车卷帘门！',
+        color: 0x86efac,
+      });
+    }
+  }
+
+  /** V7 ticks SODA_MACHINE auto-completion & Ch2/Ch3/Ch4 first-person bay hazards. */
+  private tickFirstPersonBayFlow(dt: number): void {
+    const st = this.state;
+
+    // 1. Auto-deliver finished SODA_MACHINE pour straight into right side-dish tray!
+    for (const s of st.stations.values()) {
+      if (s.type === 'SODA_MACHINE' && s.state === 'READY' && s.item?.kind === 'COLA_FULL') {
+        s.state = 'IDLE';
+        s.item = null;
+        s.progress = 0;
+        st.workbench.trays.cola = Math.min(TRAY_MAX.cola, st.workbench.trays.cola + 2);
+        st.workbench.freshTrays.cola = Math.min(TRAY_MAX.cola, st.workbench.freshTrays.cola + 2);
+        this.eventQueue.push({ type: 'SFX', cue: 'SFX_SERVE_COMBO', combo: 2 });
+        this.eventQueue.push({
+          type: 'FLY_RESTOCK',
+          spriteKey: 'food_cola',
+          fromGridX: s.x,
+          fromGridY: s.y,
+          fromScreenX: 650,
+          fromScreenY: 495,
+          tray: 'cola',
+          isGolden: true,
+        });
+      }
+    }
+
+    // 2. First-Person Chapter Hazards on Bay 1..4 (Ch2 Truck Shutter, Ch3 Wharf Rat, Ch4 Volcano Spark)
+    if (st.chapter >= 2 && st.elapsedSec >= 10) {
+      if (st.bayHazard) {
+        st.bayHazard.timer -= dt;
+        if (st.bayHazard.timer <= 0) {
+          const expired = st.bayHazard;
+          st.bayHazard = null;
+          const bayX = [98, 282, 466, 650][expired.bayIndex]!;
+          if (expired.kind === 'WHARF_RAT') {
+            const victimTray: keyof WorkbenchTrays =
+              expired.bayIndex === 0 ? 'meat' : expired.bayIndex === 1 ? 'fries' : 'pickle';
+            st.workbench.trays[victimTray] = Math.max(0, st.workbench.trays[victimTray] - 2);
+            this.eventQueue.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
+            this.eventQueue.push({
+              type: 'FLOATING_TEXT',
+              zone: 'middle',
+              x: bayX,
+              y: 430,
+              text: '偷菜鼠叼走了 2 份料!',
+              color: 0xfca5a5,
+            });
+          } else if (expired.kind === 'VOLCANO_SPARK') {
+            const targetType = expired.bayIndex === 1 ? 'FRYER' : 'GRILL';
+            const targetSt = Array.from(st.stations.values()).find((s) => s.type === targetType);
+            if (targetSt && !targetSt.onFire) {
+              targetSt.onFire = true;
+              targetSt.state = 'BURNED_ON_FIRE';
+              this.eventQueue.push({ type: 'SFX', cue: 'SFX_GIMMICK_WARN' });
+              this.eventQueue.push({
+                type: 'FLOATING_TEXT',
+                zone: 'middle',
+                x: bayX,
+                y: 430,
+                text: '火星引燃灶台！点灭火器喷灭!',
+                color: 0xfca5a5,
+              });
+            }
+          }
+        }
+      } else {
+        const period = st.chapter === 2 ? 19 : st.chapter === 3 ? 17 : 16;
+        const prevSlot = Math.floor(st.elapsedSec / period);
+        const nextSlot = Math.floor((st.elapsedSec + dt) / period);
+        if (nextSlot > prevSlot) {
+          const bayIndex = (
+            st.chapter === 4
+              ? Math.floor(this.rng.next() * 2) + 1
+              : Math.floor(this.rng.next() * 3)
+          ) as 0 | 1 | 2 | 3;
+          st.bayHazard =
+            st.chapter === 2
+              ? { kind: 'TRUCK_SHUTTER', bayIndex, timer: 4.5, maxTimer: 4.5, tapsLeft: 2 }
+              : st.chapter === 3
+                ? { kind: 'WHARF_RAT', bayIndex, timer: 4.0, maxTimer: 4.0, tapsLeft: 1 }
+                : { kind: 'VOLCANO_SPARK', bayIndex, timer: 3.6, maxTimer: 3.6, tapsLeft: 1 };
+          this.eventQueue.push({ type: 'SFX', cue: 'SFX_GIMMICK_WARN' });
+        }
+      }
+    }
   }
 
   /** V6 Brass Sear Dial: pulls active searing wrap from Cast-Iron Panini Press (`黄金焦脆 +35%` sweet spot!). */
@@ -1711,9 +2346,9 @@ export class StageSimulation {
       this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
-        zone: 'lower',
-        x: 640,
-        y: 900,
+        zone: 'middle',
+        x: 466,
+        y: 420,
         text: '还在升温中，等指针进金区再起锅！',
         color: 0xfde047,
       });
@@ -1750,9 +2385,9 @@ export class StageSimulation {
       this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
-        zone: 'lower',
-        x: 630,
-        y: 895,
+        zone: 'middle',
+        x: 466,
+        y: 420,
         text: '黄金焦脆卡秒出炉！售价 +35%!',
         color: 0xfde047,
       });
@@ -1760,9 +2395,9 @@ export class StageSimulation {
       this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
-        zone: 'lower',
-        x: 630,
-        y: 895,
+        zone: 'middle',
+        x: 466,
+        y: 420,
         text: '提前起锅（欠火候无焦香溢价）',
         color: 0xf4e6d2,
       });
@@ -1770,9 +2405,9 @@ export class StageSimulation {
       this.eventQueue.push({ type: 'SFX', cue: 'SFX_GRILL_PRESS' });
       this.eventQueue.push({
         type: 'FLOATING_TEXT',
-        zone: 'lower',
-        x: 630,
-        y: 895,
+        zone: 'middle',
+        x: 466,
+        y: 420,
         text: '惊险救出烤卷！下次趁金区起锅',
         color: 0xfca5a5,
       });
@@ -2016,11 +2651,12 @@ export class StageSimulation {
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
   }
 
-  /** V5.1: Direct 1-tap on empty wrap mat (or flatbread stack) always lays a fresh flatbread immediately (常备 ∞)! */
+  /** V7 Mobile Forgiveness: Direct tap lays a fresh flatbread seamlessly (auto-refills stack when low!). */
   private handleWorkbenchTapMat(): void {
     const wb = this.state.workbench;
     if (wb.activeWrap) return;
-    wb.trays.tortilla = Math.max(0, wb.trays.tortilla - 1);
+    if (wb.trays.tortilla <= 1) wb.trays.tortilla = 12;
+    wb.trays.tortilla = Math.max(1, wb.trays.tortilla - 1);
     wb.activeWrap = createFreshWrap();
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_TORTILLA_SLAP', combo: 1 });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
@@ -2036,22 +2672,9 @@ export class StageSimulation {
       return;
     }
 
-    // V5.1: Auto-lay flatbread when autoTortilla OR Hearth Fever is active, else gentle hint to tap mat/flatbread!
+    // V7 Mobile Ergonomics: tapping ANY ingredient bowl when mat is empty automatically slaps a flatbread first!
     if (!wb.activeWrap) {
-      if (this.mods.autoTortilla || this.state.hearthFeverTimer > 0) {
-        this.handleWorkbenchTapMat();
-      } else {
-        this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
-        this.eventQueue.push({
-          type: 'FLOATING_TEXT',
-          zone: 'lower',
-          x: 375,
-          y: 1090,
-          text: '轻点中央卷饼垫（或左下面饼）铺饼！',
-          color: 0xfde047,
-        });
-        return;
-      }
+      this.handleWorkbenchTapMat();
     }
 
     const wrap = wb.activeWrap;
@@ -2070,14 +2693,49 @@ export class StageSimulation {
     const bit = bitMap[tray];
     if (!bit) return;
 
-    // V6 Real 3-Tier Terracotta Bowl Capacities (ending brainless 常备∞!):
-    // When stock === 0 (unless pomegranateInfinite is owned), block free scooping & trigger real restock/carve!
+    // V7 Direct Appliance-Linked 3-Tier Bowl Stock:
+    // - Meat empty -> carves directly on Bay 1 Spit above;
+    // - Fries empty -> drops/lifts directly on Bay 2 Fryer above;
+    // - Raw prep / sauces empty -> instant tactile chop/refill right on the counter so mobile players never deadlock!
     const isInfiniteSauce = tray === 'pomegranate' && this.mods.pomegranateInfinite;
     if (!isInfiniteSauce && trays[tray] <= 0) {
       if (tray === 'meat') {
         this.handleQuickShaveSpit();
+      } else if (tray === 'fries') {
+        this.handleBayTapFryer(false);
       } else {
-        this.triggerBrigadeHustle(tray, false);
+        const refillAmt = tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa' ? 10 : 5;
+        trays[tray] = Math.min(TRAY_MAX[tray], refillAmt);
+        fresh[tray] = Math.min(TRAY_MAX[tray], Math.ceil(refillAmt * 0.6));
+        this.eventQueue.push({
+          type: 'SFX',
+          cue: tray === 'mayo' || tray === 'pomegranate' || tray === 'harissa' ? 'SFX_SAUCE_SQUIRT' : 'SFX_CHOP_WOOD',
+        });
+        this.eventQueue.push({
+          type: 'FLY_RESTOCK',
+          spriteKey:
+            tray === 'pickle'
+              ? 'food_pickle'
+              : tray === 'tomatoOnion'
+                ? 'food_tomato_onion'
+                : tray === 'cheese'
+                  ? 'food_cheese'
+                  : 'food_mayo',
+          fromGridX: 0,
+          fromGridY: 0,
+          fromScreenX: 375,
+          fromScreenY: 540,
+          tray,
+          isGolden: true,
+        });
+        this.eventQueue.push({
+          type: 'FLOATING_TEXT',
+          zone: 'lower',
+          x: 375,
+          y: 740,
+          text: `现切补满 +${refillAmt}!`,
+          color: 0x86efac,
+        });
       }
       return;
     }
@@ -2373,6 +3031,11 @@ export class StageSimulation {
     };
     const trayKey = trayMap[side];
     if (this.state.workbench.trays[trayKey] <= 0) {
+      if (side === 'fries' || side === 'kibbeh') {
+        this.handleBayTapFryer(side === 'kibbeh');
+      } else {
+        this.handleBayTapDrinkSoup(side);
+      }
       this.triggerBrigadeHustle(trayKey, false);
       return;
     }
@@ -2428,6 +3091,11 @@ export class StageSimulation {
     };
     const trayKey = trayMap[side];
     if (this.state.workbench.trays[trayKey] <= 0) {
+      if (side === 'fries' || side === 'kibbeh') {
+        this.handleBayTapFryer(side === 'kibbeh');
+      } else {
+        this.handleBayTapDrinkSoup(side);
+      }
       this.triggerBrigadeHustle(trayKey, false);
       return;
     }
@@ -3133,7 +3801,7 @@ export class StageSimulation {
       if (s.onFire || s.state === 'BURNED_ON_FIRE') {
         st.activeTutorial = {
           id: 'tut_fire',
-          text: '灶台起火！轻点陶碗上方【一键灭火抢险】大钮！',
+          text: '灶台起火！轻点中台【红灭火器】或右下【一键灭火】大钮！',
           targetZone: 'lower',
           gesture: 'tap',
           targetKey: 'EXTINGUISHER',
@@ -3330,6 +3998,7 @@ export class StageSimulation {
       priorityRestockTimer: round2(st.priorityRestockTimer),
       brigadeHustleTimer: round2(st.brigadeHustleTimer),
       oldManDuty: st.oldManDuty,
+      bayHazard: st.bayHazard ? { ...st.bayHazard } : null,
       shiftTheme: st.shiftTheme,
       grossRevenue: st.grossRevenue,
       goldenTipBonus: st.goldenTipBonus,
@@ -3402,6 +4071,7 @@ export class StageSimulation {
     st.priorityRestockTimer = snap.priorityRestockTimer;
     st.brigadeHustleTimer = snap.brigadeHustleTimer;
     st.oldManDuty = snap.oldManDuty ?? st.oldManDuty;
+    st.bayHazard = snap.bayHazard ? { ...snap.bayHazard } : null;
     st.shiftTheme = snap.shiftTheme ?? st.shiftTheme;
     st.grossRevenue = snap.grossRevenue ?? st.grossRevenue;
     st.goldenTipBonus = snap.goldenTipBonus ?? st.goldenTipBonus;

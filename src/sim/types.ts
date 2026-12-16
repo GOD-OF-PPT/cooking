@@ -18,7 +18,15 @@ export type WrapModifierId =
   | 'MOD_DOUBLE_MEAT'
   | 'MOD_EXTRA_CRISPY';
 
-export type OldManDuty = 'FRY_PREP' | 'SPIT_SOUP' | 'HALL_GUARD';
+export type OldManDuty = 'SPIT_POST' | 'FRY_PREP' | 'GRILL_DRINK' | 'HALL_GUARD' | 'SPIT_SOUP';
+
+export interface BayHazardState {
+  kind: 'TRUCK_SHUTTER' | 'WHARF_RAT' | 'VOLCANO_SPARK';
+  bayIndex: 0 | 1 | 2 | 3;
+  timer: number;
+  maxTimer: number;
+  tapsLeft: number;
+}
 
 export type ShiftThemeId = 'NORMAL' | 'FRIES_FEST' | 'GRILL_NIGHT' | 'VIP_INSPECTION';
 
@@ -437,8 +445,9 @@ export interface StageState {
   priorityRestockTray: keyof WorkbenchTrays | null;
   priorityRestockTimer: number;
   brigadeHustleTimer: number;
-  // V6 Mature Management: Old Man 3-post duty, shift theme event & nightly Profit/Loss accounting
+  // V6/V7 Mature Management: Old Man single-bay post, first-person bay hazards, shift theme & P&L accounting
   oldManDuty: OldManDuty;
+  bayHazard: BayHazardState | null;
   shiftTheme: ShiftThemeId;
   grossRevenue: number;
   goldenTipBonus: number;
@@ -481,6 +490,12 @@ export type SimCommand =
   | { type: 'WB_QUICK_SHAVE_SPIT' }
   | { type: 'WB_PULL_GRILL' }
   | { type: 'SET_OLDMAN_DUTY'; duty: OldManDuty }
+  | { type: 'BAY_CARVE_SPIT'; strokes?: number }
+  | { type: 'BAY_TAP_FRYER'; preferKibbeh?: boolean }
+  | { type: 'BAY_TAP_GRILL' }
+  | { type: 'BAY_TAP_DRINK_SOUP'; targetSide?: 'orange_juice' | 'cola' | 'soup' | 'basbousa' }
+  | { type: 'BAY_EXTINGUISH_ALL' }
+  | { type: 'BAY_CLEAR_HAZARD' }
   | { type: 'TRIGGER_NEAR_THUMB_BOOST' }
   | { type: 'WB_TAP_MAT' }
   | { type: 'WB_TAP_TRAY'; tray: keyof WorkbenchTrays }
@@ -508,7 +523,16 @@ export type SimEvent =
   | { type: 'FLOATING_TEXT'; zone: 'upper' | 'middle' | 'lower'; x: number; y: number; text: string; color: number }
   | { type: 'EMPTY_TRAY_HINT'; tray: keyof WorkbenchTrays; sourceType: string }
   | { type: 'FLY_SERVE'; spriteKey: string; fromX: number; fromY: number; customerSlot: number }
-  | { type: 'FLY_RESTOCK'; spriteKey: string; fromGridX: number; fromGridY: number; tray: keyof WorkbenchTrays; isGolden?: boolean }
+  | {
+      type: 'FLY_RESTOCK';
+      spriteKey: string;
+      fromGridX: number;
+      fromGridY: number;
+      fromScreenX?: number;
+      fromScreenY?: number;
+      tray: keyof WorkbenchTrays;
+      isGolden?: boolean;
+    }
   | { type: 'DELIVERY_REJECTED'; customerSlot: number; reason: string }
   | { type: 'ALERT_STATE'; anyOvercookOrFire: boolean }
   | { type: 'STAGE_FINISHED'; outcome: StageOutcome };

@@ -9,20 +9,29 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
 }
 
 html,
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--walnut-deep);
   background-image:
     radial-gradient(circle at 50% 30%, rgba(112, 74, 48, 0.34), transparent 65%),
@@ -45,6 +54,8 @@ body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 #stage-host {
@@ -54,15 +65,22 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
 }
 
 #stage-host canvas {
   display: block;
   touch-action: none;
+  outline: none;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
 /* Matte stitched-linen boot splash (zero plastic gloss) */
+#boot-splash,
+#boot-splash * {
+  pointer-events: none;
+}
+
 #boot-splash {
   position: fixed;
   inset: 0;

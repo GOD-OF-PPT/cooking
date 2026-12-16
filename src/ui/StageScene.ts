@@ -4,9 +4,8 @@ import type { SfxCueId } from '@audio/SynthSfxBank';
 import type { CloudProfileService, GameplaySpeedMult, LeaderboardSnapshot } from '@data/cloudSync';
 import type { GameCatalog } from '@data/loader';
 import type { SaveStore } from '@data/saveStore';
+import { ApplianceBayView } from '@render/ApplianceBayView';
 import type { AtlasRegistry } from '@render/AtlasRegistry';
-import { DioramaKitchenView } from '@render/DioramaKitchenView';
-import { gridToScreen } from '@render/StaticStageBaker';
 import { UpperStreetView } from '@render/UpperStreetView';
 import { VfxLayerView } from '@render/VfxLayerView';
 import { DESIGN_WIDTH } from '@render/ViewportScaler';
@@ -76,7 +75,7 @@ export class StageScene {
   private readonly callbacks: StageSceneCallbacks;
 
   private readonly upperView: UpperStreetView;
-  private readonly dioramaView: DioramaKitchenView;
+  private readonly applianceBayView: ApplianceBayView;
   private readonly workbenchView: WorkbenchView;
   private readonly vfxView: VfxLayerView;
 
@@ -148,27 +147,21 @@ export class StageScene {
       onWhackThief: () => this.dispatchCommand({ type: 'UPPER_WHACK_THIEF' }),
     });
 
-    const hasTruckSplit = Boolean(
-      this.sim.levelSpec?.gimmicks.some((g) => g.id === 'GIM_TRUCK_SPLIT'),
-    );
-
-    this.dioramaView = new DioramaKitchenView(
-      app,
+    this.applianceBayView = new ApplianceBayView(
+      catalog,
       atlases,
       this.sim.state,
-      this.sim.asciiMap,
-      this.sim.levelSpec?.theme_textures ?? null,
-      hasTruckSplit,
+      this.sim.unlockedRecipes,
       this.sim.mods,
       {
-        onSmartDispatch: (gx, gy) =>
-          this.dispatchCommand({ type: 'KITCHEN_SMART_DISPATCH', x: gx, y: gy }),
-        onSwipeDash: (dirX, dirY) =>
-          this.dispatchCommand({ type: 'DOUBLE_TAP_DASH', dirX, dirY }),
-        onThrowRaw: (gx, gy) =>
-          this.dispatchCommand({ type: 'THROW_RAW', targetX: gx, targetY: gy }),
-        onSpitSwipeStroke: () => this.dispatchCommand({ type: 'SPIT_SWIPE_STROKE' }),
-        onSwapActor: () => this.dispatchCommand({ type: 'SWAP_CONTROLLED_ACTOR' }),
+        onCarveSpit: (strokes) => this.dispatchCommand({ type: 'BAY_CARVE_SPIT', strokes }),
+        onTapFryer: (preferKibbeh) => this.dispatchCommand({ type: 'BAY_TAP_FRYER', preferKibbeh }),
+        onTapGrill: () => this.dispatchCommand({ type: 'BAY_TAP_GRILL' }),
+        onTapDrinkSoup: (targetSide) =>
+          this.dispatchCommand({ type: 'BAY_TAP_DRINK_SOUP', targetSide }),
+        onExtinguishAll: () => this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' }),
+        onClearHazard: () => this.dispatchCommand({ type: 'BAY_CLEAR_HAZARD' }),
+        onAssignOldManDuty: (duty) => this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty }),
       },
     );
 
@@ -193,12 +186,14 @@ export class StageScene {
         onFeedOldMan: (slotIndex) =>
           this.dispatchCommand({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex }),
         onCycleOldManDuty: () => {
-          const order: OldManDuty[] = ['FRY_PREP', 'SPIT_SOUP', 'HALL_GUARD'];
-          const next = order[(order.indexOf(this.sim.state.oldManDuty) + 1) % order.length]!;
+          const order: OldManDuty[] = ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'];
+          const cur = this.sim.state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : this.sim.state.oldManDuty;
+          const next = order[(order.indexOf(cur) + 1) % order.length]!;
           this.dispatchCommand({ type: 'SET_OLDMAN_DUTY', duty: next });
         },
         onTriggerNearThumbBoost: () =>
           this.dispatchCommand({ type: 'TRIGGER_NEAR_THUMB_BOOST' }),
+        onExtinguishAll: () => this.dispatchCommand({ type: 'BAY_EXTINGUISH_ALL' }),
         onDragStartItem: (payload, gx, gy) => this.beginDrag(payload, gx, gy),
       },
     );
@@ -206,7 +201,7 @@ export class StageScene {
     this.vfxView = new VfxLayerView();
 
     this.view.addChild(
-      this.dioramaView.view,
+      this.applianceBayView.view,
       this.upperView.view,
       this.workbenchView.view,
       this.vfxView.view,
@@ -217,6 +212,7 @@ export class StageScene {
       this.dragGhostLayer,
       this.modalLayer,
     );
+    void app;
 
     this.buildTopHud();
     this.buildCoopBanner();
@@ -411,11 +407,11 @@ export class StageScene {
       .stroke({ color: 0xf5c542, width: 1.8 });
     this.coopBanner.addChild(bg);
 
-    const roleLabel = this.isCoopGuest ? '红帽搭档（右岛）' : '白帽主厨（左岛）';
+    const roleLabel = this.isCoopGuest ? '2P 搓卷窗口主理人' : '1P 热厨大厨具主厨';
     const partnerName = this.coopSession.getPartner()?.name;
     const labelText = partnerName
-      ? `联机房 ${this.coopSession.roomCode} · 你操控：${roleLabel} · 搭档：${partnerName}`
-      : `联机房 ${this.coopSession.roomCode} · 你操控：${roleLabel}`;
+      ? `联机房 ${this.coopSession.roomCode} · ${roleLabel} · 搭档：${partnerName}`
+      : `联机房 ${this.coopSession.roomCode} · ${roleLabel}`;
     const txt = new Text({
       text: labelText,
       style: {
@@ -578,8 +574,8 @@ export class StageScene {
   }
 
   private buildTutorialBanner(): void {
-    // Tucked cleanly along the top wooden back-wall beam between corner lanterns — ZERO overlap with bottom stations!
-    this.tutorialBanner.position.set(112, 310);
+    // Tucked cleanly along the wooden window sill (`Y: 274..304`) — ZERO overlap with Bay 1-4 badges!
+    this.tutorialBanner.position.set(112, 274);
     const bg = new Graphics();
     bg.roundRect(0, 0, 526, 30, 9)
       .fill({ color: 0x231710, alpha: 0.88 })
@@ -694,15 +690,8 @@ export class StageScene {
           return;
         }
 
-        // 2. Wrap dropped onto dedicated [压烤铁板槽] button or middle kitchen -> send to Grill G!
-        const grz = WORKBENCH_ZONES.grillButton;
-        if (
-          (dropX >= grz.x - 16 &&
-            dropX <= grz.x + grz.w + 16 &&
-            dropY >= grz.y - 20 &&
-            dropY <= grz.y + grz.h + 20) ||
-          (dropY >= 340 && dropY <= 620)
-        ) {
+        // 2. Wrap dropped onto Bay 3 Cast-Iron Panini Press (`X: 360..570, Y: 310..668`) -> slam lid & sear!
+        if (dropX >= 360 && dropX <= 575 && dropY >= 310 && dropY <= 672) {
           this.dispatchCommand({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: slotIdx });
           return;
         }
@@ -777,18 +766,25 @@ export class StageScene {
         case 'FLOATING_TEXT': {
           let sx = ev.x;
           let sy = ev.y;
-          if (ev.zone === 'middle') {
-            const scr = gridToScreen(this.dioramaView.proj, ev.x, ev.y);
-            sx = scr.x;
-            sy = scr.y - 36;
+          if (ev.zone === 'middle' && sx <= 12 && sy <= 12) {
+            // Convert legacy grid coordinates cleanly into middle Appliance Bay center
+            sx = Math.round(90 + sx * 66);
+            sy = 440;
           }
           this.vfxView.spawnFloatingText(sx, sy, ev.text, ev.color);
           break;
         }
         case 'EMPTY_TRAY_HINT': {
-          const bowlPos = this.workbenchView.getTrayScreenCenter(ev.tray);
           this.workbenchView.flashEmptyTray(ev.tray);
-          this.dioramaView.flashSourceHint(ev.sourceType, bowlPos.x);
+          const bayIdx: 0 | 1 | 2 | 3 =
+            ev.tray === 'meat'
+              ? 0
+              : ev.tray === 'fries' || ev.tray === 'kibbeh'
+                ? 1
+                : ev.tray === 'orangeJuice' || ev.tray === 'cola' || ev.tray === 'soup' || ev.tray === 'basbousa'
+                  ? 3
+                  : 2;
+          this.applianceBayView.flashBayHint(bayIdx);
           break;
         }
         case 'FLY_SERVE': {
@@ -804,18 +800,28 @@ export class StageScene {
           break;
         }
         case 'FLY_RESTOCK': {
-          const src = gridToScreen(this.dioramaView.proj, ev.fromGridX, ev.fromGridY);
+          const fallbackBay: 0 | 1 | 2 | 3 =
+            ev.tray === 'meat'
+              ? 0
+              : ev.tray === 'fries' || ev.tray === 'kibbeh'
+                ? 1
+                : ev.tray === 'orangeJuice' || ev.tray === 'cola' || ev.tray === 'soup' || ev.tray === 'basbousa'
+                  ? 3
+                  : 2;
+          const bayCtr = this.applianceBayView.getBayScreenCenter(fallbackBay);
+          const srcX = ev.fromScreenX ?? bayCtr.x;
+          const srcY = ev.fromScreenY ?? bayCtr.y;
           const dst = this.workbenchView.getTrayScreenCenter(ev.tray);
           this.vfxView.spawnFlyingSprite(
             this.atlases.getCraftSprite(ev.spriteKey),
-            src.x,
-            src.y,
+            srcX,
+            srcY,
             dst.x,
             dst.y,
             {
               size: ev.isGolden ? 64 : 54,
-              arcHeight: ev.isGolden ? 96 : 70,
-              duration: 0.34,
+              arcHeight: ev.isGolden ? 72 : 52,
+              duration: 0.3,
               burstColor: ev.isGolden ? 0xf5c542 : 0x86efac,
             },
           );
@@ -903,7 +909,7 @@ export class StageScene {
     this.audio.setBgmHighEnergy(isHighEnergy);
 
     this.upperView.sync(st, dt);
-    this.dioramaView.sync(st, dt);
+    this.applianceBayView.sync(st, dt);
     this.workbenchView.sync(st, dt);
     this.vfxView.update(st, this.anyAlertActive, dt);
     this.activeSettlement?.update(dt);
@@ -1141,7 +1147,7 @@ export class StageScene {
     this.coopSession?.close();
     this.audio.setBgmSpeedMultiplier(1);
     this.audio.setAlertDucking(false);
-    this.dioramaView.destroy();
+    this.applianceBayView.destroy();
     this.view.destroy({ children: true });
   }
 }

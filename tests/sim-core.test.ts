@@ -132,6 +132,9 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
     });
     for (let i = 0; i < 25; i++) sim.tick(0.1);
 
+    // Station Old Man on Bay 1 Spit so Bay 2 Fryer is unguarded and can genuinely overheat!
+    sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'SPIT_POST' });
+
     // Force fryer into READY state with cooked fries
     let fryerKey = '';
     for (const [k, st] of sim.state.stations) {
@@ -393,11 +396,19 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(sim.state.actors.AI_OR_P2.x).toBeGreaterThanOrEqual(0);
     expect(sim.state.actors.AI_OR_P2.y).toBeGreaterThanOrEqual(0);
 
-    // Drain meat freshTrays to 0 and tick 14s with ZERO kitchen taps -> dual chefs autonomously shave & restock!
+    // Drain meat freshTrays to 0 and tick 14s with ZERO kitchen taps -> stationed SPIT_POST Old Man restocks!
+    expect(sim.state.oldManDuty).toBe('SPIT_POST');
     sim.state.workbench.freshTrays.meat = 0;
     sim.state.workbench.trays.meat = 0;
     for (let i = 0; i < 140; i++) sim.tick(0.1);
     expect(sim.state.workbench.freshTrays.meat).toBeGreaterThan(0);
+
+    // V7 Single-Bay Guard: switching Old Man away from Spit to HALL_GUARD stops silent background meat auto-fill!
+    sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'HALL_GUARD' });
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    for (let i = 0; i < 80; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.meat).toBe(0);
   });
 
   it('Near-Thumb Unified Boost Pill executes GOLDEN_SIZZLE (0s walk +4 fresh), AERIAL_RELAY & EXTINGUISH', () => {
@@ -513,7 +524,8 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(returned?.goldenCrisp).toBe(true);
     expect(returned?.packaged).toBe(true);
 
-    // 2. Neglecting a grilled wrap past OVERCOOK_WARN triggers burn fire & -12 gold waste ledger penalty!
+    // 2. Move Old Man off Bay 3 Grill (`SPIT_POST`), then neglecting a grilled wrap past OVERCOOK_WARN triggers burn fire & -12 gold waste ledger penalty!
+    sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'SPIT_POST' });
     sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_SEND_WRAP_TO_GRILL', slotIndex: -1 });
@@ -752,7 +764,7 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(['IDLE', 'PROCESSING', 'READY']).toContain(resolved.state);
   });
 
-  it('enforces explicit mat/flatbread slap, Z-sauce drizzle, 1-step roll+sleeve & Old Man 10s whirlwind buff', () => {
+  it('enforces V7 mobile 1-tap auto-flatbread on bowl tap, Z-sauce drizzle, 1-step roll+sleeve & Old Man 10s whirlwind buff', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -762,13 +774,13 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     for (let i = 0; i < 40; i++) sim.tick(0.1);
     sim.drainEvents();
 
-    // Tapping meat before laying flatbread does NOT auto-lay pita at Lv0 outside Fever
+    // V7 Mobile Ergonomics: tapping meat bowl on an empty mat auto-lays flatbread AND adds meat in 1 tap!
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
-    expect(sim.state.workbench.activeWrap).toBeNull();
+    expect(sim.state.workbench.activeWrap).not.toBeNull();
+    expect(sim.state.workbench.activeWrap!.tortillaLaid).toBe(true);
+    expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) !== 0).toBe(true);
 
-    // Tap mat -> add meat -> Z-drizzle mayo -> feed mistake wrap to Old Man -> 10.0s whirlwind!
-    sim.dispatch({ type: 'WB_TAP_MAT' });
-    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    // Z-drizzle mayo -> feed mistake wrap to Old Man -> 10.0s whirlwind!
     sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
 
@@ -888,8 +900,8 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     const scope = computeActiveWorkbenchScope(catalog, sim.unlockedRecipes, sim.mods);
     expect(scope.sideTrays).toContain('fries');
     expect(scope.sideTrays).toContain('orange_juice');
-    expect(sim.state.workbench.trays.fries).toBe(5);
-    expect(sim.state.workbench.trays.orangeJuice).toBe(4);
+    expect(sim.state.workbench.trays.fries).toBe(3);
+    expect(sim.state.workbench.trays.orangeJuice).toBe(3);
 
     // Run until a customer orders R11_BOXED_ORANGE_JUICE -> verify kind is 'orange_juice' (NEVER 'wrap'!)
     let juiceCustomerSlot: number | null = null;
@@ -926,7 +938,7 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(ojOrder?.fulfilled).toBe(true);
   });
 
-  it('1-3 reliably auto-restocks fries (O -> C -> F -> P) & orange juice without burning, even after tapping Old Man or empty side cards', () => {
+  it('1-3 V7 single-bay FRY_PREP guard auto-restocks fries without fire, while player taps Bay 4 for orange juice', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -935,29 +947,34 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     });
     // Skip 2s countdown
     for (let i = 0; i < 25; i++) sim.tick(0.1);
+    expect(sim.state.oldManDuty).toBe('FRY_PREP');
 
     // Drain fries & orange juice to 0 with 0 upgrades purchased
     sim.state.workbench.trays.fries = 0;
     sim.state.workbench.freshTrays.fries = 0;
     sim.state.workbench.trays.orangeJuice = 0;
 
-    // Tap empty fries side card AND tap Old Man's floor position -> sets priorityRestockTray & brigadeHustleTimer cleanly!
+    // Tap empty fries side card -> drops fryer basket & focuses fries cleanly
     sim.dispatch({ type: 'WB_AUTO_SERVE_SIDE', side: 'fries' });
     expect(sim.state.priorityRestockTray).toBe('fries');
-    expect(sim.state.brigadeHustleTimer).toBeGreaterThan(0);
 
     const om = sim.state.actors.AI_OR_P2;
     sim.dispatch({ type: 'KITCHEN_SMART_DISPATCH', x: Math.round(om.x), y: Math.round(om.y) });
     // Tapping Old Man in solo mode must NEVER lock P1 into manualControlTimer!
     expect(sim.state.actors.P1.manualControlTimer).toBe(0);
 
-    // Tick 16 seconds -> BOTH trays.fries and trays.orangeJuice MUST auto-restock with ZERO fryer fire!
-    for (let i = 0; i < 160; i++) sim.tick(0.1);
+    // Tick 12 seconds -> FRY_PREP Old Man lifts & restocks fries with ZERO fire, while unassigned Bay 4 orange juice stays 0!
+    for (let i = 0; i < 120; i++) sim.tick(0.1);
 
     expect(sim.state.workbench.trays.fries).toBeGreaterThanOrEqual(4);
-    expect(sim.state.workbench.trays.orangeJuice).toBeGreaterThanOrEqual(4);
+    expect(sim.state.workbench.trays.orangeJuice).toBe(0);
     const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
     expect(fryer.onFire).toBe(false);
+
+    // Direct 1-tap on Bay 4 (or empty orange_juice side card) pours & refills orangeJuice (+3 cups)!
+    sim.dispatch({ type: 'BAY_TAP_DRINK_SOUP' });
+    for (let i = 0; i < 40; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.orangeJuice).toBeGreaterThanOrEqual(3);
   });
 
   it('SaveStore.mergeExternalSave monotonically merges cloud/IDB saves without ever regressing progress', () => {
@@ -1067,5 +1084,103 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(sim.state.coinPiles.length).toBe(0);
     expect(sim.state.thief.active).toBe(false);
     expect(sim.state.thief.stunTimer).toBe(9.0);
+  });
+
+  it('V7 Option A First-Person Appliance Bay handles all 6 direct bay commands (Spit, Fryer, Grill, Drink/Soup, Extinguish, Hazard) & 4 Old Man guard posts', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '4-5',
+      seed: 707,
+    });
+    for (let i = 0; i < 25; i++) sim.tick(0.1);
+
+    // Station Old Man on HALL_GUARD so all 4 cooking bays are manually exercised!
+    sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'HALL_GUARD' });
+    expect(sim.state.oldManDuty).toBe('HALL_GUARD');
+
+    // 1. Bay 1 Spit: carve meat directly into meat bowl & reload empty skewer in 1 tap
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.dispatch({ type: 'BAY_CARVE_SPIT', strokes: 2 });
+    expect(sim.state.workbench.trays.meat).toBeGreaterThanOrEqual(3);
+    expect(sim.state.workbench.freshTrays.meat).toBeGreaterThanOrEqual(3);
+    const spit = Array.from(sim.state.stations.values()).find((s) => s.type === 'SPIT')!;
+    spit.spitPortions = 0;
+    sim.dispatch({ type: 'BAY_CARVE_SPIT', strokes: 1 });
+    expect(spit.spitPortions).toBe(spit.spitMaxPortions);
+
+    // 2. Bay 2 Fryer: drop fries -> golden lift -> burn fire -> BAY_EXTINGUISH_ALL!
+    const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
+    const fryerKey = fryer.key;
+    fryer.state = 'IDLE';
+    fryer.item = null;
+    sim.state.workbench.trays.fries = 0;
+    sim.dispatch({ type: 'BAY_TAP_FRYER', preferKibbeh: false });
+    expect(sim.state.stations.get(fryerKey)?.state).toBe('PROCESSING');
+    for (let i = 0; i < 48; i++) {
+      sim.tick(0.1);
+      if (sim.state.stations.get(fryerKey)?.state === 'READY') break;
+    }
+    expect(sim.state.stations.get(fryerKey)?.state).toBe('READY');
+    sim.dispatch({ type: 'BAY_TAP_FRYER', preferKibbeh: false });
+    expect(sim.state.workbench.trays.fries).toBeGreaterThanOrEqual(4);
+
+    // Test BAY_EXTINGUISH_ALL putting out burning fryer in 1 tap
+    fryer.state = 'BURNED_ON_FIRE';
+    fryer.onFire = true;
+    sim.dispatch({ type: 'BAY_EXTINGUISH_ALL' });
+    expect(sim.state.stations.get(fryerKey)?.onFire).toBe(false);
+    expect(sim.state.stations.get(fryerKey)?.state).toBe('IDLE');
+
+    // 3. Bay 3 Panini Press: tapping Bay 3 with an unrolled wrap auto-rolls, loads press, then golden pops +35%!
+    const grill = Array.from(sim.state.stations.values()).find((s) => s.type === 'GRILL')!;
+    const grillKey = grill.key;
+    grill.state = 'IDLE';
+    grill.item = null;
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    sim.dispatch({ type: 'BAY_TAP_GRILL' });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+    expect(sim.state.stations.get(grillKey)?.state).toBe('PROCESSING');
+    for (let i = 0; i < 32; i++) {
+      sim.tick(0.1);
+      if (sim.state.stations.get(grillKey)?.state === 'READY') break;
+    }
+    expect(sim.state.stations.get(grillKey)?.state).toBe('READY');
+    sim.dispatch({ type: 'BAY_TAP_GRILL' });
+    expect(sim.state.workbench.stagingSlots[0]?.goldenCrisp).toBe(true);
+
+    // 4. Bay 4 Drink/Soup: direct tap pours drinks / ladles soup!
+    sim.state.workbench.trays.orangeJuice = 0;
+    sim.state.workbench.trays.cola = 0;
+    sim.state.workbench.trays.soup = 0;
+    sim.dispatch({ type: 'BAY_TAP_DRINK_SOUP' });
+    for (let i = 0; i < 45; i++) sim.tick(0.1);
+    expect(
+      sim.state.workbench.trays.orangeJuice +
+        sim.state.workbench.trays.cola +
+        sim.state.workbench.trays.soup,
+    ).toBeGreaterThan(0);
+
+    // 5. Bay Hazard (Ch4 Volcano Spark): 2 taps clear hazard and award +12 hearthHeat
+    sim.state.bayHazard = {
+      kind: 'VOLCANO_SPARK',
+      bayIndex: 2,
+      tapsLeft: 2,
+      timer: 8,
+      maxTimer: 10,
+    };
+    const heatBeforeHazard = sim.state.hearthHeat;
+    sim.dispatch({ type: 'BAY_CLEAR_HAZARD' });
+    expect(sim.state.bayHazard?.tapsLeft).toBe(1);
+    sim.dispatch({ type: 'BAY_CLEAR_HAZARD' });
+    expect(sim.state.bayHazard).toBeNull();
+    expect(sim.state.hearthHeat).toBeGreaterThan(heatBeforeHazard);
+
+    // 6. All 4 Old Man guard posts selectable cleanly
+    for (const post of ['SPIT_POST', 'FRY_PREP', 'GRILL_DRINK', 'HALL_GUARD'] as const) {
+      sim.dispatch({ type: 'SET_OLDMAN_DUTY', duty: post });
+      expect(sim.state.oldManDuty).toBe(post);
+    }
   });
 });

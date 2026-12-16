@@ -29,7 +29,49 @@ function hideBootDom(): void {
   const splash = document.getElementById('boot-splash');
   if (!splash) return;
   splash.classList.add('is-hidden');
-  window.setTimeout(() => splash.remove(), 340);
+  window.setTimeout(() => {
+    splash.style.display = 'none';
+    splash.remove();
+  }, 340);
+}
+
+/**
+ * Installs multi-engine iOS Safari / Android Chrome / WeChat WebView guards
+ * so long-presses, downward meat-carving swipes, and rapid multi-taps NEVER
+ * trigger native text selection, magnifier loupes, context menus, or rubber-band bounce.
+ */
+function installMobileTouchGuards(host: HTMLElement, canvas: HTMLCanvasElement): void {
+  const isTextInput = (target: EventTarget | null): boolean =>
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
+  const clearSelection = () => {
+    try {
+      window.getSelection?.()?.removeAllRanges();
+    } catch {
+      // ignore
+    }
+  };
+
+  const blockEvent = (ev: Event) => {
+    if (isTextInput(ev.target)) return;
+    ev.preventDefault();
+    clearSelection();
+  };
+
+  document.addEventListener('selectstart', blockEvent, { passive: false });
+  document.addEventListener('contextmenu', blockEvent, { passive: false });
+  document.addEventListener('dragstart', blockEvent, { passive: false });
+  window.addEventListener('gesturestart', blockEvent, { passive: false });
+  window.addEventListener('gesturechange', blockEvent, { passive: false });
+  window.addEventListener('gestureend', blockEvent, { passive: false });
+
+  // Prevent iOS/Android native touch callout, loupe & double-tap zoom directly on canvas/host
+  // while leaving W3C PointerEvents (used natively by PixiJS v8) 100% active.
+  for (const el of [host, canvas]) {
+    el.addEventListener('touchstart', blockEvent, { passive: false });
+    el.addEventListener('touchmove', blockEvent, { passive: false });
+    el.addEventListener('pointerdown', clearSelection, { passive: true });
+  }
 }
 
 async function bootstrap(): Promise<void> {
@@ -99,6 +141,7 @@ async function bootstrap(): Promise<void> {
     preference: 'webgl',
   });
   host.appendChild(app.canvas);
+  installMobileTouchGuards(host, app.canvas);
 
   const scaler = new ViewportScaler(app, host);
   scaler.start();
@@ -380,11 +423,12 @@ async function bootstrap(): Promise<void> {
     const stage = await launchStage({ mode: 'campaign', levelId: '4-5', seed: 45, skipPreShift: true });
     stage.sim.state.countdownTimer = 0;
     for (let i = 0; i < 25; i++) stage.sim.tick(0.1);
+    stage.sim.state.oldManDuty = 'GRILL_DRINK';
     stage.sim.state.hearthHeat = 82;
     stage.sim.state.workbench.trays.meat = 6;
     stage.sim.state.workbench.trays.pickle = 5;
-    stage.sim.state.workbench.trays.fries = 2;
-    stage.sim.state.workbench.trays.tomatoOnion = 3;
+    stage.sim.state.workbench.trays.fries = 3;
+    stage.sim.state.workbench.trays.tomatoOnion = 4;
     stage.sim.state.workbench.trays.cheese = 0;
     stage.sim.state.workbench.freshTrays.meat = 4;
     stage.sim.state.workbench.freshTrays.fries = 2;
@@ -426,7 +470,6 @@ async function bootstrap(): Promise<void> {
         };
       }
     }
-    stage.sim.dispatch({ type: 'WB_TAP_MAT' });
     stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'fries' });
     stage.sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });

@@ -130,9 +130,16 @@ describe('V5.4 — Real Online 2P Co-op Full Snapshot Sync & Disconnect Takeover
     expect(p1Moved).toBe(true);
     expect(p2Moved).toBe(true);
 
-    host.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'HALL_GUARD' });
+    host.dispatch({ type: 'SET_OLDMAN_DUTY', duty: 'SPIT_POST' });
     host.state.wastePenaltyGold = 12;
     host.state.wasteCount = 1;
+    host.state.bayHazard = {
+      kind: 'WHARF_RAT',
+      bayIndex: 1,
+      tapsLeft: 2,
+      timer: 6.5,
+      maxTimer: 8,
+    };
 
     // JSON roundtrip (simulating real Cloudflare DO WebSocket frame)
     const wire = JSON.stringify(host.exportCoopFullSnapshot());
@@ -143,7 +150,9 @@ describe('V5.4 — Real Online 2P Co-op Full Snapshot Sync & Disconnect Takeover
     expect(guest.state.actors.P1.x).toBeCloseTo(host.state.actors.P1.x, 1);
     expect(guest.state.actors.AI_OR_P2.x).toBeCloseTo(host.state.actors.AI_OR_P2.x, 1);
     expect(guest.state.workbench.activeWrap?.bitmask).toBe(host.state.workbench.activeWrap?.bitmask);
-    expect(guest.state.oldManDuty).toBe('HALL_GUARD');
+    expect(guest.state.oldManDuty).toBe('SPIT_POST');
+    expect(guest.state.bayHazard?.kind).toBe('WHARF_RAT');
+    expect(guest.state.bayHazard?.bayIndex).toBe(1);
     expect(guest.state.shiftTheme).toBe(host.state.shiftTheme);
     expect(guest.state.wastePenaltyGold).toBe(12);
     expect(guest.state.customers.filter(Boolean).length).toBe(
