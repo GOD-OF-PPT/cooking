@@ -181,6 +181,7 @@ export class WorkbenchView {
   private lastDigest = '';
   private flashTray: keyof WorkbenchTrays | null = null;
   private flashTimer = 0;
+  private pitaFlightHideTimer = 0;
 
   constructor(
     catalog: GameCatalog,
@@ -230,6 +231,14 @@ export class WorkbenchView {
 
   public triggerWrapBounce(strength = 1.0): void {
     this.wrapBounce = { timer: 0, duration: 0.28, strength, wobble: false };
+  }
+
+  /** Temporarily hides the newly laid flatbread on the mat until the flying tortilla sprite lands from the paddle! */
+  public notifyTortillaFlight(duration = 0.15): void {
+    this.pitaFlightHideTimer = Math.max(this.pitaFlightHideTimer, duration);
+    if (this.activeWrapStackNode && !this.activeWrapStackNode.destroyed) {
+      this.activeWrapStackNode.alpha = 0;
+    }
   }
 
   public getTrayScreenCenter(tray: keyof WorkbenchTrays): { x: number; y: number } {
@@ -440,7 +449,18 @@ export class WorkbenchView {
       }
     }
 
-    // 5. Active wrap landing/roll-up squash-stretch bounce
+    // 5. Active wrap flight-landing reveal & squash-stretch bounce
+    if (this.pitaFlightHideTimer > 0) {
+      this.pitaFlightHideTimer = Math.max(0, this.pitaFlightHideTimer - dt);
+      if (this.activeWrapStackNode && !this.activeWrapStackNode.destroyed) {
+        if (this.pitaFlightHideTimer > 0) {
+          this.activeWrapStackNode.alpha = 0;
+        } else {
+          this.activeWrapStackNode.alpha = 1;
+          this.triggerWrapBounce(1.1);
+        }
+      }
+    }
     if (this.wrapBounce) {
       this.wrapBounce.timer += dt;
       if (this.wrapBounce.timer >= this.wrapBounce.duration) {
@@ -934,23 +954,29 @@ export class WorkbenchView {
         pitaBoard.addChild(sp);
       }
     }
-    // V8 L1.1 Wooden Flatbread Paddle Stack Counter (`×8`..`×1` or `点此补饼!`)
+    // V8.1 Wooden Flatbread Paddle Stack Counter (`拍饼 ×8` when mat empty -> `×7` when mat occupied, or `点此补饼!`)
     const pitaStock = state.workbench.trays.tortilla;
+    const matEmpty = !state.workbench.activeWrap;
     const isFlashingPaddle = this.flashTray === 'tortilla';
-    const pitaBadgeW = pitaStock <= 0 ? 78 : 48;
+    const pitaLabel =
+      pitaStock <= 0 ? '点此补饼!' : matEmpty ? `拍饼 ×${pitaStock}` : `×${pitaStock}`;
+    const pitaBadgeW = pitaStock <= 0 ? 80 : matEmpty ? 76 : 48;
     const pitaBadge = new Graphics();
     pitaBadge
       .roundRect(-pitaBadgeW / 2, 52, pitaBadgeW, 22, 6)
-      .fill({ color: isFlashingPaddle ? 0x991b1b : 0x261409, alpha: 0.86 })
-      .stroke({ color: pitaStock <= 1 || isFlashingPaddle ? 0xfde047 : 0x7c5432, width: 1.3 });
+      .fill({ color: isFlashingPaddle ? 0x991b1b : matEmpty ? 0x472c1a : 0x261409, alpha: 0.9 })
+      .stroke({
+        color: pitaStock <= 1 || isFlashingPaddle || matEmpty ? 0xfde047 : 0x7c5432,
+        width: matEmpty || isFlashingPaddle ? 1.6 : 1.3,
+      });
     pitaBoard.addChild(pitaBadge);
     const pitaTxt = new Text({
-      text: pitaStock <= 0 ? '点此补饼!' : `×${pitaStock}`,
+      text: pitaLabel,
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: 12.5,
         fontWeight: '900',
-        fill: pitaStock <= 1 || isFlashingPaddle ? 0xfde047 : 0xf2e3c9,
+        fill: pitaStock <= 1 || isFlashingPaddle || matEmpty ? 0xfde047 : 0xf2e3c9,
       },
     });
     pitaTxt.anchor.set(0.5);
@@ -1066,22 +1092,72 @@ export class WorkbenchView {
     }
 
     if (!wrap) {
-      const pitaTex = this.atlases.getCraftSprite('food_tortilla');
-      if (pitaTex) {
-        const pita = new Sprite(pitaTex);
-        pita.anchor.set(0.5);
-        pita.width = 224;
-        pita.height = 224;
-        pita.position.set(mz.w / 2, mz.h / 2 - 4);
-        pita.alpha = 0.94;
-        mat.addChild(pita);
-        this.activeWrapStackNode = pita as unknown as Container;
+      // V8.1 WYSIWYG Empty Parchment Mat: NEVER draw a fake food_tortilla when activeWrap === null!
+      // Instead render a subtle hand-stitched espresso dashed ring + breathing kraft `点此 / 左铲拍饼` tag.
+      const cx = mz.w / 2;
+      const cy = mz.h / 2 - 4;
+      const ring = new Graphics();
+      const segs = 24;
+      const r = 86;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 0.56) / segs) * Math.PI * 2;
+        ring
+          .moveTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r)
+          .lineTo(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r)
+          .stroke({
+            color: this.flashTray === 'tortilla' ? 0xb91c1c : 0x5c3a1e,
+            width: 2.2,
+            alpha: this.flashTray === 'tortilla' ? 0.72 : 0.34,
+            cap: 'round',
+          });
       }
+      mat.addChild(ring);
+
+      const promptTab = new Container();
+      promptTab.position.set(cx, cy + 4);
+      const pw = 158;
+      const ph = 46;
+      const pSh = new Graphics();
+      pSh.roundRect(-pw / 2 + 2, -ph / 2 + 4, pw, ph - 2, 8).fill({ color: 0x160d08, alpha: 0.28 });
+      promptTab.addChild(pSh);
+      const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
+      if (tagTex) {
+        const sp = new Sprite(tagTex);
+        sp.anchor.set(0.5);
+        sp.width = pw;
+        sp.height = ph;
+        sp.tint = this.flashTray === 'tortilla' ? 0xffd2a8 : 0xfff3d4;
+        promptTab.addChild(sp);
+      } else {
+        const g = new Graphics();
+        g.roundRect(-pw / 2, -ph / 2, pw, ph, 8)
+          .fill({ color: CRAFT_PALETTE.kraft })
+          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+        promptTab.addChild(g);
+      }
+      const pTxt = new Text({
+        text: '点此 / 左铲拍饼',
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 15.5,
+          fontWeight: '900',
+          fill: this.flashTray === 'tortilla' ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+        },
+      });
+      pTxt.anchor.set(0.5);
+      pTxt.position.set(4, 0);
+      fitTextWidth(pTxt, pw - 22);
+      promptTab.addChild(pTxt);
+      mat.addChild(promptTab);
+      this.matActionTabNode = promptTab;
+      this.matActionBaseY = cy + 4;
+
       mat.eventMode = 'static';
       mat.cursor = 'pointer';
       mat.hitArea = new Rectangle(0, 0, mz.w, mz.h);
       mat.on('pointerdown', () => {
-        this.triggerWrapBounce(1.0);
+        this.triggerPaddleBounce();
         this.callbacks.onTapMat();
       });
       this.wrapMatLayer.addChild(mat);
@@ -1091,6 +1167,9 @@ export class WorkbenchView {
     // Active wrap visual stack centered right on the parchment paper
     const stack = this.buildRealClayWrapStack(wrap);
     stack.position.set(mz.w / 2, Math.round(mz.h * 0.47));
+    if (this.pitaFlightHideTimer > 0 && wrap.bitmask === 0 && !wrap.rolled) {
+      stack.alpha = 0;
+    }
     mat.addChild(stack);
     this.activeWrapStackNode = stack;
 

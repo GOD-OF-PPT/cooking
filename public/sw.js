@@ -1,5 +1,5 @@
-// Auto-updating Service Worker for 《老板来一卷》 (V8 Five-Layer Gameplay Redesign)
-const CACHE_NAME = 'boss-one-wrap-pwa-v8-0';
+// Auto-updating Service Worker for 《老板来一卷》 (V8.1 Empty Mat WYSIWYG Fix)
+const CACHE_NAME = 'boss-one-wrap-pwa-v8-1';
 const CORE_ICONS = [
   '/favicon.svg?v=451fa95f',
   '/favicon.ico?v=451fa95f',

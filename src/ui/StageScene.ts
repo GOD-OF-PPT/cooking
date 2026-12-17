@@ -275,6 +275,7 @@ export class StageScene {
           const hadWrap = Boolean(this.sim.state.workbench.activeWrap);
           this.dispatchCommand({ type: 'WB_TAP_MAT' });
           if (!hadWrap && this.sim.state.workbench.activeWrap) {
+            this.workbenchView.notifyTortillaFlight(0.15);
             const from = this.workbenchView.getTrayScreenCenter('tortilla');
             const to = this.workbenchView.getWrapMatCenter();
             this.vfxView.spawnFlyingSprite(
@@ -286,7 +287,7 @@ export class StageScene {
               {
                 size: 108,
                 arcHeight: 46,
-                duration: 0.17,
+                duration: 0.15,
                 burstCount: 0,
                 spinRate: 3.4,
                 onLand: () => {
@@ -790,6 +791,7 @@ export class StageScene {
   }
 
   private spawnAutoTortillaSlapVfx(): void {
+    this.workbenchView.notifyTortillaFlight(0.15);
     const from = this.workbenchView.getTrayScreenCenter('tortilla');
     const to = this.workbenchView.getWrapMatCenter();
     this.vfxView.spawnFlyingSprite(
@@ -801,7 +803,7 @@ export class StageScene {
       {
         size: 108,
         arcHeight: 46,
-        duration: 0.17,
+        duration: 0.15,
         burstCount: 0,
         spinRate: 3.4,
         onLand: () => {
