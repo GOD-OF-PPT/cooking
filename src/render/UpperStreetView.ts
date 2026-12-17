@@ -237,7 +237,7 @@ export class UpperStreetView {
     const insertIdx = this.view.getChildIndex(this.fleeingBeggarLayer);
     this.view.addChildAt(hit, insertIdx);
 
-    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 310..362`, generous 52px mobile thumb strip!)
+    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 310..362`, horizontal drag >= 20px sweeps ALL piles for combo bonus!)
     const swipeHit = new Container();
     const swipeFill = new Graphics();
     swipeFill.rect(0, 310, 750, 52).fill({ color: 0xffffff, alpha: 0.001 });
@@ -245,9 +245,30 @@ export class UpperStreetView {
     swipeHit.hitArea = new Rectangle(0, 310, 750, 52);
     swipeHit.eventMode = 'static';
     swipeHit.cursor = 'pointer';
-    swipeHit.on('pointerdown', () => this.callbacks.onSwipeCoins());
+    let sillDownX: number | null = null;
+    let sillSwept = false;
+    swipeHit.on('pointerdown', (ev) => {
+      sillDownX = ev.global.x;
+      sillSwept = false;
+    });
     swipeHit.on('pointermove', (ev) => {
-      if (ev.buttons > 0) this.callbacks.onSwipeCoins();
+      if (sillDownX !== null && !sillSwept && Math.abs(ev.global.x - sillDownX) >= 20) {
+        sillSwept = true;
+        this.callbacks.onSwipeCoins();
+      } else if (sillDownX === null && ev.buttons > 0) {
+        this.callbacks.onSwipeCoins();
+      }
+    });
+    swipeHit.on('pointerup', () => {
+      if (!sillSwept && sillDownX !== null) {
+        this.callbacks.onSwipeCoins();
+      }
+      sillDownX = null;
+      sillSwept = false;
+    });
+    swipeHit.on('pointerupoutside', () => {
+      sillDownX = null;
+      sillSwept = false;
     });
     const coinIdx = this.view.getChildIndex(this.coinLayer);
     this.view.addChildAt(swipeHit, coinIdx);
@@ -472,6 +493,18 @@ export class UpperStreetView {
       this.patienceBarsLayer
         .roundRect(barX + 1.5, barY + 1.5, Math.max(4, (barW - 3) * ratio), 5, 2.5)
         .fill({ color: barColor });
+      // V8 L3.2: Subtle 60% Green-Bar Speed Tip threshold tick (with gleaming star pip for NPC_CUST_OFFICE in green zone!)
+      const tickX = barX + Math.round(barW * 0.6);
+      this.patienceBarsLayer
+        .moveTo(tickX, barY + 0.5)
+        .lineTo(tickX, barY + 7.5)
+        .stroke({ color: 0x4b2f1c, width: 1.2, alpha: 0.72 });
+      if (cust.npcId === 'NPC_CUST_OFFICE' && ratio >= 0.6) {
+        this.patienceBarsLayer
+          .circle(barX + barW - 4, barY + 4, 3.2)
+          .fill({ color: 0xfde047 })
+          .stroke({ color: 0x4b2f1c, width: 0.9 });
+      }
     }
 
     // 4. Live 60FPS wool customer spring arrival, gentle breathing & subtle hanging ticket breeze sway!
@@ -558,7 +591,7 @@ export class UpperStreetView {
         .join('|') +
       `#${state.coinPiles.map((p) => `${p.id}:${p.amount}`).join(',')}:${state.collectedGold > 0 ? 1 : 0}` +
       `@${match.bestServeSlot ?? -1}:${activeWrap?.packaged ? 1 : 0}:${activeWrap?.freshCount ?? 0}` +
-      `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}:${wantsHallGuardSnack ? 1 : 0}`;
+      `&guard:${state.oldManDuty === 'HALL_GUARD' ? 1 : 0}:${wantsHallGuardSnack ? 1 : 0}:${state.oldManSleeping ? 1 : 0}`;
 
     if (digest === this.lastRenderDigest) return;
     this.lastRenderDigest = digest;
@@ -586,42 +619,49 @@ export class UpperStreetView {
         gsp.anchor.set(0.5, 0.86);
         gsp.height = 132;
         gsp.width = Math.round((132 * omTex.width) / Math.max(1, omTex.height));
+        if (state.oldManSleeping) {
+          gsp.rotation = -0.11;
+          gsp.tint = 0xe8d9c8;
+        }
         guardWrap.addChild(gsp);
       }
       this.customerBodyLayer.addChild(guardWrap);
 
-      // Stitched cream-linen `驻守防盗` / `喂我吃!` plaque pinned right above Old Man's shoulder
+      // Stitched cream-linen `驻守防盗` / `睡着·拍醒!` / `喂我吃!` plaque pinned right above Old Man's shoulder
+      const guardSleeping = state.oldManSleeping;
+      const pinW = guardSleeping || wantsHallGuardSnack ? 88 : 78;
       const pin = new Container();
-      pin.position.set(648, 224);
+      pin.position.set(750 - pinW - 14, 224);
       pin.eventMode = 'static';
       pin.cursor = 'pointer';
       pin.on('pointerdown', (ev) => {
         ev.stopPropagation();
         (this.callbacks.onTapHallGuardOldMan ?? this.callbacks.onCycleOldManDuty)?.();
       });
-      const slice = createCraftNineSlice('ui_btn_linen', 78, 30, 0.24);
+      const slice = createCraftNineSlice('ui_btn_linen', pinW, 30, 0.24);
       if (slice) {
         if (wantsHallGuardSnack) slice.tint = 0xffd996;
+        else if (guardSleeping) slice.tint = 0xffc8bd;
         pin.addChild(slice);
       } else {
         const bg = new Graphics();
-        bg.roundRect(0, 0, 78, 30, 7)
-          .fill({ color: wantsHallGuardSnack ? 0xffd996 : CRAFT_PALETTE.linen })
-          .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+        bg.roundRect(0, 0, pinW, 30, 7)
+          .fill({ color: wantsHallGuardSnack ? 0xffd996 : guardSleeping ? 0xfecaca : CRAFT_PALETTE.linen })
+          .stroke({ color: guardSleeping ? 0x991b1b : CRAFT_PALETTE.espresso, width: 1.6 });
         pin.addChild(bg);
       }
       const bTxt = new Text({
-        text: wantsHallGuardSnack ? '喂我吃!' : '驻守防盗',
+        text: wantsHallGuardSnack ? '喂我吃!' : guardSleeping ? '睡着·拍醒!' : '驻守防盗',
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 12,
           fontWeight: '900',
-          fill: wantsHallGuardSnack ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+          fill: wantsHallGuardSnack || guardSleeping ? 0x8b1e16 : CRAFT_PALETTE.espresso,
         },
       });
       bTxt.anchor.set(0.5);
-      bTxt.position.set(39, 15);
-      fitTextWidth(bTxt, 66);
+      bTxt.position.set(pinW / 2, 15);
+      fitTextWidth(bTxt, pinW - 12);
       pin.addChild(bTxt);
       this.ticketLayer.addChild(pin);
     }
@@ -642,7 +682,8 @@ export class UpperStreetView {
       this.renderCustomerAndClothespinTicket(cust, slotCount, isGoldenTarget, freshBonusPct);
     }
 
-    // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 330`) — zero sill-edge clipping!
+    // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 330`)
+    // Single tap collects that 1 pile cleanly (1.0x); horizontal swipe >= 20px sweeps ALL piles for +10% / +25% combo!
     const coinTex = this.atlases.getCraftSprite('prop_coins');
     state.coinPiles.forEach((pile, pIdx) => {
       const cx = Math.round(92 + pile.xRatio * 566);
@@ -652,9 +693,35 @@ export class UpperStreetView {
       pNode.eventMode = 'static';
       pNode.cursor = 'pointer';
       pNode.hitArea = new Rectangle(-32, -34, 64, 56);
+      let downX: number | null = null;
+      let sweptAll = false;
       pNode.on('pointerdown', (ev) => {
         ev.stopPropagation();
-        this.callbacks.onSwipeCoins(pile.id);
+        downX = ev.global.x;
+        sweptAll = false;
+      });
+      pNode.on('pointermove', (ev) => {
+        if (downX !== null && !sweptAll && Math.abs(ev.global.x - downX) >= 20) {
+          ev.stopPropagation();
+          sweptAll = true;
+          downX = null;
+          this.callbacks.onSwipeCoins();
+        }
+      });
+      pNode.on('pointerup', (ev) => {
+        ev.stopPropagation();
+        if (!sweptAll && downX !== null) {
+          this.callbacks.onSwipeCoins(pile.id);
+        }
+        downX = null;
+        sweptAll = false;
+      });
+      pNode.on('pointerupoutside', () => {
+        if (downX !== null && !sweptAll) {
+          this.callbacks.onSwipeCoins();
+        }
+        downX = null;
+        sweptAll = false;
       });
 
       const sh = new Graphics();
@@ -701,6 +768,38 @@ export class UpperStreetView {
       }
       this.coinLayer.addChild(pNode);
     });
+
+    // V8 L3.3 Combo Coin-Sweep Ribbon Badge when 2+ coin piles sit on the sill (`横扫×2 +10%!` / `横扫×3 暴击+25%!`)
+    if (state.coinPiles.length >= 2) {
+      const n = state.coinPiles.length;
+      const isCrit = n >= 3;
+      const badge = new Container();
+      badge.position.set(375, 294);
+      badge.eventMode = 'static';
+      badge.cursor = 'pointer';
+      badge.on('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.callbacks.onSwipeCoins();
+      });
+      const bw = isCrit ? 168 : 136;
+      const bg = new Graphics();
+      bg.roundRect(-bw / 2, -13, bw, 26, 8)
+        .fill({ color: isCrit ? 0xb45309 : 0xfae7b8, alpha: 0.96 })
+        .stroke({ color: isCrit ? 0xfde047 : 0x8f5b28, width: 1.8 });
+      const bTxt = new Text({
+        text: isCrit ? `一划连收×${n} 暴击+25%!` : `一划连收×${n} +10%!`,
+        style: {
+          fontFamily: CRAFT_FONT,
+          fontSize: 12.5,
+          fontWeight: '900',
+          fill: isCrit ? 0xfef9c3 : CRAFT_PALETTE.espresso,
+        },
+      });
+      bTxt.anchor.set(0.5);
+      fitTextWidth(bTxt, bw - 14);
+      badge.addChild(bg, bTxt);
+      this.coinLayer.addChild(badge);
+    }
   }
 
   private renderFleeingBeggars(state: StageState): void {
@@ -1060,27 +1159,28 @@ export class UpperStreetView {
     }
   }
 
-  /** Compact stamped modifier pip (`烤`, `×2`, `-瓜`, `-酱`) directly on the wrap icon inside the kraft ticket */
+  /** Compact stamped modifier pip (`烤`, `×2肉`, `-瓜`, `-酱`) directly on the wrap icon inside the kraft ticket */
   private drawWrapModifierStamp(parent: Container, item: OrderItemSpec, cx: number, cy: number): void {
     const tags: string[] = [];
     if (item.requiresGrill || item.modifiers.includes('MOD_EXTRA_CRISPY')) tags.push('烤');
-    if (item.modifiers.includes('MOD_DOUBLE_MEAT')) tags.push('×2');
+    if (item.modifiers.includes('MOD_DOUBLE_MEAT')) tags.push('×2肉');
     if (item.modifiers.includes('MOD_NO_PICKLE')) tags.push('-瓜');
     if (item.modifiers.includes('MOD_NO_SAUCE')) tags.push('-酱');
     if (tags.length === 0) return;
 
     const label = tags.join('');
-    const w = Math.max(22, label.length * 11 + 8);
+    const w = Math.max(26, label.length * 11.5 + 10);
     const bg = new Graphics();
-    bg.roundRect(cx - w / 2, cy - 26, w, 16, 4)
+    bg.roundRect(cx - w / 2, cy - 27, w, 18, 4)
       .fill({ color: item.requiresGrill || item.modifiers.includes('MOD_EXTRA_CRISPY') ? 0xb45309 : 0x991b1b })
-      .stroke({ color: 0xfef3c7, width: 1.1 });
+      .stroke({ color: 0xfef3c7, width: 1.2 });
     const txt = new Text({
       text: label,
-      style: { fontFamily: CRAFT_FONT, fontSize: 10, fontWeight: '900', fill: 0xfef9c3 },
+      style: { fontFamily: CRAFT_FONT, fontSize: 11, fontWeight: '900', fill: 0xfef9c3 },
     });
     txt.anchor.set(0.5);
     txt.position.set(cx, cy - 18);
+    fitTextWidth(txt, w - 6);
     parent.addChild(bg, txt);
   }
 }

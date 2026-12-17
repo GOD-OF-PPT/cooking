@@ -156,6 +156,7 @@ export interface StationRuntime {
   spitMaxPortions: number;
   spitShaveTaps: number;
   spitReloadTimer: number;
+  spitSearProgress?: number; // V8 Golden Sear cycle: 0..0.45 tender -> 0.45..1.15 golden -> 1.15..1.55 smoke warn
   // Contents / generic item resting on counter/conveyor/fryer/grill/pot
   item: CarryItem | null;
   secondSlotItem: CarryItem | null; // Lv2 dual fryer/grill
@@ -447,6 +448,13 @@ export interface StageState {
   brigadeHustleTimer: number;
   // V6/V7 Mature Management: Old Man single-bay post, first-person bay hazards, shift theme & P&L accounting
   oldManDuty: OldManDuty;
+  oldManAwakeTimer: number; // V8: 14.0s default (26.0s trained) before Old Man nods off Zzz
+  oldManSleeping: boolean; // V8: pauses Old Man auto-work until patted awake or fed a wrap
+  prepChopCount: number; // V8: 0..3 tactile rapid chops for empty pickle/veg/cheese bowl
+  prepTargetTray: 'pickle' | 'tomatoOnion' | 'cheese' | null;
+  saucePumpCount: number; // V8: 0..2 squeeze-bottle pumps to refill empty sauce
+  saucePumpTarget: 'mayo' | 'pomegranate' | 'harissa' | null;
+  rushHourActive: boolean; // V8: Act III final 25% peak rush wave
   bayHazard: BayHazardState | null;
   shiftTheme: ShiftThemeId;
   grossRevenue: number;
@@ -490,6 +498,8 @@ export type SimCommand =
   | { type: 'WB_QUICK_SHAVE_SPIT' }
   | { type: 'WB_PULL_GRILL' }
   | { type: 'SET_OLDMAN_DUTY'; duty: OldManDuty }
+  | { type: 'WAKE_OLDMAN' }
+  | { type: 'BAY_CHOP_PREP'; tray?: 'pickle' | 'tomatoOnion' | 'cheese' }
   | { type: 'BAY_CARVE_SPIT'; strokes?: number }
   | { type: 'BAY_TAP_FRYER'; preferKibbeh?: boolean }
   | { type: 'BAY_TAP_GRILL' }

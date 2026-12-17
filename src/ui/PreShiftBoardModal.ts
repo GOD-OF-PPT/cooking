@@ -41,8 +41,8 @@ const DUTY_CARDS: ReadonlyArray<{
   {
     duty: 'SPIT_POST',
     title: '驻守烤肉柱',
-    desc: '自动削肉补碗、换新肉柱',
-    tag: '解放左手·专心搓卷',
+    desc: '驻守削肉换柱（打盹时记得拍醒!）',
+    tag: '每14s打盹·拍醒复工',
     propSprite: 'st_spit',
     unlockTag: '1-1 开放',
   },

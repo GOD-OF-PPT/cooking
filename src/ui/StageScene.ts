@@ -191,6 +191,12 @@ export class StageScene {
         this.feedWrapToOldManWithVfx(-1);
         return;
       }
+      // V8 L2: Patting sleeping Red-Fez Old Man immediately wakes him up with a comical hop!
+      if (st.oldManSleeping) {
+        this.applianceBayView.triggerOldManEatHop();
+        this.dispatchCommand({ type: 'WAKE_OLDMAN' });
+        return;
+      }
       cycleOldManDuty();
     };
 
@@ -232,6 +238,7 @@ export class StageScene {
       this.sim.mods,
       {
         onCarveSpit: (strokes) => this.dispatchCommand({ type: 'BAY_CARVE_SPIT', strokes }),
+        onChopPrep: () => this.dispatchCommand({ type: 'BAY_CHOP_PREP' }),
         onTapFryer: (preferKibbeh) => this.dispatchCommand({ type: 'BAY_TAP_FRYER', preferKibbeh }),
         onTapGrill: () => this.dispatchCommand({ type: 'BAY_TAP_GRILL' }),
         onTapDrinkSoup: (targetSide) =>
@@ -298,7 +305,12 @@ export class StageScene {
             this.spawnAutoTortillaSlapVfx();
           }
           const spriteKey = TRAY_FLY_SPRITE[tray];
-          if (stockBefore > 0 && spriteKey) {
+          if (
+            stockBefore > 0 &&
+            spriteKey &&
+            this.sim.state.workbench.activeWrap &&
+            this.sim.state.workbench.trays[tray] < stockBefore
+          ) {
             const from = this.workbenchView.getTrayScreenCenter(tray);
             const to = this.workbenchView.getWrapMatCenter();
             this.vfxView.spawnFlyingSprite(
@@ -350,6 +362,16 @@ export class StageScene {
           this.audio.playSfx('SFX_UI_LOCKED');
           this.audio.pulseHaptic('light');
           this.vfxView.spawnFloatingText(sx, sy, hint, 0xf6e3c2);
+        },
+        onRollGestureHint: () => {
+          this.audio.playSfx('SFX_UI_CLICK');
+          this.audio.pulseHaptic('light');
+          this.vfxView.spawnFloatingText(375, 1085, '向上一滑卷起套袋 ↑', 0xfef08a);
+        },
+        onSelectCustomerHint: () => {
+          this.audio.playSfx('SFX_UI_CLICK');
+          this.audio.pulseHaptic('light');
+          this.vfxView.spawnFloatingText(375, 1055, '点选上方目标顾客出餐（或朝客人上甩）!', 0xfef08a);
         },
       },
     );
@@ -792,14 +814,18 @@ export class StageScene {
 
   private executeSauceDrizzleWithVfx(sauce: SauceTrayKey): void {
     const hadWrap = Boolean(this.sim.state.workbench.activeWrap);
+    const bitBefore = this.sim.state.workbench.activeWrap?.bitmask ?? 0;
     this.dispatchCommand({ type: 'WB_DRIZZLE_SAUCE', tray: sauce });
     if (!hadWrap && this.sim.state.workbench.activeWrap) {
       this.spawnAutoTortillaSlapVfx();
     }
-    const from = this.workbenchView.getTrayScreenCenter(sauce);
-    const to = this.workbenchView.getWrapMatCenter();
-    this.vfxView.spawnSauceSplash(from.x, from.y, to.x, to.y, SAUCE_SPRITE_MAP[sauce].color);
-    this.workbenchView.triggerWrapBounce(0.85);
+    const bitAfter = this.sim.state.workbench.activeWrap?.bitmask ?? 0;
+    if (this.sim.state.workbench.activeWrap && bitAfter !== bitBefore) {
+      const from = this.workbenchView.getTrayScreenCenter(sauce);
+      const to = this.workbenchView.getWrapMatCenter();
+      this.vfxView.spawnSauceSplash(from.x, from.y, to.x, to.y, SAUCE_SPRITE_MAP[sauce].color);
+      this.workbenchView.triggerWrapBounce(0.85);
+    }
   }
 
   private feedWrapToOldManWithVfx(slotIndex: -1 | 0 | 1): void {
@@ -974,8 +1000,8 @@ export class StageScene {
         }
       }
 
-      // 4. Quick upward flick released mid-air on a rolled wrap -> auto-serve to matching customer (or feed Old Man if flicked toward him on a mistake!)
-      if (payload.kind === 'wrap' && startLocal && startLocal.y - local.y >= 46) {
+      // 4. Quick upward flick released mid-air on a rolled wrap -> direction-aware customer serve!
+      if (payload.kind === 'wrap' && startLocal && startLocal.y - local.y >= 44) {
         const slotIdx: -1 | 0 | 1 =
           payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
         const wrap =
@@ -989,7 +1015,27 @@ export class StageScene {
           if (wrap.burned || (isMistake && match.bestServeSlot === null && Math.abs(local.x - omPos.x) < 220)) {
             this.feedWrapToOldManWithVfx(slotIdx);
           } else {
-            this.dispatchCommand({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: payload.source });
+            // V8 L1.5: Aim toward the customer column matching the flick X coordinate if that customer wants a wrap!
+            const aimSlot = this.upperView.findSlotAtScreenPos(
+              this.sim.state.customers.length,
+              local.x,
+              220,
+            );
+            const aimCust = aimSlot !== null ? this.sim.state.customers[aimSlot] : null;
+            if (
+              aimSlot !== null &&
+              aimCust &&
+              aimCust.phase === 'WAITING' &&
+              aimCust.items.some((it) => it.kind === 'wrap' && !it.fulfilled)
+            ) {
+              this.dispatchCommand({
+                type: 'WB_SERVE_WRAP',
+                customerSlot: aimSlot,
+                wrapSource: payload.source,
+              });
+            } else {
+              this.dispatchCommand({ type: 'WB_AUTO_SERVE_WRAP', wrapSource: payload.source });
+            }
           }
         }
       }
@@ -1202,7 +1248,9 @@ export class StageScene {
         ? `狂热×1.5`
         : st.combo >= 2
           ? `x${st.combo}`
-          : '';
+          : st.rushHourActive
+            ? `高峰狂潮!`
+            : '';
 
     const isCrisisHint =
       st.activeTutorial &&
@@ -1217,6 +1265,7 @@ export class StageScene {
 
     const isHighEnergy =
       st.hearthFeverTimer > 0 ||
+      st.rushHourActive ||
       (st.mode !== 'endless' && st.remainingSec > 0 && st.remainingSec <= 18);
     this.audio.setBgmHighEnergy(isHighEnergy);
 

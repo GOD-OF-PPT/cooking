@@ -77,14 +77,23 @@ function buildOrderForCustomer(
 
   const modifiers: WrapModifierId[] = [];
   let priceMult = 1.0;
-  if (!forceClassicFirst && hasCustomMod && rng.next() < 0.35) {
+  const allowEarlyMods = state.mode !== 'campaign' || state.levelId !== '1-1';
+  const modChance = hasCustomMod
+    ? 0.38
+    : allowEarlyMods
+      ? state.chapter === 1
+        ? 0.26
+        : 0.34
+      : 0;
+  if (!forceClassicFirst && modChance > 0 && rng.next() < modChance) {
     const candidateMods: WrapModifierId[] = ['MOD_DOUBLE_MEAT'];
     const mask = parseHexBitmask(primaryRecipe.required_bitmask);
     if ((mask & 0x0004) !== 0) candidateMods.push('MOD_NO_PICKLE');
     if ((mask & 0x0008) !== 0) candidateMods.push('MOD_NO_SAUCE');
-    if (state.chapter >= 2) candidateMods.push('MOD_EXTRA_CRISPY');
+    const hasGrillOnMap = Array.from(state.stations.values()).some((s) => s.type === 'GRILL');
+    if (hasGrillOnMap) candidateMods.push('MOD_EXTRA_CRISPY');
     modifiers.push(rng.pick(candidateMods));
-    priceMult = 1.45;
+    priceMult = hasCustomMod ? 1.45 : 1.3;
   }
 
   const items: OrderItemSpec[] = [
@@ -198,9 +207,44 @@ export function tickCustomersAndThief(
       Math.floor(progressRatio * levelSpec.waves.length),
     );
     const w = levelSpec.waves[waveIdx]!;
-    // V5.3: Brisker wave cadence (0.72x) so customers flow smoothly without long idle gaps!
-    intervalSec = Math.max(3.2, w.interval_sec * 0.72);
-    maxConcurrent = Math.min(state.customers.length, w.max_concurrent);
+    // V8 3-Act Wave Director: Act I Opening (0..25%) -> Act II Multi-Tasking (25..75%) -> Act III Peak Rush (75..100%)!
+    if (progressRatio < 0.25) {
+      intervalSec = Math.max(3.6, w.interval_sec * 0.92);
+      maxConcurrent = Math.min(state.customers.length, w.max_concurrent);
+    } else if (progressRatio < 0.75) {
+      intervalSec = Math.max(3.0, w.interval_sec * 0.72);
+      maxConcurrent = Math.min(state.customers.length, w.max_concurrent);
+    } else {
+      if (!state.rushHourActive) {
+        state.rushHourActive = true;
+        events.push({ type: 'SFX', cue: 'SFX_GIMMICK_WARN' });
+        events.push({
+          type: 'FLOATING_TEXT',
+          zone: 'upper',
+          x: 375,
+          y: 256,
+          text: '收摊高峰狂潮！客流提速 · 炉火热度+40%!',
+          color: 0xfde047,
+        });
+      }
+      intervalSec = Math.max(2.5, w.interval_sec * 0.58);
+      maxConcurrent = state.customers.length;
+    }
+  } else if (state.mode === 'coop_2p' && state.remainingSec <= 45) {
+    if (!state.rushHourActive) {
+      state.rushHourActive = true;
+      events.push({ type: 'SFX', cue: 'SFX_GIMMICK_WARN' });
+      events.push({
+        type: 'FLOATING_TEXT',
+        zone: 'upper',
+        x: 375,
+        y: 256,
+        text: '双人收摊高峰狂潮！全速冲刺!',
+        color: 0xfde047,
+      });
+    }
+    intervalSec = 4.2;
+    maxConcurrent = state.customers.length;
   }
 
   // Count occupied slots and active window customers
@@ -407,8 +451,12 @@ export function tickCustomersAndThief(
     if (th.stunTimer > 0) {
       th.stunTimer = Math.max(0, th.stunTimer - dt);
     } else if (!th.active) {
-      const eligiblePiles = state.coinPiles.filter((p) => p.age >= 2.6);
-      if (eligiblePiles.length > 0 && rng.next() < dt * 0.14) {
+      // V8 Risk-Reward Coin Gambit: hoarding 2+ coin piles on the sill shortens thief patience & boosts spawn +35%/pile!
+      const extraPiles = Math.max(0, state.coinPiles.length - 1);
+      const minAge = Math.max(1.2, 2.6 - 0.5 * extraPiles);
+      const thiefRate = 0.14 * (1 + 0.35 * extraPiles);
+      const eligiblePiles = state.coinPiles.filter((p) => p.age >= minAge);
+      if (eligiblePiles.length > 0 && rng.next() < dt * thiefRate) {
         if (mods.securityAutoSweepLv2) {
           // Lv2 laser security auto-zaps thief & awards +15 bounty!
           state.collectedGold += 15;

@@ -83,6 +83,28 @@ export function tickAutonomousBrigade(
   const isTrainedOrFever = mods.oldManTrained || isWhirlwind || state.hearthFeverTimer > 0;
   const duty = state.oldManDuty === 'SPIT_SOUP' ? 'GRILL_DRINK' : state.oldManDuty;
 
+  // V8 Drowsy Old Man Loop: works 14s (26s trained) then nods off Zzz until patted awake or fed a wrap!
+  if (!isWhirlwind && state.hearthFeverTimer <= 0 && !mods.spitAutoLv3) {
+    if (!state.oldManSleeping) {
+      state.oldManAwakeTimer = Math.max(0, state.oldManAwakeTimer - dt);
+      if (state.oldManAwakeTimer <= 0) {
+        state.oldManSleeping = true;
+        events.push({ type: 'SFX', cue: 'SFX_UI_LOCKED' });
+        events.push({
+          type: 'FLOATING_TEXT',
+          zone: 'middle',
+          x: duty === 'HALL_GUARD' ? 620 : duty === 'SPIT_POST' ? 120 : duty === 'FRY_PREP' ? 282 : 466,
+          y: duty === 'HALL_GUARD' ? 240 : 410,
+          text: '老头打瞌睡啦 Zzz… 快拍红帽叫醒!',
+          color: 0xfde047,
+        });
+      }
+    }
+    if (state.oldManSleeping) {
+      return;
+    }
+  }
+
   // 1. Emergency Overcook Rescue (for UPG_STF_01 trained Old Man, 10s Whirlwind, or Hearth Fever)
   if (isTrainedOrFever) {
     const hotFryer = findStation(
@@ -383,15 +405,24 @@ export function tickAutonomousBrigade(
 /** Backwards-compatible export alias */
 export const tickOldManAI = tickAutonomousBrigade;
 
-export function grantOldManSnackBuff(ai: ActorState, events: SimEvent[]): void {
-  ai.speedBuffTimer = 10.0;
+export function grantOldManSnackBuff(
+  ai: ActorState,
+  events: SimEvent[],
+  state?: StageState,
+  mods?: UpgradeModifiers,
+): void {
+  ai.speedBuffTimer = 12.0;
+  if (state) {
+    state.oldManSleeping = false;
+    state.oldManAwakeTimer = mods?.oldManTrained ? 26.0 : 14.0;
+  }
   events.push({ type: 'SFX', cue: 'SFX_OLDMAN_MUNCH' });
   events.push({
     type: 'FLOATING_TEXT',
     zone: 'middle',
     x: 375,
     y: 410,
-    text: '老头10s旋风加速 · 全灶防糊!',
+    text: '老头12s旋风狂飙 · 免打盹全灶防糊!',
     color: 0xfde047,
   });
 }

@@ -44,6 +44,8 @@ export interface WorkbenchCallbacks {
   onExtinguishAll: () => void;
   onDragStartItem: (payload: DragPayload, globalX: number, globalY: number) => void;
   onLockedPropTap?: (screenX: number, screenY: number, hint: string) => void;
+  onRollGestureHint?: () => void;
+  onSelectCustomerHint?: () => void;
 }
 
 const FIXED_FIVE_BOWLS: Array<{
@@ -206,7 +208,11 @@ export class WorkbenchView {
   public flashEmptyTray(tray: keyof WorkbenchTrays): void {
     this.flashTray = tray;
     this.flashTimer = 0.75;
-    this.triggerBowlBounce(tray, 1.15, true);
+    if (tray === 'tortilla') {
+      this.triggerPaddleBounce();
+    } else {
+      this.triggerBowlBounce(tray, 1.15, true);
+    }
     this.lastDigest = '';
   }
 
@@ -278,14 +284,17 @@ export class WorkbenchView {
     );
 
     const tabooSet = new Set<string>();
-    if (this.mods.customModifiersUnlocked) {
-      const firstWaiting = state.customers.find((c) => c && c.phase === 'WAITING');
-      if (firstWaiting) {
-        for (const it of firstWaiting.items) {
-          for (const m of it.modifiers) tabooSet.add(m);
-        }
+    // V8 L3.1: Display taboo red-X markers whenever ANY active waiting customer carries NO_PICKLE / NO_SAUCE!
+    const firstWaiting = state.customers.find((c) => c && c.phase === 'WAITING');
+    if (firstWaiting) {
+      for (const it of firstWaiting.items) {
+        for (const m of it.modifiers) tabooSet.add(m);
       }
     }
+
+    const waitingWrapCustCount = state.customers.filter(
+      (c) => c && c.phase === 'WAITING' && c.items.some((it) => it.kind === 'wrap' && !it.fulfilled),
+    ).length;
 
     const digest = [
       t.tortilla,
@@ -318,9 +327,14 @@ export class WorkbenchView {
         : '-',
       wb.stagingSlots[1] ? `${wb.stagingSlots[1].id}` : '-',
       hasMatchTarget,
+      waitingWrapCustCount,
       isMistakeWrap ? 1 : 0,
       wantsGrillNow ? 1 : 0,
       state.hearthFeverTimer > 0 ? 1 : 0,
+      state.prepChopCount,
+      state.prepTargetTray ?? '',
+      state.saucePumpCount,
+      state.saucePumpTarget ?? '',
       Array.from(tabooSet).join(','),
       this.flashTray ?? '',
       state.priorityRestockTimer > 0 ? (state.priorityRestockTray ?? '') : '',
@@ -341,6 +355,7 @@ export class WorkbenchView {
         activeMatch.bestServeSlot !== null,
         isMistakeWrap,
         wantsGrillNow,
+        waitingWrapCustCount,
       );
       this.renderRow3RightWalnutSideTray(state, scope.sideTrays);
     }
@@ -618,17 +633,31 @@ export class WorkbenchView {
           tagHolder.addChild(fb);
         }
 
+        const neededChops = Math.max(1, Math.min(3, this.mods.toppingTapsNeeded));
+        const isChopTray =
+          meta.key === 'pickle' || meta.key === 'tomatoOnion' || meta.key === 'cheese';
+        const tagText =
+          meta.key === 'meat'
+            ? '削肉!'
+            : meta.key === 'fries'
+              ? '炸薯!'
+              : isChopTray && state.prepTargetTray === meta.key && state.prepChopCount > 0
+                ? `切 ${state.prepChopCount}/${neededChops}!`
+                : isChopTray && neededChops > 1
+                  ? '连切补料!'
+                  : '补料!';
         const tTxt = new Text({
-          text: '补料!',
+          text: tagText,
           style: {
             fontFamily: CRAFT_FONT,
-            fontSize: 18,
+            fontSize: tagText.length > 4 ? 14.5 : 17,
             fontWeight: '900',
             fill: CRAFT_PALETTE.espresso,
           },
         });
         tTxt.anchor.set(0.5);
         tTxt.position.set(4, 1);
+        fitTextWidth(tTxt, 82);
         tagHolder.addChild(tTxt);
         bowl.addChild(tagHolder);
         this.bowlTags.set(meta.key, tagHolder);
@@ -771,14 +800,24 @@ export class WorkbenchView {
       this.row2Layer.addChild(frontWall);
     }
 
-    // Crisp named stock labels (`白酱 ×12` / `点此补酱`) on front plank lip ONLY for unlocked sauces
+    // Crisp named stock labels (`白酱 ×12` / `摇瓶 1/2!` / `连摇补酱`) on front plank lip ONLY for unlocked sauces
+    const neededPumps = this.mods.toppingTapsNeeded <= 1 ? 1 : 2;
     FIXED_THREE_SAUCES.forEach((meta, idx) => {
       if (!unlockedWrapSet.has(meta.key)) return;
       const stock = state.workbench.trays[meta.key];
       const isInfinite = meta.key === 'pomegranate' && this.mods.pomegranateInfinite;
       const isEmpty = !isInfinite && stock <= 0;
+      const pumpingThis = isEmpty && state.saucePumpTarget === meta.key && state.saucePumpCount > 0;
       const lbl = new Text({
-        text: isEmpty ? '点此补酱' : isInfinite ? `${meta.label} ∞` : `${meta.label} ×${stock}`,
+        text: pumpingThis
+          ? `摇瓶 ${state.saucePumpCount}/${neededPumps}!`
+          : isEmpty
+            ? neededPumps > 1
+              ? '连摇补酱'
+              : '点此补酱'
+            : isInfinite
+              ? `${meta.label} ∞`
+              : `${meta.label} ×${stock}`,
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 13,
@@ -895,6 +934,30 @@ export class WorkbenchView {
         pitaBoard.addChild(sp);
       }
     }
+    // V8 L1.1 Wooden Flatbread Paddle Stack Counter (`×8`..`×1` or `点此补饼!`)
+    const pitaStock = state.workbench.trays.tortilla;
+    const isFlashingPaddle = this.flashTray === 'tortilla';
+    const pitaBadgeW = pitaStock <= 0 ? 78 : 48;
+    const pitaBadge = new Graphics();
+    pitaBadge
+      .roundRect(-pitaBadgeW / 2, 52, pitaBadgeW, 22, 6)
+      .fill({ color: isFlashingPaddle ? 0x991b1b : 0x261409, alpha: 0.86 })
+      .stroke({ color: pitaStock <= 1 || isFlashingPaddle ? 0xfde047 : 0x7c5432, width: 1.3 });
+    pitaBoard.addChild(pitaBadge);
+    const pitaTxt = new Text({
+      text: pitaStock <= 0 ? '点此补饼!' : `×${pitaStock}`,
+      style: {
+        fontFamily: CRAFT_FONT,
+        fontSize: 12.5,
+        fontWeight: '900',
+        fill: pitaStock <= 1 || isFlashingPaddle ? 0xfde047 : 0xf2e3c9,
+      },
+    });
+    pitaTxt.anchor.set(0.5);
+    pitaTxt.position.set(0, 63);
+    fitTextWidth(pitaTxt, pitaBadgeW - 10);
+    pitaBoard.addChild(pitaTxt);
+
     this.paddleNode = pitaBoard;
     this.leftRow3Layer.addChild(pitaBoard);
 
@@ -961,6 +1024,7 @@ export class WorkbenchView {
     hasMatchingCustomer: boolean,
     isMistakeWrap: boolean,
     wantsGrillNow: boolean,
+    waitingWrapCustCount: number,
   ): void {
     this.wrapMatLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.activeWrapStackNode = null;
@@ -1136,6 +1200,7 @@ export class WorkbenchView {
         this.matActionTabNode = isMistakeWrap ? feedTab : rollTab;
         this.matActionBaseY = baseY;
       } else {
+        const multiCustomerTriage = waitingWrapCustCount >= 2 && !this.mods.wrapAutoPackage;
         const rightTab = wantsGrillNow
           ? buildMatPullTab(
               mz.w - 74,
@@ -1150,12 +1215,22 @@ export class WorkbenchView {
           : buildMatPullTab(
               mz.w - 74,
               baseY,
-              122,
+              124,
               42,
-              hasMatchingCustomer ? '轻点飞送!' : '等客来飞送',
+              hasMatchingCustomer
+                ? multiCustomerTriage
+                  ? '点选上方顾客 ↑'
+                  : '点客/上甩飞送 ↑'
+                : '等客来飞送',
               hasMatchingCustomer ? 0xffe896 : 0xf2dfc0,
               CRAFT_PALETTE.espresso,
-              () => this.callbacks.onAutoServeWrap('active'),
+              () => {
+                if (multiCustomerTriage && hasMatchingCustomer) {
+                  this.callbacks.onSelectCustomerHint?.();
+                } else {
+                  this.callbacks.onAutoServeWrap('active');
+                }
+              },
             );
         mat.addChild(rightTab);
         this.matActionTabNode = rightTab;
@@ -1183,7 +1258,7 @@ export class WorkbenchView {
           consumed = true;
           downPos = null;
           this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
-        } else if (dyUp >= 28 && Math.abs(dx) < 52 && wrap.bitmask !== 0) {
+        } else if (dyUp >= 24 && Math.abs(dx) < 64 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
           this.triggerWrapBounce(1.3);
@@ -1205,11 +1280,24 @@ export class WorkbenchView {
         if (wrap.burned || isRolledUnmatchedMistake) {
           this.callbacks.onFeedOldMan(-1);
         } else if (wrap.rolled) {
-          if (wantsGrillNow) this.callbacks.onSendToGrill(-1);
-          else this.callbacks.onAutoServeWrap('active');
+          if (wantsGrillNow) {
+            this.callbacks.onSendToGrill(-1);
+          } else if (waitingWrapCustCount >= 2 && !this.mods.wrapAutoPackage) {
+            // V8 L1.5 Player-Chosen Customer Triage: prompt player to pick target customer or flick toward them!
+            this.triggerWrapBounce(0.8);
+            this.callbacks.onSelectCustomerHint?.();
+          } else {
+            this.callbacks.onAutoServeWrap('active');
+          }
         } else if (wrap.bitmask !== 0) {
-          this.triggerWrapBounce(1.3);
-          this.callbacks.onSwipeRoll();
+          if (this.mods.wrapAutoRoll) {
+            this.triggerWrapBounce(1.3);
+            this.callbacks.onSwipeRoll();
+          } else {
+            // V8 L1.4 True Upward Roll-Swipe: Lv0 single-tap gently nudges the upward roll tab instead of auto-rolling!
+            this.triggerWrapBounce(0.75);
+            this.callbacks.onRollGestureHint?.();
+          }
         }
       }
       downPos = null;

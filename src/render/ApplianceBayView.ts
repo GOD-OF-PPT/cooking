@@ -24,6 +24,7 @@ export const BAY_RECTS = [
 
 export interface ApplianceBayCallbacks {
   onCarveSpit: (strokes: number) => void;
+  onChopPrep?: () => void;
   onTapFryer: (preferKibbeh?: boolean) => void;
   onTapGrill: () => void;
   onTapDrinkSoup: (targetSide?: 'orange_juice' | 'cola' | 'soup' | 'basbousa') => void;
@@ -85,6 +86,8 @@ export class ApplianceBayView {
   private readonly bayAnimWrappers = new Map<number, Container>();
   private readonly baySprings = new Map<number, BaySpring>();
   private oldManWrapper: Container | null = null;
+  private oldManZzzNode: Container | null = null;
+  private oldManSleepingFlag = false;
   private oldManHopTimer = 0;
   private lastOldManDuty: OldManDuty | null = null;
   private wrapDragHighlight = false;
@@ -307,13 +310,16 @@ export class ApplianceBayView {
     const pulseHalf = Math.floor(this.animClock * 4) % 2;
     const digest = [
       state.oldManDuty,
+      state.oldManSleeping ? 1 : 0,
       state.actors.AI_OR_P2.speedBuffTimer > 0 ? 1 : 0,
       wantsOldManSnack ? 1 : 0,
       this.wrapDragHighlight ? 1 : 0,
-      spit ? `${spit.spitPortions}:${spit.spitShaveTaps}:${spit.onFire ? 1 : 0}` : 'n',
+      spit
+        ? `${spit.spitPortions}:${spit.spitShaveTaps}:${Math.floor((spit.spitSearProgress ?? 0.55) * 6)}:${spit.onFire ? 1 : 0}`
+        : 'n',
       fryer
         ? `${fryer.state}:${Math.round(fryer.progress * 10)}:${Math.round(this.computeNeedleDeg(fryer) / 6)}:${fryer.item?.kind ?? ''}:${fryer.onFire ? 1 : 0}`
-        : 'n',
+        : `chop:${state.prepChopCount}:${state.workbench.trays.pickle <= 0 ? 1 : 0}`,
       grill
         ? `${grill.state}:${Math.round(grill.progress * 10)}:${Math.round(this.computeNeedleDeg(grill) / 6)}:${grill.onFire ? 1 : 0}`
         : 'n',
@@ -343,6 +349,8 @@ export class ApplianceBayView {
       this.bayAnimWrappers.clear();
       this.spitKnifeSprite = null;
       this.oldManWrapper = null;
+      this.oldManZzzNode = null;
+      this.oldManSleepingFlag = state.oldManSleeping;
 
       this.renderPeekingOldMan(state, wantsOldManSnack);
       this.renderBay1Spit(state, spit);
@@ -381,7 +389,7 @@ export class ApplianceBayView {
       }
     }
 
-    // 2. Old Man gentle breathing + pop-hop when switching guard posts
+    // 2. Old Man gentle breathing (slow deep nod while sleeping Zzz) + pop-hop when waking / switching posts
     if (this.oldManWrapper && !this.oldManWrapper.destroyed) {
       if (this.oldManHopTimer > 0) {
         this.oldManHopTimer = Math.max(0, this.oldManHopTimer - dt);
@@ -390,11 +398,21 @@ export class ApplianceBayView {
         const sc = 0.84 + Math.sin(p * Math.PI * 0.7) * 0.22;
         this.oldManWrapper.scale.set(Math.min(1.06, sc));
         this.oldManWrapper.y = -hop;
+      } else if (this.oldManSleepingFlag) {
+        const b = Math.sin(this.animClock * 1.45);
+        this.oldManWrapper.y = 4 - b * 2.2;
+        this.oldManWrapper.scale.set(1 + b * 0.015, 0.97 - b * 0.015);
       } else {
         const b = Math.sin(this.animClock * 2.8);
         this.oldManWrapper.y = -b * 1.6;
         this.oldManWrapper.scale.set(1 - b * 0.012, 1 + b * 0.015);
       }
+    }
+    if (this.oldManZzzNode && !this.oldManZzzNode.destroyed) {
+      const floatT = (this.animClock * 0.8) % 1;
+      this.oldManZzzNode.y = -floatT * 18;
+      this.oldManZzzNode.x = Math.sin(this.animClock * 2.4) * 4;
+      this.oldManZzzNode.alpha = 0.45 + 0.55 * Math.sin(floatT * Math.PI);
     }
   }
 
@@ -511,6 +529,7 @@ export class ApplianceBayView {
     const cx = rect.x + rect.w / 2 + (bayIdx === 0 ? 18 : 0);
     const cy = 492;
     const isBuffed = state.actors.AI_OR_P2.speedBuffTimer > 0;
+    const isSleeping = state.oldManSleeping;
 
     const omGroup = new Container();
     omGroup.eventMode = 'static';
@@ -554,10 +573,30 @@ export class ApplianceBayView {
       sp.height = targetH;
       sp.width = Math.round(targetH * ratio);
       sp.position.set(cx, cy);
+      if (isSleeping) {
+        sp.rotation = -0.11;
+        sp.tint = 0xe8d9c8;
+      }
       animWrap.addChild(sp);
     }
 
-    const pinW = wantsSnack ? 94 : 78;
+    if (isSleeping) {
+      const zzz = new Container();
+      const bub = new Graphics();
+      bub.circle(cx - 28, cy - 118, 12).fill({ color: 0xfbf5e6, alpha: 0.94 }).stroke({ color: 0x6b4528, width: 1.4 });
+      bub.circle(cx - 12, cy - 103, 6).fill({ color: 0xfbf5e6, alpha: 0.9 }).stroke({ color: 0x6b4528, width: 1.2 });
+      const zTxt = new Text({
+        text: 'Zzz',
+        style: { fontFamily: CRAFT_FONT, fontSize: 12, fontWeight: '900', fill: 0x5c3a1e },
+      });
+      zTxt.anchor.set(0.5);
+      zTxt.position.set(cx - 28, cy - 118);
+      zzz.addChild(bub, zTxt);
+      omGroup.addChild(zzz);
+      this.oldManZzzNode = zzz;
+    }
+
+    const pinW = wantsSnack || isSleeping ? 98 : 78;
     const pinH = 34;
     const pinX = Math.min(750 - pinW - 18, cx + 44);
     const pinY = 368;
@@ -569,22 +608,33 @@ export class ApplianceBayView {
     const slice = createCraftNineSlice('ui_btn_linen', pinW, pinH, 0.24);
     if (slice) {
       if (wantsSnack) slice.tint = 0xffd996;
+      else if (isSleeping) slice.tint = 0xffc8bd;
       else if (isBuffed) slice.tint = 0xffe48c;
       pin.addChild(slice);
     } else {
       const bg = new Graphics();
       bg.roundRect(0, 0, pinW, pinH, 7)
-        .fill({ color: wantsSnack ? 0xffd996 : isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
-        .stroke({ color: CRAFT_PALETTE.espresso, width: 1.6 });
+        .fill({ color: wantsSnack ? 0xffd996 : isSleeping ? 0xfecaca : isBuffed ? 0xfacc15 : CRAFT_PALETTE.linen })
+        .stroke({ color: isSleeping ? 0x991b1b : CRAFT_PALETTE.espresso, width: 1.6 });
       pin.addChild(bg);
     }
     const txt = new Text({
-      text: this.wrapDragHighlight ? '松手喂我!' : wantsSnack ? '喂我吃!' : isBuffed ? '旋风!' : '驻守',
+      text: this.wrapDragHighlight
+        ? isSleeping
+          ? '喂饼惊醒!'
+          : '松手喂我!'
+        : wantsSnack
+          ? '喂我吃!'
+          : isSleeping
+            ? '睡着·拍醒!'
+            : isBuffed
+              ? '旋风12s!'
+              : '驻守',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: wantsSnack ? 14.5 : 16,
+        fontSize: wantsSnack || isSleeping ? 14 : 16,
         fontWeight: '900',
-        fill: wantsSnack ? 0x8b1e16 : CRAFT_PALETTE.espresso,
+        fill: wantsSnack || isSleeping ? 0x8b1e16 : CRAFT_PALETTE.espresso,
       },
     });
     txt.anchor.set(0.5);
@@ -618,6 +668,9 @@ export class ApplianceBayView {
     const maxPortions = spit?.spitMaxPortions ?? 18;
     const isEmpty = portions <= 0;
     const meatEmpty = state.workbench.trays.meat <= 0;
+    const sear = spit?.spitSearProgress ?? 0.55;
+    const isGoldenSear = !isEmpty && sear >= 0.45 && sear <= 1.15;
+    const isSmokeWarn = !isEmpty && sear > 1.15;
 
     const sh = new Graphics();
     sh.ellipse(r.w / 2 - 12, 276, 64, 16).fill({ color: 0x100804, alpha: 0.44 });
@@ -637,6 +690,8 @@ export class ApplianceBayView {
       sp.width = Math.round(h * ratio * (0.7 + 0.3 * (portions / Math.max(1, maxPortions))));
       sp.position.set(-14, 4);
       if (isEmpty) sp.alpha = 0.58;
+      else if (isGoldenSear) sp.tint = 0xffe8b8;
+      else if (isSmokeWarn) sp.tint = 0xd9a982;
       wrap.addChild(sp);
     }
 
@@ -653,17 +708,47 @@ export class ApplianceBayView {
       wrap.addChild(ksp);
     }
 
-    const tag = this.createKraftHangtag(
-      isEmpty ? '换肉柱!' : '削肉',
-      78,
-      36,
-      isEmpty ? 'crimson' : meatEmpty ? 'gold' : 'normal',
-      -0.04,
-    );
-    tag.position.set(r.w / 2, 232);
+    const tagLabel = isEmpty
+      ? '换肉柱!'
+      : isSmokeWarn
+        ? '快削防焦!'
+        : isGoldenSear
+          ? '金层可削!'
+          : meatEmpty
+            ? '削嫩肉'
+            : '炙烤升温…';
+    const tagUrgent: 'normal' | 'gold' | 'crimson' = isEmpty || isSmokeWarn
+      ? 'crimson'
+      : isGoldenSear || meatEmpty
+        ? 'gold'
+        : 'normal';
+    const tag = this.createKraftHangtag(tagLabel, 90, 36, tagUrgent, -0.04);
+    tag.position.set(r.w / 2, 228);
     bay.addChild(tag);
 
+    // Compact charcoal sear progress gauge directly under hangtag (`56×6px`, marking the golden sear sweet zone!)
+    if (!isEmpty) {
+      const barW = 60;
+      const barX = r.w / 2 - barW / 2;
+      const barY = 250;
+      const searRatio = Math.max(0, Math.min(1, sear / 1.55));
+      const sg = new Graphics();
+      sg.roundRect(barX, barY, barW, 6, 3)
+        .fill({ color: 0x261409, alpha: 0.85 })
+        .stroke({ color: 0x7c5432, width: 1 });
+      // Golden sweet zone band (`0.45..1.15` / `1.55`)
+      sg.rect(barX + barW * (0.45 / 1.55), barY + 1, barW * (0.7 / 1.55), 4).fill({
+        color: 0xf5c542,
+        alpha: 0.35,
+      });
+      sg.roundRect(barX + 1, barY + 1, Math.max(3, (barW - 2) * searRatio), 4, 2).fill({
+        color: isSmokeWarn ? 0xef4444 : isGoldenSear ? 0xfacc15 : 0xf4a261,
+      });
+      bay.addChild(sg);
+    }
+
     let swipeStartY: number | null = null;
+    let lastCarveY: number | null = null;
     let swiped = false;
     const fireCarve = (strokes: number) => {
       this.knifeSlashTimer = 0.24;
@@ -674,13 +759,14 @@ export class ApplianceBayView {
 
     bay.on('pointerdown', (ev) => {
       swipeStartY = ev.global.y;
+      lastCarveY = ev.global.y;
       swiped = false;
     });
     bay.on('pointermove', (ev) => {
-      if (swipeStartY === null || swiped) return;
-      if (ev.global.y - swipeStartY >= 24) {
+      if (lastCarveY === null) return;
+      if (ev.global.y - lastCarveY >= 28) {
         swiped = true;
-        swipeStartY = null;
+        lastCarveY = ev.global.y;
         fireCarve(2);
       }
     });
@@ -689,6 +775,12 @@ export class ApplianceBayView {
         fireCarve(1);
       }
       swipeStartY = null;
+      lastCarveY = null;
+      swiped = false;
+    });
+    bay.on('pointerupoutside', () => {
+      swipeStartY = null;
+      lastCarveY = null;
       swiped = false;
     });
 
@@ -716,6 +808,52 @@ export class ApplianceBayView {
 
     const wrap = this.createBaySpringWrap(bay, 1, r.w);
 
+    // V8 L1.3: On 1-1 (before Fryer unlocks), Bay 2 is an ACTIVE photographed Fresh Prep Cutting Board (`st_chop`)!
+    if (!isUnlocked) {
+      const chopTex = this.atlases.getCraftSprite('st_chop');
+      if (chopTex) {
+        const sp = new Sprite(chopTex);
+        sp.anchor.set(0.5, 0.88);
+        const w = 162;
+        sp.width = w;
+        sp.height = Math.round((w * chopTex.height) / Math.max(1, chopTex.width));
+        sp.position.set(0, -10);
+        wrap.addChild(sp);
+      }
+      const pTex = this.atlases.getCraftSprite('food_pickle');
+      if (pTex) {
+        const psp = new Sprite(pTex);
+        psp.anchor.set(0.5);
+        psp.width = 52;
+        psp.height = 44;
+        psp.position.set(28, -56);
+        wrap.addChild(psp);
+      }
+      const neededChops = Math.max(1, Math.min(3, this.mods.toppingTapsNeeded));
+      const pickleEmpty = state.workbench.trays.pickle <= 0;
+      const chopTag = this.createKraftHangtag(
+        state.prepChopCount > 0
+          ? `连切 ${state.prepChopCount}/${neededChops}!`
+          : pickleEmpty
+            ? '切黄瓜!'
+            : '鲜切备菜',
+        92,
+        36,
+        state.prepChopCount > 0 || pickleEmpty ? 'gold' : 'normal',
+        0.03,
+      );
+      chopTag.position.set(r.w / 2, 232);
+      bay.addChild(chopTag);
+
+      bay.on('pointerdown', () => {
+        this.triggerBaySpring(1, false);
+        if (this.callbacks.onChopPrep) this.callbacks.onChopPrep();
+        else this.callbacks.onTapFryer(false);
+      });
+      this.baysLayer.addChild(bay);
+      return;
+    }
+
     const fryerTex = this.atlases.getCraftSprite(this.mods.frySlots >= 2 ? 'st_fryer_lv2' : 'st_fryer');
     if (fryerTex) {
       const sp = new Sprite(fryerTex);
@@ -724,28 +862,18 @@ export class ApplianceBayView {
       sp.width = w;
       sp.height = Math.round((w * fryerTex.height) / Math.max(1, fryerTex.width));
       sp.position.set(0, isReady ? -8 : 4);
-      if (!isUnlocked) {
-        sp.tint = 0x8b7968;
-        sp.alpha = 0.7;
-      }
       wrap.addChild(sp);
     }
 
-    if (isUnlocked) {
-      // Antique-brass recessed gauge ONLY on active/unlocked fryer
-      this.drawIntegratedBrassDial(
-        wrap,
-        46,
-        -34,
-        36,
-        this.computeNeedleDeg(fryer),
-        Boolean(isCooking || isReady || isWarn),
-      );
-    } else {
-      const standbyTag = this.createKraftHangtag('待解锁 1-2', 88, 34, 'muted', 0.03);
-      standbyTag.position.set(r.w / 2, 232);
-      bay.addChild(standbyTag);
-    }
+    // Antique-brass recessed gauge on active/unlocked fryer
+    this.drawIntegratedBrassDial(
+      wrap,
+      46,
+      -34,
+      36,
+      this.computeNeedleDeg(fryer),
+      Boolean(isCooking || isReady || isWarn),
+    );
 
     if (isBurning) {
       const fg = new Graphics();

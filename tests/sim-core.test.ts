@@ -267,15 +267,26 @@ describe('Sim Core — 1-1 Full Gameplay Loop, Fire/Extinguisher & Anti-Deadlock
       // Simulate 40s of active play (covers full gimmick cycles for truck split, pirate tilt, lava, bridges!)
       for (let step = 0; step < 400; step++) {
         sim.tick(0.1);
-        // Bot serves any waiting classic/custom wraps using available trays
+        // Bot serves any waiting classic/custom wraps using available trays & wakes sleeping Old Man
         if (step % 10 === 0) {
+          if (sim.state.oldManSleeping) {
+            sim.dispatch({ type: 'WAKE_OLDMAN' });
+          }
           for (const c of sim.state.customers) {
             if (!c || c.phase !== 'WAITING') continue;
             const wrapOrd = c.items.find((it) => it.kind === 'wrap' && !it.fulfilled);
             if (wrapOrd && !wrapOrd.requiresGrill && sim.state.workbench.trays.meat > 0) {
-              sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'tortilla' });
+              sim.dispatch({ type: 'WB_TAP_MAT' });
               sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+              if (wrapOrd.modifiers.includes('MOD_DOUBLE_MEAT')) {
+                sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+              }
               if ((wrapOrd.requiredBitmask & WrapBit.PICKLE) !== 0 && !wrapOrd.modifiers.includes('MOD_NO_PICKLE')) {
+                if (sim.state.workbench.trays.pickle <= 0) {
+                  sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+                  sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+                  sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+                }
                 sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
               }
               if ((wrapOrd.requiredBitmask & WrapBit.MAYO) !== 0 && !wrapOrd.modifiers.includes('MOD_NO_SAUCE')) {
@@ -468,12 +479,12 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     });
     for (let i = 0; i < 35; i++) sim.tick(0.1);
 
-    // Feed mistake wrap to peeking Old Man -> 10.0s whirlwind!
+    // Feed mistake wrap to peeking Old Man -> 12.0s whirlwind!
     sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
     expect(sim.state.workbench.activeWrap).toBeNull();
-    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(12.0);
 
     // Trigger 100% Hearth Fever via Golden Sizzle boost at hearthHeat = 85 -> 10s Fever + auto-tortilla + coin auto-sweep!
     const fryer = Array.from(sim.state.stations.values()).find((s) => s.type === 'FRYER')!;
@@ -765,7 +776,7 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(['IDLE', 'PROCESSING', 'READY']).toContain(resolved.state);
   });
 
-  it('enforces V7 mobile 1-tap auto-flatbread on bowl tap, Z-sauce drizzle, 1-step roll+sleeve & Old Man 10s whirlwind buff', () => {
+  it('enforces V8 Lv0 active flatbread slap gate, Z-sauce drizzle, 1-step roll+sleeve & Old Man 12s whirlwind buff', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -775,19 +786,24 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     for (let i = 0; i < 40; i++) sim.tick(0.1);
     sim.drainEvents();
 
-    // V7 Mobile Ergonomics: tapping meat bowl on an empty mat auto-lays flatbread AND adds meat in 1 tap!
+    // V8 L1.1 Active Flatbread Slap Gate: at Lv0 (!autoTortilla), tapping meat bowl on an empty mat does NOT auto-lay!
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+
+    // Tapping mat slaps flatbread -> tapping meat bowl adds meat cleanly!
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     expect(sim.state.workbench.activeWrap).not.toBeNull();
     expect(sim.state.workbench.activeWrap!.tortillaLaid).toBe(true);
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) !== 0).toBe(true);
 
-    // Z-drizzle mayo -> feed mistake wrap to Old Man -> 10.0s whirlwind!
+    // Z-drizzle mayo -> feed mistake wrap to Old Man -> 12.0s whirlwind!
     sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
 
     sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
     expect(sim.state.workbench.activeWrap).toBeNull();
-    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(12.0);
 
     // Now make classic wrap -> 1-step upward swipe rolls & sleeves -> 1-tap auto-serve!
     sim.dispatch({ type: 'WB_TAP_MAT' });
@@ -1134,11 +1150,12 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     expect(sim.state.stations.get(fryerKey)?.onFire).toBe(false);
     expect(sim.state.stations.get(fryerKey)?.state).toBe('IDLE');
 
-    // 3. Bay 3 Panini Press: tapping Bay 3 with an unrolled wrap auto-rolls, loads press, then golden pops +35%!
+    // 3. Bay 3 Panini Press: slap pita + add meat -> tapping Bay 3 auto-rolls, loads press, then golden pops +35%!
     const grill = Array.from(sim.state.stations.values()).find((s) => s.type === 'GRILL')!;
     const grillKey = grill.key;
     grill.state = 'IDLE';
     grill.item = null;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     sim.dispatch({ type: 'BAY_TAP_GRILL' });
     expect(sim.state.workbench.activeWrap).toBeNull();
@@ -1185,7 +1202,7 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
     }
   });
 
-  it('V7.6: flags mismatched wraps immediately for Old Man disposal and refills + drizzles empty sauce in 1 tap', () => {
+  it('V7.6/V8: flags mismatched wraps immediately for Old Man disposal and requires 2-pump refill on empty sauce at Lv0', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -1213,14 +1230,18 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
       }
     }
 
-    // Adding meat -> valid exact match (NOT mismatched)
+    // Slap flatbread + add meat -> valid exact match (NOT mismatched)
+    sim.dispatch({ type: 'WB_TAP_MAT' });
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
     expect(isWrapMismatchedForAllCustomers(sim.state.customers, sim.state.workbench.activeWrap)).toBe(
       false,
     );
 
-    // Empty mayo bottle (`trays.mayo = 0`) -> 1 single WB_DRIZZLE_SAUCE BOTH refills bottle (10 -> 9) AND drizzles mayo onto wrap!
+    // V8 L1.3 Empty mayo bottle (`trays.mayo = 0`) at Lv0 -> 1st pump shakes (1/2), 2nd pump refills (10 -> 9) AND drizzles mayo!
     sim.state.workbench.trays.mayo = 0;
+    sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
+    expect(sim.state.workbench.trays.mayo).toBe(0);
+    expect(sim.state.saucePumpCount).toBe(1);
     sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
     expect(sim.state.workbench.trays.mayo).toBe(9);
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
@@ -1235,9 +1256,312 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
       true,
     );
 
-    // Feeding mismatched wrap to Old Man clears activeWrap & grants 10s whirlwind speed buff!
+    // Feeding mismatched wrap to Old Man clears activeWrap & grants 12s whirlwind speed buff!
     sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
     expect(sim.state.workbench.activeWrap).toBeNull();
-    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(10.0);
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(12.0);
+  });
+});
+
+describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 Triage/Gambit, L4 3-Act Rush & Coop Sync)', () => {
+  it('L1.1 Active Flatbread Gate, 8-stack paddle replenishment, and UPG_WRAP_01 auto-tortilla restoration', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 801,
+    });
+    sim.state.countdownTimer = 0;
+    expect(sim.state.workbench.trays.tortilla).toBe(8);
+
+    // Lv0 blocks auto-lay when tapping filled bowl on empty mat
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(sim.state.workbench.activeWrap).toBeNull();
+
+    // Drain 8-stack to 0 then tap mat -> refills +8 and consumes 1 -> 7 left + activeWrap laid!
+    sim.state.workbench.trays.tortilla = 0;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    expect(sim.state.workbench.trays.tortilla).toBe(7);
+    expect(sim.state.workbench.activeWrap).not.toBeNull();
+
+    // With UPG_WRAP_01 (autoTortilla), tapping meat bowl on an empty mat DOES auto-lay flatbread!
+    const { catalog: cat2, store: store2 } = makeFreshSave(['UPG_WRAP_01']);
+    const simAuto = new StageSimulation(cat2, store2.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 802,
+    });
+    expect(simAuto.mods.autoTortilla).toBe(true);
+    simAuto.state.workbench.activeWrap = null;
+    simAuto.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    expect(simAuto.state.workbench.activeWrap).not.toBeNull();
+    expect((simAuto.state.workbench.activeWrap!.bitmask & WrapBit.MEAT_1X) !== 0).toBe(true);
+  });
+
+  it('L1.2 Charcoal Spit Golden Sear window awards fresh golden meat, then resets to pale meat until re-seared', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 803,
+    });
+    sim.state.countdownTimer = 0;
+    const spit = Array.from(sim.state.stations.values()).find((s) => s.type === 'SPIT')!;
+    expect(spit.spitSearProgress).toBeGreaterThanOrEqual(0.45);
+
+    // 1. Pre-heated Golden Sear carve -> yields golden fresh meat (`freshTrays.meat > 0`) & resets sear to 0.05!
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.dispatch({ type: 'BAY_CARVE_SPIT', strokes: 2 });
+    expect(sim.state.workbench.trays.meat).toBeGreaterThanOrEqual(3);
+    expect(sim.state.workbench.freshTrays.meat).toBeGreaterThanOrEqual(3);
+    expect(spit.spitSearProgress).toBeCloseTo(0.05, 2);
+
+    // 2. Carving immediately again while pale (< 0.45) -> yields standard meat (`freshTrays.meat === 0`)!
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.dispatch({ type: 'BAY_CARVE_SPIT', strokes: 2 });
+    expect(sim.state.workbench.trays.meat).toBeGreaterThanOrEqual(3);
+    expect(sim.state.workbench.freshTrays.meat).toBe(0);
+
+    // 3. Wait 3.0s for charcoal sear to reach Golden Window (>= 0.45) -> carving awards Golden Fresh meat again!
+    sim.state.oldManSleeping = true; // isolate player carve from Old Man
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    expect(spit.spitSearProgress!).toBeGreaterThanOrEqual(0.45);
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    sim.dispatch({ type: 'BAY_CARVE_SPIT', strokes: 2 });
+    expect(sim.state.workbench.freshTrays.meat).toBeGreaterThanOrEqual(3);
+  });
+
+  it('L1.3 3-Chop tactile prep (1/3 -> 2/3 -> 3/3) & UPG_TOP_01 / UPG_TOP_02 reduction ladder', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 804,
+    });
+    sim.state.countdownTimer = 0;
+    sim.state.workbench.trays.pickle = 0;
+    sim.state.workbench.freshTrays.pickle = 0;
+
+    // Lv0 requires 3 chops via empty bowl or Bay 2 Cutting Board (`BAY_CHOP_PREP`)
+    sim.dispatch({ type: 'BAY_CHOP_PREP', tray: 'pickle' });
+    expect(sim.state.prepChopCount).toBe(1);
+    expect(sim.state.workbench.trays.pickle).toBe(0);
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+    expect(sim.state.prepChopCount).toBe(2);
+    expect(sim.state.workbench.trays.pickle).toBe(0);
+    sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+    expect(sim.state.prepChopCount).toBe(0);
+    expect(sim.state.workbench.trays.pickle).toBe(6);
+    expect(sim.state.workbench.freshTrays.pickle).toBe(4);
+
+    // UPG_TOP_01 reduces chops to 2; UPG_TOP_02 reduces chops & sauce pumps to 1!
+    const { catalog: c1, store: s1 } = makeFreshSave(['UPG_TOP_01']);
+    const simLv1 = new StageSimulation(c1, s1.getState(), { mode: 'campaign', levelId: '1-1', seed: 805 });
+    expect(simLv1.mods.toppingTapsNeeded).toBe(2);
+
+    const { catalog: c2, store: s2 } = makeFreshSave(['UPG_TOP_01', 'UPG_TOP_02']);
+    const simLv2 = new StageSimulation(c2, s2.getState(), { mode: 'campaign', levelId: '1-1', seed: 806 });
+    expect(simLv2.mods.toppingTapsNeeded).toBe(1);
+    simLv2.state.workbench.trays.pickle = 0;
+    simLv2.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
+    expect(simLv2.state.workbench.trays.pickle).toBe(6);
+  });
+
+  it('L2 Drowsy Red-Fez Old Man falls asleep after 14s, pauses auto-work, wakes on WAKE_OLDMAN or snack feed', () => {
+    const { catalog, store } = makeFreshSave();
+    const sim = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 807,
+    });
+    sim.state.countdownTimer = 0;
+    expect(sim.state.oldManAwakeTimer).toBe(14.0);
+    expect(sim.state.oldManSleeping).toBe(false);
+
+    // Tick 14.5s -> Old Man nods off Zzz!
+    for (let i = 0; i < 145; i++) sim.tick(0.1);
+    expect(sim.state.oldManSleeping).toBe(true);
+
+    // While sleeping, draining meat bowl & ticking 6s produces ZERO auto-shave!
+    sim.state.workbench.trays.meat = 0;
+    sim.state.workbench.freshTrays.meat = 0;
+    for (let i = 0; i < 60; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.meat).toBe(0);
+
+    // WAKE_OLDMAN immediately wakes him & restores 14s stamina -> resumes carving!
+    sim.dispatch({ type: 'WAKE_OLDMAN' });
+    expect(sim.state.oldManSleeping).toBe(false);
+    expect(sim.state.oldManAwakeTimer).toBe(14.0);
+    for (let i = 0; i < 30; i++) sim.tick(0.1);
+    expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
+
+    // Feeding a wrap while sleeping ALSO wakes him + grants 12s whirlwind immunity to napping!
+    sim.state.oldManSleeping = true;
+    sim.state.oldManAwakeTimer = 0;
+    sim.dispatch({ type: 'WB_TAP_MAT' });
+    sim.dispatch({ type: 'WB_FEED_WRAP_TO_OLDMAN', slotIndex: -1 });
+    expect(sim.state.oldManSleeping).toBe(false);
+    expect(sim.state.actors.AI_OR_P2.speedBuffTimer).toBe(12.0);
+  });
+
+  it('L3 Early 1-2 custom modifiers, Green-Bar +35% Commuter tip, Combo Coin-Sweep (+10%/+25%) & Thief acceleration', () => {
+    // 1. Level 1-2 generates early micro-modifiers (never MOD_EXTRA_CRISPY since 1-2 has no GRILL!)
+    const { catalog, store } = makeFreshSave();
+    const sim12 = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 808,
+    });
+    sim12.state.countdownTimer = 0;
+    let sawMod = false;
+    let sawInvalidGrillMod = false;
+    for (let cycle = 0; cycle < 35; cycle++) {
+      for (let i = 0; i < sim12.state.customers.length; i++) sim12.state.customers[i] = null;
+      sim12.state.spawnHoldTimer = 0.05;
+      for (let t = 0; t < 8; t++) sim12.tick(0.1);
+      for (const c of sim12.state.customers) {
+        if (!c) continue;
+        for (const it of c.items) {
+          if (it.modifiers.length > 0) sawMod = true;
+          if (it.modifiers.includes('MOD_EXTRA_CRISPY')) sawInvalidGrillMod = true;
+        }
+      }
+    }
+    expect(sawMod).toBe(true);
+    expect(sawInvalidGrillMod).toBe(false);
+
+    // 2. Commuter NPC_CUST_OFFICE Green-Bar (>= 60% patience) pays significantly more than yellow-bar (< 50%)!
+    const simTip = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-2',
+      seed: 809,
+    });
+    simTip.state.countdownTimer = 0;
+    const makeOffice = (slotIndex: number, patienceRatio: number) => ({
+      slotIndex,
+      customerId: 950 + slotIndex,
+      npcId: 'NPC_CUST_OFFICE',
+      nameCn: '赶时间上班族',
+      role: 'customer_impatient',
+      strictAccuracy: false,
+      tipMultiplier: 1.25,
+      phase: 'WAITING' as const,
+      phaseTimer: 0,
+      patience: 30 * patienceRatio,
+      maxPatience: 30,
+      expression: 'CALM' as const,
+      items: [
+        {
+          id: `o_${slotIndex}`,
+          recipeId: 'R01_CLASSIC_WRAP',
+          kind: 'wrap' as const,
+          requiredBitmask: WrapBit.MEAT_1X,
+          requiresGrill: false,
+          modifiers: [],
+          basePrice: 30,
+          maxSpeedTip: 10,
+          fulfilled: false,
+        },
+      ],
+      pendingGold: 0,
+      bonksNeeded: 0,
+      bonksDone: 0,
+      isSultan: false,
+      lateralX: 0.2,
+      exitX: 0.05,
+      basbousaFed: false,
+      patienceFreezeTimer: 0,
+    });
+    simTip.state.workbench.trays.meat = 6;
+    simTip.state.workbench.freshTrays.meat = 0;
+    simTip.state.customers[0] = makeOffice(0, 0.85); // green bar
+    simTip.dispatch({ type: 'WB_TAP_MAT' });
+    simTip.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    simTip.dispatch({ type: 'WB_SWIPE_ROLL' });
+    simTip.dispatch({ type: 'WB_SERVE_WRAP', customerSlot: 0, wrapSource: 'active' });
+    const greenGold = simTip.state.customers[0]!.pendingGold;
+
+    simTip.state.combo = 0;
+    simTip.state.customers[1] = makeOffice(1, 0.35); // yellow bar
+    simTip.dispatch({ type: 'WB_TAP_MAT' });
+    simTip.dispatch({ type: 'WB_TAP_TRAY', tray: 'meat' });
+    simTip.dispatch({ type: 'WB_SWIPE_ROLL' });
+    simTip.dispatch({ type: 'WB_SERVE_WRAP', customerSlot: 1, wrapSource: 'active' });
+    const yellowGold = simTip.state.customers[1]!.pendingGold;
+    expect(greenGold).toBeGreaterThan(yellowGold);
+
+    // 3. Combo Coin-Sweep: 2 piles = +10%, 3 piles = +25% + hearth heat!
+    simTip.state.collectedGold = 0;
+    simTip.state.score = 0;
+    simTip.state.coinPiles = [
+      { id: 10, slotIndex: 0, amount: 50, xRatio: 0.2, age: 0.5 },
+      { id: 11, slotIndex: 1, amount: 50, xRatio: 0.5, age: 0.5 },
+    ];
+    simTip.dispatch({ type: 'UPPER_SWIPE_COINS' });
+    expect(simTip.state.collectedGold).toBe(110); // 100 + 10% = 110!
+
+    simTip.state.collectedGold = 0;
+    simTip.state.score = 0;
+    simTip.state.hearthHeat = 0;
+    simTip.state.coinPiles = [
+      { id: 20, slotIndex: 0, amount: 40, xRatio: 0.2, age: 0.5 },
+      { id: 21, slotIndex: 1, amount: 40, xRatio: 0.5, age: 0.5 },
+      { id: 22, slotIndex: 2, amount: 40, xRatio: 0.8, age: 0.5 },
+    ];
+    simTip.dispatch({ type: 'UPPER_SWIPE_COINS' });
+    expect(simTip.state.collectedGold).toBe(150); // 120 + 25% = 150!
+    expect(simTip.state.hearthHeat).toBe(12);
+  });
+
+  it('L4 Act III Rush Hour activates at >= 75% progress (1.4x heat) and V8 fields round-trip cleanly in 2P Coop snapshots', () => {
+    const { catalog, store } = makeFreshSave();
+    const host = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 810,
+    });
+    host.state.countdownTimer = 0;
+    const dur = host.levelSpec!.duration_sec;
+    expect(host.state.rushHourActive).toBe(false);
+
+    // Jump into Act III (>= 75% elapsed) and tick once -> rushHourActive triggers!
+    host.state.elapsedSec = dur * 0.76;
+    host.state.remainingSec = dur * 0.24;
+    host.tick(0.1);
+    expect(host.state.rushHourActive).toBe(true);
+
+    // Wake Old Man during rush hour -> +6 * 1.4 = +8 hearthHeat (vs +6 normally)!
+    host.state.hearthHeat = 0;
+    host.state.oldManSleeping = true;
+    host.dispatch({ type: 'WAKE_OLDMAN' });
+    expect(host.state.hearthHeat).toBe(8);
+
+    // 2P Coop snapshot round-trip preserves all V8 fields!
+    host.state.oldManSleeping = true;
+    host.state.prepChopCount = 2;
+    host.state.prepTargetTray = 'pickle';
+    host.state.saucePumpCount = 1;
+    host.state.saucePumpTarget = 'mayo';
+    const spit = Array.from(host.state.stations.values()).find((s) => s.type === 'SPIT')!;
+    spit.spitSearProgress = 0.82;
+
+    const snap = host.exportCoopFullSnapshot();
+    const guest = new StageSimulation(catalog, store.getState(), {
+      mode: 'campaign',
+      levelId: '1-1',
+      seed: 811,
+    });
+    guest.applyCoopFullSnapshot(snap);
+    expect(guest.state.oldManSleeping).toBe(true);
+    expect(guest.state.prepChopCount).toBe(2);
+    expect(guest.state.prepTargetTray).toBe('pickle');
+    expect(guest.state.saucePumpCount).toBe(1);
+    expect(guest.state.saucePumpTarget).toBe('mayo');
+    expect(guest.state.rushHourActive).toBe(true);
+    const guestSpit = Array.from(guest.state.stations.values()).find((s) => s.type === 'SPIT')!;
+    expect(guestSpit.spitSearProgress).toBeCloseTo(0.82, 2);
   });
 });

@@ -776,6 +776,13 @@ export function tickStations(
   }
 
   for (const st of state.stations.values()) {
+    // 0. V8 Charcoal Spit Golden Sear Cycle (0..0.45 tender -> 0.45..1.15 golden sear -> 1.15..1.55 smoke warn -> cool reset)
+    if (st.type === 'SPIT' && !st.onFire && st.spitPortions > 0) {
+      const rate = mods.spitAutoLv2 || mods.spitShaveTaps <= 1 ? 0.24 : 0.17;
+      const nextSear = (st.spitSearProgress ?? 0.55) + dt * rate;
+      st.spitSearProgress = nextSear >= 1.55 ? 0.2 : nextSear;
+    }
+
     // 1. Auto-Spit Lv3 (auto-shave when meat tray < 4 & auto-reload empty spit in 2.0s)
     if (st.type === 'SPIT' && mods.spitAutoLv3) {
       if (st.spitPortions <= 0) {
