@@ -728,7 +728,7 @@ export class StageScene {
       drawDashedRect(infoCard, 223, 16, 316, 44, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
     }
     drawCraftIcon(infoCard, 'coin', 240, 38, 20, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 378, 38, 19, CRAFT_PALETTE.terracottaDark);
+    drawCraftIcon(infoCard, 'clock', 370, 38, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
@@ -753,7 +753,7 @@ export class StageScene {
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(394, 38);
+    this.timerText.position.set(385, 38);
 
     this.comboText = new Text({
       text: '',
@@ -765,7 +765,7 @@ export class StageScene {
       },
     });
     this.comboText.anchor.set(1, 0.5);
-    this.comboText.position.set(530, 38);
+    this.comboText.position.set(518, 38);
 
     this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
@@ -1220,10 +1220,6 @@ export class StageScene {
     }
     if (this.scorePopTimer > 0) {
       this.scorePopTimer = Math.max(0, this.scorePopTimer - dt);
-      const p = this.scorePopTimer / 0.22;
-      this.scoreText.scale.set(1 + Math.sin(p * Math.PI) * 0.16);
-    } else {
-      this.scoreText.scale.set(1);
     }
 
     // Subtle crisp tactile micro-thump on fire putout / crispy grill pull
@@ -1243,6 +1239,12 @@ export class StageScene {
       st.mode === 'endless'
         ? `${this.displayedScore} · 心${st.endlessHearts}/${st.endlessMaxHearts}`
         : `${this.displayedScore} / ${starTarget}`;
+    this.scoreText.scale.set(1);
+    fitTextWidth(this.scoreText, 102);
+    if (this.scorePopTimer > 0) {
+      const p = this.scorePopTimer / 0.22;
+      this.scoreText.scale.set(this.scoreText.scale.x * (1 + Math.sin(p * Math.PI) * 0.16));
+    }
 
     const mins = Math.floor(st.remainingSec / 60);
     const secs = Math.floor(st.remainingSec % 60);
@@ -1259,7 +1261,7 @@ export class StageScene {
             ? `高峰!`
             : '';
     if (this.comboText.text) {
-      fitTextWidth(this.comboText, 58);
+      fitTextWidth(this.comboText, 52);
     }
 
     const isCrisisHint =

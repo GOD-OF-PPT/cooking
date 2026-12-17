@@ -41,7 +41,7 @@ const DUTY_CARDS: ReadonlyArray<{
   {
     duty: 'SPIT_POST',
     title: '驻守烤肉柱',
-    desc: '自动削肉补碗，打盹时拍红帽叫醒',
+    desc: '自动削肉补碗\n打盹时拍红帽叫醒',
     tag: '每22s打盹 · 拍醒复工',
     propSprite: 'st_spit',
     unlockTag: '1-1 开放',
@@ -461,6 +461,7 @@ export class PreShiftBoardModal {
         },
       });
       descTxt.position.set(98, 58);
+      fitTextWidth(descTxt, dCardW - 118);
       card.addChild(descTxt);
 
       const tagTxt = new Text({

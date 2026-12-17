@@ -1,5 +1,5 @@
 // Auto-updating Service Worker for 《老板来一卷》 (V8.2 Browser Playtest UX & Visual Polish)
-const CACHE_NAME = 'boss-one-wrap-pwa-v8-2';
+const CACHE_NAME = 'boss-one-wrap-pwa-v8-2-1';
 const CORE_ICONS = [
   '/favicon.svg?v=451fa95f',
   '/favicon.ico?v=451fa95f',
