@@ -1,5 +1,5 @@
-// Auto-updating Service Worker for 《老板来一卷》 (V8.1 Empty Mat WYSIWYG Fix)
-const CACHE_NAME = 'boss-one-wrap-pwa-v8-1';
+// Auto-updating Service Worker for 《老板来一卷》 (V8.2 Browser Playtest UX & Visual Polish)
+const CACHE_NAME = 'boss-one-wrap-pwa-v8-2';
 const CORE_ICONS = [
   '/favicon.svg?v=451fa95f',
   '/favicon.ico?v=451fa95f',
@@ -57,21 +57,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for versioned icons and static bundles
+  // Stale-while-revalidate strictly scoped to CURRENT CACHE_NAME (never return stale sprites from older cache buckets!)
   if (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/assets/')) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const networkPromise = fetch(req)
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => undefined);
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
-      })
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkPromise = fetch(req)
+            .then((res) => {
+              if (res && res.ok) {
+                cache.put(req, res.clone()).catch(() => undefined);
+              }
+              return res;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
     );
   }
 });

@@ -20,7 +20,7 @@ export function computeUpgradeModifiers(
     wrapAutoRoll: false,
     wrapSemiPackage: false,
     wrapAutoPackage: false,
-    toppingTapsNeeded: 3,
+    toppingTapsNeeded: 2,
     pomegranateUnlocked: levelChapter >= 2,
     pomegranateInfinite: false,
     customModifiersUnlocked: levelChapter >= 3,
@@ -72,8 +72,8 @@ export function computeUpgradeModifiers(
     mods.wrapAutoPackage = true;
   }
 
-  // UPG_TOPPING: V8 tactile prep ladder (Lv0 = 3 chops / 2 sauce pumps -> Lv1 = 2 chops -> Lv2 = 1-tap instant!)
-  if (owned.has('UPG_TOP_01')) mods.toppingTapsNeeded = 2;
+  // UPG_TOPPING: V8.2 smooth tactile prep ladder (Lv0 = 2 bowl taps / 1 Bay-2 chop -> Lv1/Lv2 = 1-tap instant!)
+  if (owned.has('UPG_TOP_01')) mods.toppingTapsNeeded = 1;
   if (owned.has('UPG_TOP_02')) mods.toppingTapsNeeded = 1;
   if (toggleOn('UPG_TOP_03')) mods.pomegranateUnlocked = true;
   if (owned.has('UPG_TOP_04')) {

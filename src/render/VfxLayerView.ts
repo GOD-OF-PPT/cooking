@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { StageState } from '@sim/types';
-import { CRAFT_FONT, CRAFT_PALETTE, drawBrassBrad, drawDashedRect } from '@ui/CraftComponents';
+import { CRAFT_FONT, CRAFT_PALETTE, drawBrassBrad, drawDashedRect, fitTextWidth } from '@ui/CraftComponents';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './ViewportScaler';
 
 interface FloatingLabel {
@@ -9,6 +9,7 @@ interface FloatingLabel {
   age: number;
   lifetime: number;
   popDur: number;
+  baseScale: number;
 }
 
 interface BurstParticle {
@@ -184,17 +185,43 @@ export class VfxLayerView {
       text: message,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 22,
+        fontSize: 21,
         fontWeight: '900',
         fill: color,
-        stroke: { color: 0x231710, width: 4.5 },
+        stroke: { color: 0x1a0e07, width: 5.5 },
+        dropShadow: {
+          color: 0x0e0704,
+          alpha: 0.72,
+          blur: 2,
+          distance: 2,
+          angle: Math.PI / 2,
+        },
       },
     });
     t.anchor.set(0.5);
-    t.position.set(Math.max(120, Math.min(DESIGN_WIDTH - 120, x)), y);
-    t.scale.set(0.65);
+    // Cap wide callouts and dynamically clamp X by actual measured half-width so text NEVER clips off screen edges!
+    fitTextWidth(t, DESIGN_WIDTH - 48);
+    const halfW = (t.width * t.scale.x) / 2 + 18;
+    const clampedX = Math.max(halfW, Math.min(DESIGN_WIDTH - halfW, x));
+
+    // De-collide vertically with any recent overlapping floating label so two callouts NEVER merge into garbled text!
+    let finalY = Math.max(96, Math.min(DESIGN_HEIGHT - 44, y));
+    for (const existing of this.labels) {
+      if (
+        existing.age < 0.55 &&
+        Math.abs(existing.text.x - clampedX) < 210 &&
+        Math.abs(existing.text.y - finalY) < 32
+      ) {
+        finalY = Math.max(96, existing.text.y - 34);
+        existing.age = Math.max(existing.age, existing.lifetime * 0.52);
+      }
+    }
+
+    const baseScale = t.scale.x;
+    t.position.set(clampedX, finalY);
+    t.scale.set(baseScale * 0.7);
     this.textLayer.addChild(t);
-    this.labels.push({ text: t, vy: -54, age: 0, lifetime: 1.15, popDur: 0.16 });
+    this.labels.push({ text: t, vy: -52, age: 0, lifetime: 1.05, popDur: 0.16, baseScale });
   }
 
   /** Tactile 4-point felt star + warm crumb burst! */
@@ -352,9 +379,9 @@ export class VfxLayerView {
       if (item.age < item.popDur) {
         const p = item.age / item.popDur;
         const sc = 0.65 + Math.sin(p * Math.PI * 0.65) * 0.48;
-        item.text.scale.set(sc);
+        item.text.scale.set(item.baseScale * sc);
       } else {
-        item.text.scale.set(1);
+        item.text.scale.set(item.baseScale);
       }
       const fadeStart = item.lifetime * 0.58;
       item.text.alpha =

@@ -1,4 +1,4 @@
-import { Assets, Spritesheet, Texture } from 'pixi.js';
+import { Assets, Spritesheet, Texture, type SpritesheetData } from 'pixi.js';
 import { BOOT_ATLASES, type GameCatalog } from '@data/loader';
 import type { AtlasName, TextureAssetEntry } from '@data/types';
 import type { PlatformAdapter } from '@platform/PlatformAdapter';
@@ -57,10 +57,23 @@ export class AtlasRegistry {
         this.heroTexture = tex;
         bump('已载入定格毛毡主视觉');
       }),
-      Assets.load<Spritesheet>(this.platform.resolveCraftUrl('craft_sprites.json')).then((sheet) => {
-        this.craftSheet = sheet;
+      (async () => {
+        const jsonUrl = this.platform.resolveCraftUrl('craft_sprites.json');
+        const imgUrl = this.platform.resolveCraftUrl('craft_sprites.webp');
+        if (typeof fetch === 'function' && jsonUrl.includes('?v=')) {
+          // Cache-busted Web load: explicitly fetch versioned JSON & WebP texture so PixiJS never resolves stale unversioned image paths!
+          const [tex, data] = await Promise.all([
+            Assets.load<Texture>(imgUrl),
+            fetch(jsonUrl, { cache: 'no-cache' }).then((r) => r.json() as Promise<SpritesheetData>),
+          ]);
+          const sheet = new Spritesheet(tex, data);
+          await sheet.parse();
+          this.craftSheet = sheet;
+        } else {
+          this.craftSheet = await Assets.load<Spritesheet>(jsonUrl);
+        }
         bump('已载入毛毡黏土手作精灵图集');
-      }),
+      })(),
       ...bgKeys.map((bgKey) =>
         Assets.load<Texture>(this.platform.resolveCraftUrl(`${bgKey}.webp`)).then((tex) => {
           this.craftBackdrops.set(bgKey, tex);

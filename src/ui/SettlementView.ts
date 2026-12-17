@@ -396,7 +396,9 @@ export class SettlementView {
     this.panel.addChild(primaryBtn);
 
     const secGap = 14;
-    const secW = Math.floor((primaryW - secGap * 2) / 3);
+    const isPrimaryReplay = !(nextLevel && outcome.stars >= 1);
+    const secCount = isPrimaryReplay ? 2 : 3;
+    const secW = Math.floor((primaryW - secGap * (secCount - 1)) / secCount);
     const secY = 982;
 
     const shopBtn = createCraftButton({
@@ -427,19 +429,21 @@ export class SettlementView {
     }
     this.panel.addChild(shopBtn);
 
-    const replayBtn = createCraftButton({
-      label: '重玩本关',
-      width: secW,
-      height: 68,
-      variant: 'linen',
-      fontSize: 21,
-      onTap: () => {
-        this.audio.playSfx('SFX_UI_PATCH_TAP');
-        this.cfg.onReplay();
-      },
-    });
-    replayBtn.position.set(30 + secW + secGap, secY);
-    this.panel.addChild(replayBtn);
+    if (!isPrimaryReplay) {
+      const replayBtn = createCraftButton({
+        label: '重玩本关',
+        width: secW,
+        height: 68,
+        variant: 'linen',
+        fontSize: 21,
+        onTap: () => {
+          this.audio.playSfx('SFX_UI_PATCH_TAP');
+          this.cfg.onReplay();
+        },
+      });
+      replayBtn.position.set(30 + secW + secGap, secY);
+      this.panel.addChild(replayBtn);
+    }
 
     const homeBtn = createCraftButton({
       label: '返回店面',
@@ -452,7 +456,7 @@ export class SettlementView {
         this.cfg.onExitToHome();
       },
     });
-    homeBtn.position.set(30 + (secW + secGap) * 2, secY);
+    homeBtn.position.set(30 + (secW + secGap) * (secCount - 1), secY);
     this.panel.addChild(homeBtn);
   }
 

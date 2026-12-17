@@ -544,7 +544,7 @@ export class StageSimulation {
       priorityRestockTimer: 0,
       brigadeHustleTimer: 0,
       oldManDuty: defaultDuty,
-      oldManAwakeTimer: this.mods.oldManTrained ? 26.0 : 14.0,
+      oldManAwakeTimer: this.mods.oldManTrained ? 36.0 : 22.0,
       oldManSleeping: false,
       prepChopCount: 0,
       prepTargetTray: null,
@@ -1758,7 +1758,7 @@ export class StageSimulation {
     const st = this.state;
     if (!st.oldManSleeping) return;
     st.oldManSleeping = false;
-    st.oldManAwakeTimer = this.mods.oldManTrained ? 26.0 : 14.0;
+    st.oldManAwakeTimer = this.mods.oldManTrained ? 36.0 : 22.0;
     this.addHearthHeat(6);
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_BONK_COMIC' });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'medium' });
@@ -1796,7 +1796,7 @@ export class StageSimulation {
       }
     }
 
-    const needed = Math.max(1, Math.min(3, this.mods.toppingTapsNeeded));
+    const needed = fromBay2 ? 1 : Math.max(1, Math.min(2, this.mods.toppingTapsNeeded));
     if (this.state.prepTargetTray !== tray) {
       this.state.prepTargetTray = tray;
       this.state.prepChopCount = 0;
@@ -2840,25 +2840,6 @@ export class StageSimulation {
         return;
       }
       if (isSauceTray) {
-        const neededPumps = this.mods.toppingTapsNeeded <= 1 ? 1 : 2;
-        if (this.state.saucePumpTarget !== tray) {
-          this.state.saucePumpTarget = tray;
-          this.state.saucePumpCount = 0;
-        }
-        this.state.saucePumpCount += 1;
-        if (this.state.saucePumpCount < neededPumps) {
-          this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_TOGGLE' });
-          this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
-          this.eventQueue.push({
-            type: 'FLOATING_TEXT',
-            zone: 'lower',
-            x: 375,
-            y: 830,
-            text: `咕噜! 摇瓶补酱 ${this.state.saucePumpCount}/${neededPumps} (再点补满)`,
-            color: 0xfef08a,
-          });
-          return;
-        }
         this.state.saucePumpCount = 0;
         this.state.saucePumpTarget = null;
         const refillAmt = 10;
@@ -2917,7 +2898,18 @@ export class StageSimulation {
     if (!wrap || wrap.rolled) return;
 
     const res = addIngredientToWrap(wrap, bit);
-    if (!res.changed) return;
+    if (!res.changed) {
+      this.eventQueue.push({ type: 'SFX', cue: 'SFX_UI_CLICK' });
+      this.eventQueue.push({
+        type: 'FLOATING_TEXT',
+        zone: 'lower',
+        x: 375,
+        y: 1020,
+        text: '已加过该配料 · 上滑或点饼卷起!',
+        color: 0xfef08a,
+      });
+      return;
+    }
 
     if (!isInfiniteSauce) {
       trays[tray] = Math.max(0, trays[tray] - 1);
@@ -2956,13 +2948,14 @@ export class StageSimulation {
     });
   }
 
-  /** V5.1 Step 17: 1 upward swipe smoothly rolls AND tucks into the red-white striped paper sleeve in ONE gesture! */
+  /** V5.1/V8.2: 1 upward swipe (or tap) smoothly rolls AND tucks into the red-white striped paper sleeve in ONE gesture! */
   private handleWorkbenchSwipeRoll(): void {
     const wrap = this.state.workbench.activeWrap;
     if (!wrap || !wrap.tortillaLaid || wrap.rolled) return;
     wrap.rolled = true;
     wrap.packaged = true;
     wrap.rollAnimTimer = 0.16;
+    this.addHearthHeat(2);
     this.eventQueue.push({ type: 'SFX', cue: 'SFX_WRAP_ROLL_SWOOSH' });
     this.eventQueue.push({ type: 'HAPTIC', kind: 'light' });
   }

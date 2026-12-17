@@ -41,8 +41,8 @@ const DUTY_CARDS: ReadonlyArray<{
   {
     duty: 'SPIT_POST',
     title: '驻守烤肉柱',
-    desc: '驻守削肉换柱（打盹时记得拍醒!）',
-    tag: '每14s打盹·拍醒复工',
+    desc: '自动削肉补碗，打盹时拍红帽叫醒',
+    tag: '每22s打盹 · 拍醒复工',
     propSprite: 'st_spit',
     unlockTag: '1-1 开放',
   },
@@ -296,26 +296,26 @@ export class PreShiftBoardModal {
 
     const activeTipLine =
       !hasFryer && !hasGrillOrDrink
-        ? '• 本关开放核心烤肉柱与卷饼台：轻点粗陶碗加料、挤白蒜酱、上滑卷起出餐并点击窗台收金币！\n' +
-          '• 红帽老头已就位烤肉柱自动削肉补碗（1-2 起逐步解锁炸锅、饮品、压烤与防盗工位）'
-        : '• 中区已解锁厨具由你亲手直操：下滑削肉、提篮炸薯、压烤掀盖、接满冰饮！\n' +
-          '• 红帽老头驻守你选中的 1 台工位（局内点老头可随时切换至已解锁工位）';
+        ? '① 拍饼抓料挤酱，上滑或轻点卷起后直飞出餐；\n' +
+          '② 点收或横划窗台连收金币（2堆+10% / 3堆+25%）；\n' +
+          '③ 红帽老头驻守肉柱，打盹时轻拍红帽即可复工！'
+        : '① 中区已解锁厨具直触操作：划刀削肉、提篮炸薯、压烤掀盖；\n' +
+          '② 点收或横划连收金币，做错废饼可喂老头换12s旋风！';
 
     const forecastTxt = new Text({
-      text: `${tm.detail}\n${starLine}\n${activeTipLine}`,
+      text: `${starLine}\n${activeTipLine}`,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
-        lineHeight: 24,
-        fontWeight: '700',
+        fontSize: 16,
+        lineHeight: 26,
+        fontWeight: '800',
         fill: CRAFT_PALETTE.espresso,
         wordWrap: true,
         wordWrapWidth: clipW - 52,
-        breakWords: true,
       },
     });
     forecastTxt.position.set(clipX + 26, clipY + 114);
-    if (forecastTxt.height > 136) forecastTxt.scale.set(136 / forecastTxt.height);
+    if (forecastTxt.height > 138) forecastTxt.scale.set(138 / forecastTxt.height);
     panel.addChild(forecastTxt);
 
     // 5. Red-Fez Old Man 4-Post Single-Bay Assignment (`Y: 404..768`, crisp 2×2 grid!)
@@ -416,9 +416,9 @@ export class PreShiftBoardModal {
       if (isSelected && oldManTex) {
         const omMini = new Sprite(oldManTex);
         omMini.anchor.set(0.5);
-        omMini.width = 40;
-        omMini.height = 40;
-        omMini.position.set(70, dCardH - 36);
+        omMini.width = 36;
+        omMini.height = 36;
+        omMini.position.set(66, dCardH - 42);
         card.addChild(omMini);
       }
 
@@ -458,7 +458,6 @@ export class PreShiftBoardModal {
           fill: !isAvail ? 0x6b5d4e : CRAFT_PALETTE.espresso,
           wordWrap: true,
           wordWrapWidth: dCardW - 114,
-          breakWords: true,
         },
       });
       descTxt.position.set(98, 58);

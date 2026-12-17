@@ -449,7 +449,7 @@ export class ApplianceBayView {
       text: label,
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: urgent === 'muted' ? 13 : 15,
+        fontSize: urgent === 'muted' ? 13 : 14.5,
         fontWeight: '900',
         fill:
           urgent === 'crimson'
@@ -460,8 +460,9 @@ export class ApplianceBayView {
       },
     });
     txt.anchor.set(0.5);
-    txt.position.set(4, 0);
-    fitTextWidth(txt, w - 22);
+    // Offset neatly right of the left-side brass eyelet grommet on `ui_tag_refill`!
+    txt.position.set(Math.round(w * 0.09), 0);
+    fitTextWidth(txt, Math.round(w * 0.68));
     tag.addChild(txt);
     return tag;
   }
@@ -623,13 +624,15 @@ export class ApplianceBayView {
         ? isSleeping
           ? '喂饼惊醒!'
           : '松手喂我!'
-        : wantsSnack
-          ? '喂我吃!'
-          : isSleeping
-            ? '睡着·拍醒!'
-            : isBuffed
-              ? '旋风12s!'
-              : '驻守',
+        : wantsSnack && isSleeping
+          ? '喂饼惊醒!'
+          : wantsSnack
+            ? '喂我吃!'
+            : isSleeping
+              ? '睡着·拍醒!'
+              : isBuffed
+                ? '旋风12s!'
+                : '驻守',
       style: {
         fontFamily: CRAFT_FONT,
         fontSize: wantsSnack || isSleeping ? 14 : 16,
@@ -716,13 +719,13 @@ export class ApplianceBayView {
           ? '金层可削!'
           : meatEmpty
             ? '削嫩肉'
-            : '炙烤升温…';
+            : '炙烤中';
     const tagUrgent: 'normal' | 'gold' | 'crimson' = isEmpty || isSmokeWarn
       ? 'crimson'
       : isGoldenSear || meatEmpty
         ? 'gold'
         : 'normal';
-    const tag = this.createKraftHangtag(tagLabel, 90, 36, tagUrgent, -0.04);
+    const tag = this.createKraftHangtag(tagLabel, 96, 36, tagUrgent, -0.04);
     tag.position.set(r.w / 2, 228);
     bay.addChild(tag);
 
@@ -829,17 +832,12 @@ export class ApplianceBayView {
         psp.position.set(28, -56);
         wrap.addChild(psp);
       }
-      const neededChops = Math.max(1, Math.min(3, this.mods.toppingTapsNeeded));
       const pickleEmpty = state.workbench.trays.pickle <= 0;
       const chopTag = this.createKraftHangtag(
-        state.prepChopCount > 0
-          ? `连切 ${state.prepChopCount}/${neededChops}!`
-          : pickleEmpty
-            ? '切黄瓜!'
-            : '鲜切备菜',
-        92,
+        pickleEmpty ? '点切黄瓜!' : '鲜切备菜',
+        96,
         36,
-        state.prepChopCount > 0 || pickleEmpty ? 'gold' : 'normal',
+        pickleEmpty ? 'gold' : 'normal',
         0.03,
       );
       chopTag.position.set(r.w / 2, 232);

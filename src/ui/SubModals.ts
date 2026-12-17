@@ -672,9 +672,9 @@ export class ModalRouter {
       const pillH = 122;
       const pillGap = 10;
       const flowCards = [
-        { step: '① 点碗抓料挤酱', sub: '轻点粗陶碗加料\n点酱瓶淋满蒜酱', icon: 'food_tortilla' },
-        { step: '② 上滑卷起套袋', sub: '在卷饼垫向上轻滑\n卷紧热腾沙威玛', icon: 'food_wrap_meat_sleeved' },
-        { step: '③ 轻点飞送收银', sub: '点卷饼直飞顾客\n顺手点窗台收金币', icon: 'prop_coins' },
+        { step: '① 拍饼抓料挤酱', sub: '点空垫或左铲拍饼\n点陶碗抓料挤蒜酱', icon: 'food_tortilla' },
+        { step: '② 上滑/轻点卷起', sub: '上滑或轻点卷饼\n一步卷紧自动套袋', icon: 'food_wrap_meat_sleeved' },
+        { step: '③ 飞送出餐收银', sub: '点卷饼或点客出餐\n点收/横划连收金币', icon: 'prop_coins' },
       ];
       flowCards.forEach((fc, idx) => {
         const fx = 22 + idx * (pillW + pillGap);

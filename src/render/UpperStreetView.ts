@@ -69,6 +69,7 @@ export class UpperStreetView {
   private highlightedSlot: number | null = null;
   private lastRenderDigest = '';
   private lastCustomersSnapshot: Array<CustomerSlotState | null> = [];
+  private lastCoinPiles: StageState['coinPiles'] = [];
   private animClock = 0;
   private slotAnims: Array<{
     slotIdx: number;
@@ -237,41 +238,61 @@ export class UpperStreetView {
     const insertIdx = this.view.getChildIndex(this.fleeingBeggarLayer);
     this.view.addChildAt(hit, insertIdx);
 
-    // 2. Full-width wooden sill horizontal coin-sweep strip (`Y: 310..362`, horizontal drag >= 20px sweeps ALL piles for combo bonus!)
+    // 2. Unified Full-Width Wooden Sill Coin Tap + Horizontal Sweep Recognizer (`Y: 296..362`)
+    // Single tap on/near any coin stack reliably collects that stack (100% hit!); horizontal drag >= 22px sweeps ALL stacks for combo!
+    this.coinLayer.eventMode = 'none';
     const swipeHit = new Container();
     const swipeFill = new Graphics();
-    swipeFill.rect(0, 310, 750, 52).fill({ color: 0xffffff, alpha: 0.001 });
+    swipeFill.rect(0, 296, 750, 66).fill({ color: 0xffffff, alpha: 0.001 });
     swipeHit.addChild(swipeFill);
-    swipeHit.hitArea = new Rectangle(0, 310, 750, 52);
+    swipeHit.hitArea = new Rectangle(0, 296, 750, 66);
     swipeHit.eventMode = 'static';
     swipeHit.cursor = 'pointer';
-    let sillDownX: number | null = null;
+    let sillDownLocal: { x: number; y: number } | null = null;
     let sillSwept = false;
     swipeHit.on('pointerdown', (ev) => {
-      sillDownX = ev.global.x;
+      if (this.lastCoinPiles.length === 0) return;
+      sillDownLocal = this.view.toLocal(ev.global);
       sillSwept = false;
     });
     swipeHit.on('pointermove', (ev) => {
-      if (sillDownX !== null && !sillSwept && Math.abs(ev.global.x - sillDownX) >= 20) {
-        sillSwept = true;
-        this.callbacks.onSwipeCoins();
-      } else if (sillDownX === null && ev.buttons > 0) {
+      if (this.lastCoinPiles.length === 0) return;
+      if (sillDownLocal !== null && !sillSwept) {
+        const local = this.view.toLocal(ev.global);
+        if (Math.abs(local.x - sillDownLocal.x) >= 22) {
+          sillSwept = true;
+          this.callbacks.onSwipeCoins();
+        }
+      } else if (sillDownLocal === null && ev.buttons > 0) {
         this.callbacks.onSwipeCoins();
       }
     });
-    swipeHit.on('pointerup', () => {
-      if (!sillSwept && sillDownX !== null) {
-        this.callbacks.onSwipeCoins();
+    const finishSillTap = () => {
+      if (!sillSwept && sillDownLocal !== null && this.lastCoinPiles.length > 0) {
+        // Tapping the combo-sweep ribbon on the bottom front lip (`Y >= 338`) sweeps all piles!
+        if (this.lastCoinPiles.length >= 2 && sillDownLocal.y >= 338 && Math.abs(sillDownLocal.x - 375) <= 110) {
+          this.callbacks.onSwipeCoins();
+        } else {
+          let nearestId: number | undefined;
+          let nearestDist = 96;
+          for (const pile of this.lastCoinPiles) {
+            const cx = Math.round(92 + pile.xRatio * 566);
+            const dist = Math.abs(sillDownLocal.x - cx);
+            if (dist < nearestDist) {
+              nearestDist = dist;
+              nearestId = pile.id;
+            }
+          }
+          this.callbacks.onSwipeCoins(nearestId);
+        }
       }
-      sillDownX = null;
+      sillDownLocal = null;
       sillSwept = false;
-    });
-    swipeHit.on('pointerupoutside', () => {
-      sillDownX = null;
-      sillSwept = false;
-    });
-    const coinIdx = this.view.getChildIndex(this.coinLayer);
-    this.view.addChildAt(swipeHit, coinIdx);
+    };
+    swipeHit.on('pointerup', finishSillTap);
+    swipeHit.on('pointerupoutside', finishSillTap);
+    // Place ABOVE coinLayer so zero child sprites swallow or fight sill taps/swipes!
+    this.view.addChild(swipeHit);
   }
 
   /**
@@ -374,6 +395,7 @@ export class UpperStreetView {
   public sync(state: StageState, dt = 0.016): void {
     this.animClock += dt;
     this.lastCustomersSnapshot = state.customers;
+    this.lastCoinPiles = state.coinPiles;
 
     // 1. Left-Pillar Peeking Wool Thief + animated dashed steal-reach line to sill coins
     this.thiefLinkLayer.clear();
@@ -651,7 +673,14 @@ export class UpperStreetView {
         pin.addChild(bg);
       }
       const bTxt = new Text({
-        text: wantsHallGuardSnack ? '喂我吃!' : guardSleeping ? '睡着·拍醒!' : '驻守防盗',
+        text:
+          wantsHallGuardSnack && guardSleeping
+            ? '喂饼惊醒!'
+            : wantsHallGuardSnack
+              ? '喂我吃!'
+              : guardSleeping
+                ? '睡着·拍醒!'
+                : '驻守防盗',
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 12,
@@ -683,46 +712,14 @@ export class UpperStreetView {
     }
 
     // Stacked brass coins (`prop_coins`) resting physically on the top wooden sill (`Y: 330`)
-    // Single tap collects that 1 pile cleanly (1.0x); horizontal swipe >= 20px sweeps ALL piles for +10% / +25% combo!
+    // Pure visual layer — ALL sill taps & horizontal combo sweeps are cleanly handled by unified `swipeHit` above!
     const coinTex = this.atlases.getCraftSprite('prop_coins');
     state.coinPiles.forEach((pile, pIdx) => {
       const cx = Math.round(92 + pile.xRatio * 566);
       const cy = 330;
       const pNode = new Container();
       pNode.position.set(cx, cy);
-      pNode.eventMode = 'static';
-      pNode.cursor = 'pointer';
-      pNode.hitArea = new Rectangle(-32, -34, 64, 56);
-      let downX: number | null = null;
-      let sweptAll = false;
-      pNode.on('pointerdown', (ev) => {
-        ev.stopPropagation();
-        downX = ev.global.x;
-        sweptAll = false;
-      });
-      pNode.on('pointermove', (ev) => {
-        if (downX !== null && !sweptAll && Math.abs(ev.global.x - downX) >= 20) {
-          ev.stopPropagation();
-          sweptAll = true;
-          downX = null;
-          this.callbacks.onSwipeCoins();
-        }
-      });
-      pNode.on('pointerup', (ev) => {
-        ev.stopPropagation();
-        if (!sweptAll && downX !== null) {
-          this.callbacks.onSwipeCoins(pile.id);
-        }
-        downX = null;
-        sweptAll = false;
-      });
-      pNode.on('pointerupoutside', () => {
-        if (downX !== null && !sweptAll) {
-          this.callbacks.onSwipeCoins();
-        }
-        downX = null;
-        sweptAll = false;
-      });
+      pNode.eventMode = 'none';
 
       const sh = new Graphics();
       sh.ellipse(0, 8, 22, 6).fill({ color: 0x160d08, alpha: 0.36 });
@@ -769,34 +766,29 @@ export class UpperStreetView {
       this.coinLayer.addChild(pNode);
     });
 
-    // V8 L3.3 Combo Coin-Sweep Ribbon Badge when 2+ coin piles sit on the sill (`横扫×2 +10%!` / `横扫×3 暴击+25%!`)
+    // V8.2 Combo Coin-Sweep Ribbon nested cleanly on the LOWER front walnut sill lip (`Y = 348`) so it NEVER blocks `+54` above coins!
     if (state.coinPiles.length >= 2) {
       const n = state.coinPiles.length;
       const isCrit = n >= 3;
       const badge = new Container();
-      badge.position.set(375, 294);
-      badge.eventMode = 'static';
-      badge.cursor = 'pointer';
-      badge.on('pointerdown', (ev) => {
-        ev.stopPropagation();
-        this.callbacks.onSwipeCoins();
-      });
-      const bw = isCrit ? 168 : 136;
+      badge.position.set(375, 348);
+      badge.eventMode = 'none';
+      const bw = isCrit ? 174 : 146;
       const bg = new Graphics();
-      bg.roundRect(-bw / 2, -13, bw, 26, 8)
+      bg.roundRect(-bw / 2, -11, bw, 22, 7)
         .fill({ color: isCrit ? 0xb45309 : 0xfae7b8, alpha: 0.96 })
-        .stroke({ color: isCrit ? 0xfde047 : 0x8f5b28, width: 1.8 });
+        .stroke({ color: isCrit ? 0xfde047 : 0x5c3a1e, width: 1.6 });
       const bTxt = new Text({
-        text: isCrit ? `一划连收×${n} 暴击+25%!` : `一划连收×${n} +10%!`,
+        text: isCrit ? `横划连收×${n} 暴击+25%!` : `横划连收×${n} +10%!`,
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: '900',
           fill: isCrit ? 0xfef9c3 : CRAFT_PALETTE.espresso,
         },
       });
       bTxt.anchor.set(0.5);
-      fitTextWidth(bTxt, bw - 14);
+      fitTextWidth(bTxt, bw - 12);
       badge.addChild(bg, bTxt);
       this.coinLayer.addChild(badge);
     }
@@ -907,11 +899,11 @@ export class UpperStreetView {
     const b = this.getCustomerSlotBounds(slotCount, cust.slotIndex);
     const centerX = Math.round(b.x + b.w / 2);
 
-    // 1. Standing Half-Body Needle-Felted Wool Character (waist sits cleanly behind wooden sill Y=328; varied neighborhood cast for regular customers!)
+    // 1. Standing Half-Body Needle-Felted Wool Character — guarantee distinct characters across left/center/right slots (ZERO 3-clone windows!)
     const regularPool = ['char_cust_regular', 'char_cust_office', 'char_cust_vip_lady'] as const;
     const charKey =
       cust.npcId === 'NPC_CUST_REGULAR'
-        ? regularPool[(cust.customerId + cust.slotIndex) % regularPool.length]!
+        ? regularPool[(cust.slotIndex + Math.floor(cust.customerId / 3)) % regularPool.length]!
         : (NPC_CHAR_KEY[cust.npcId] ?? 'char_cust_regular');
     const cTex = this.atlases.getCraftSprite(charKey);
     let charSp: Sprite | null = null;
@@ -1146,7 +1138,8 @@ export class UpperStreetView {
 
     if (freshBonusPct > 0) {
       const seal = new Container();
-      seal.position.set(centerX + ticketW / 2 - 10, ticketY + 12);
+      // Place top-left above wrap icon so it NEVER overlaps the dish title on the right!
+      seal.position.set(centerX - ticketW / 2 + 12, ticketY + 11);
       const sg = new Graphics();
       sg.circle(0, 0, 14).fill({ color: 0xb91c1c }).stroke({ color: 0xfde047, width: 1.8 });
       const stxt = new Text({

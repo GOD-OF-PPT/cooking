@@ -18,7 +18,11 @@ import {
 import type { CoopNetworkSession } from '@net/CoopClient';
 import { StageSimulation, type StageConfig } from '@sim/StageSimulation';
 import type { SideServeKind } from '@sim/WorkbenchVisibility';
-import { findMatchingCustomerSlots, isWrapMismatchedForAllCustomers } from '@sim/WrapAssembly';
+import {
+  evaluateWrapDelivery,
+  findMatchingCustomerSlots,
+  isWrapMismatchedForAllCustomers,
+} from '@sim/WrapAssembly';
 import type { OldManDuty, SimCommand, SimEvent, StageOutcome, WorkbenchTrays } from '@sim/types';
 import {
   CRAFT_FONT,
@@ -633,7 +637,7 @@ export class StageScene {
 
   private renderSpeedToggleButton(): void {
     this.speedBtnContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const w = 84;
+    const w = 90;
     const h = 48;
     const mult = this.speedMultiplier;
     const txtColor = mult === 2 ? 0xfbf7ee : CRAFT_PALETTE.espresso;
@@ -661,18 +665,18 @@ export class StageScene {
         : mult === 2
           ? '2x 极速'
           : mult === 1.5
-            ? '1.5x 速'
+            ? '1.5x 加速'
             : '1x 常速',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 13.5,
+        fontSize: 14,
         fontWeight: '900',
         fill: txtColor,
       },
     });
     lbl.anchor.set(0.5);
     lbl.position.set(w / 2, h / 2);
-    fitTextWidth(lbl, w - 26);
+    fitTextWidth(lbl, w - 14);
     this.speedBtnContainer.addChild(lbl);
   }
 
@@ -709,59 +713,59 @@ export class StageScene {
     this.audio.setBgmSpeedMultiplier(this.speedMultiplier);
     this.hudLayer.addChild(this.speedBtnContainer);
 
-    // Stitched linen score + timer plaque (`X: 214..544`, 100% clear of WeChat capsule `554..734`!)
-    const infoSlice = createCraftNineSlice('ui_btn_linen', 330, 54, 0.22);
+    // Stitched linen score + timer plaque (`X: 218..544`, 100% clear of speed button & WeChat capsule `554..734`!)
+    const infoSlice = createCraftNineSlice('ui_btn_linen', 326, 54, 0.22);
     if (infoSlice) {
-      infoSlice.position.set(214, 11);
+      infoSlice.position.set(218, 11);
       this.hudLayer.addChild(infoSlice);
     }
     const infoCard = new Graphics();
     if (!infoSlice) {
       infoCard
-        .roundRect(214, 11, 330, 54, 10)
+        .roundRect(218, 11, 326, 54, 10)
         .fill({ color: CRAFT_PALETTE.linen })
         .stroke({ color: CRAFT_PALETTE.kraftEdge, width: 2.2 });
-      drawDashedRect(infoCard, 219, 16, 320, 44, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
+      drawDashedRect(infoCard, 223, 16, 316, 44, CRAFT_PALETTE.stitchRed, 6, 4, 1.1);
     }
-    drawCraftIcon(infoCard, 'coin', 238, 38, 20, CRAFT_PALETTE.espresso);
-    drawCraftIcon(infoCard, 'clock', 396, 38, 19, CRAFT_PALETTE.terracottaDark);
+    drawCraftIcon(infoCard, 'coin', 240, 38, 20, CRAFT_PALETTE.espresso);
+    drawCraftIcon(infoCard, 'clock', 378, 38, 19, CRAFT_PALETTE.terracottaDark);
     this.hudLayer.addChild(infoCard);
 
     this.scoreText = new Text({
       text: '0 / 300',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 19,
+        fontSize: 18.5,
         fontWeight: '900',
         fill: CRAFT_PALETTE.espresso,
       },
     });
     this.scoreText.anchor.set(0, 0.5);
-    this.scoreText.position.set(255, 38);
+    this.scoreText.position.set(256, 38);
 
     this.timerText = new Text({
       text: '02:30',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 19,
+        fontSize: 18.5,
         fontWeight: '900',
         fill: CRAFT_PALETTE.terracottaDark,
       },
     });
     this.timerText.anchor.set(0, 0.5);
-    this.timerText.position.set(412, 38);
+    this.timerText.position.set(394, 38);
 
     this.comboText = new Text({
       text: '',
       style: {
         fontFamily: CRAFT_FONT,
-        fontSize: 15,
+        fontSize: 13.5,
         fontWeight: '900',
         fill: CRAFT_PALETTE.terracotta,
       },
     });
     this.comboText.anchor.set(1, 0.5);
-    this.comboText.position.set(531, 38);
+    this.comboText.position.set(530, 38);
 
     this.hudLayer.addChild(this.scoreText, this.timerText, this.comboText);
   }
@@ -1002,8 +1006,8 @@ export class StageScene {
         }
       }
 
-      // 4. Quick upward flick released mid-air on a rolled wrap -> direction-aware customer serve!
-      if (payload.kind === 'wrap' && startLocal && startLocal.y - local.y >= 44) {
+      // 4. Quick upward flick released mid-air on a rolled wrap -> smart aim (never misfire straight-upward flick to wrong middle customer!)
+      if (payload.kind === 'wrap' && startLocal && startLocal.y - local.y >= 40) {
         const slotIdx: -1 | 0 | 1 =
           payload.source === 'active' ? -1 : payload.source === 'staging0' ? 0 : 1;
         const wrap =
@@ -1017,19 +1021,20 @@ export class StageScene {
           if (wrap.burned || (isMistake && match.bestServeSlot === null && Math.abs(local.x - omPos.x) < 220)) {
             this.feedWrapToOldManWithVfx(slotIdx);
           } else {
-            // V8 L1.5: Aim toward the customer column matching the flick X coordinate if that customer wants a wrap!
-            const aimSlot = this.upperView.findSlotAtScreenPos(
-              this.sim.state.customers.length,
-              local.x,
-              220,
-            );
+            // Only force a specific lateral column when player intentionally flicked diagonally (`|dx| >= 75`) toward a compatible customer!
+            const lateralDx = Math.abs(local.x - startLocal.x);
+            const aimSlot =
+              lateralDx >= 75
+                ? this.upperView.findSlotAtScreenPos(this.sim.state.customers.length, local.x, 220)
+                : null;
             const aimCust = aimSlot !== null ? this.sim.state.customers[aimSlot] : null;
-            if (
-              aimSlot !== null &&
+            const aimOrder = aimCust?.items.find((it) => it.kind === 'wrap' && !it.fulfilled);
+            const aimAcceptable =
               aimCust &&
               aimCust.phase === 'WAITING' &&
-              aimCust.items.some((it) => it.kind === 'wrap' && !it.fulfilled)
-            ) {
+              aimOrder &&
+              evaluateWrapDelivery(wrap, aimOrder, aimCust.strictAccuracy).verdict !== 'rejected';
+            if (aimSlot !== null && aimAcceptable) {
               this.dispatchCommand({
                 type: 'WB_SERVE_WRAP',
                 customerSlot: aimSlot,
@@ -1247,12 +1252,15 @@ export class StageScene {
         : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     this.comboText.text =
       st.hearthFeverTimer > 0
-        ? `狂热×1.5`
+        ? `狂热!`
         : st.combo >= 2
           ? `x${st.combo}`
           : st.rushHourActive
-            ? `高峰狂潮!`
+            ? `高峰!`
             : '';
+    if (this.comboText.text) {
+      fitTextWidth(this.comboText, 58);
+    }
 
     const isCrisisHint =
       st.activeTutorial &&
@@ -1396,7 +1404,7 @@ export class StageScene {
       height: 58,
       variant: 'linen',
       fontSize: 20,
-      onTap: () => this.callbacks.onReplay(this.config),
+      onTap: () => this.callbacks.onReplay({ ...this.config, skipPreShift: true }),
     });
     replayBtn.position.set(0, 594);
     shell.content.addChild(replayBtn);
@@ -1482,7 +1490,7 @@ export class StageScene {
       nextLevel: nextLvl,
       hasAffordableUpgrade,
       onPlayNext: (nextId) => this.callbacks.onPlayNextLevel(nextId),
-      onReplay: () => this.callbacks.onReplay(this.config),
+      onReplay: () => this.callbacks.onReplay({ ...this.config, skipPreShift: true }),
       onOpenWorkshop: () => this.callbacks.onExitToWorkshop(),
       onOpenLeaderboard: () => this.openStageLeaderboardModal(),
       onExitToHome: () => this.callbacks.onExitToHome(),

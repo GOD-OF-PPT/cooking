@@ -414,7 +414,7 @@ export function grantOldManSnackBuff(
   ai.speedBuffTimer = 12.0;
   if (state) {
     state.oldManSleeping = false;
-    state.oldManAwakeTimer = mods?.oldManTrained ? 26.0 : 14.0;
+    state.oldManAwakeTimer = mods?.oldManTrained ? 36.0 : 22.0;
   }
   events.push({ type: 'SFX', cue: 'SFX_OLDMAN_MUNCH' });
   events.push({

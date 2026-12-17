@@ -1237,11 +1237,8 @@ describe('V6 Mature Dual-Core Gameplay: 3-Tier Bowls, Brass Sear Dial, Old Man D
       false,
     );
 
-    // V8 L1.3 Empty mayo bottle (`trays.mayo = 0`) at Lv0 -> 1st pump shakes (1/2), 2nd pump refills (10 -> 9) AND drizzles mayo!
+    // V8.2 L1.3 Empty mayo bottle (`trays.mayo = 0`) refills (+10 -> 9) AND drizzles mayo in 1 tap!
     sim.state.workbench.trays.mayo = 0;
-    sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
-    expect(sim.state.workbench.trays.mayo).toBe(0);
-    expect(sim.state.saucePumpCount).toBe(1);
     sim.dispatch({ type: 'WB_DRIZZLE_SAUCE', tray: 'mayo' });
     expect(sim.state.workbench.trays.mayo).toBe(9);
     expect((sim.state.workbench.activeWrap!.bitmask & WrapBit.MAYO) !== 0).toBe(true);
@@ -1334,7 +1331,7 @@ describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 T
     expect(sim.state.workbench.freshTrays.meat).toBeGreaterThanOrEqual(3);
   });
 
-  it('L1.3 3-Chop tactile prep (1/3 -> 2/3 -> 3/3) & UPG_TOP_01 / UPG_TOP_02 reduction ladder', () => {
+  it('L1.3 V8.2 tactile prep (2-tap empty bowl, 1-tap Bay 2 cutting board) & UPG_TOP_01 / UPG_TOP_02 reduction ladder', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -1345,22 +1342,27 @@ describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 T
     sim.state.workbench.trays.pickle = 0;
     sim.state.workbench.freshTrays.pickle = 0;
 
-    // Lv0 requires 3 chops via empty bowl or Bay 2 Cutting Board (`BAY_CHOP_PREP`)
-    sim.dispatch({ type: 'BAY_CHOP_PREP', tray: 'pickle' });
-    expect(sim.state.prepChopCount).toBe(1);
-    expect(sim.state.workbench.trays.pickle).toBe(0);
+    // Lv0 empty bowl (`WB_TAP_TRAY`) refills +6 (4 fresh) in 2 quick taps
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
-    expect(sim.state.prepChopCount).toBe(2);
+    expect(sim.state.prepChopCount).toBe(1);
     expect(sim.state.workbench.trays.pickle).toBe(0);
     sim.dispatch({ type: 'WB_TAP_TRAY', tray: 'pickle' });
     expect(sim.state.prepChopCount).toBe(0);
     expect(sim.state.workbench.trays.pickle).toBe(6);
     expect(sim.state.workbench.freshTrays.pickle).toBe(4);
 
-    // UPG_TOP_01 reduces chops to 2; UPG_TOP_02 reduces chops & sauce pumps to 1!
+    // Bay 2 Cutting Board (`BAY_CHOP_PREP`) chops +6 fresh pickles in 1 tap!
+    sim.state.workbench.trays.pickle = 0;
+    sim.state.workbench.freshTrays.pickle = 0;
+    sim.dispatch({ type: 'BAY_CHOP_PREP', tray: 'pickle' });
+    expect(sim.state.prepChopCount).toBe(0);
+    expect(sim.state.workbench.trays.pickle).toBe(6);
+    expect(sim.state.workbench.freshTrays.pickle).toBe(4);
+
+    // UPG_TOP_01 & UPG_TOP_02 reduce empty-bowl refill taps to 1!
     const { catalog: c1, store: s1 } = makeFreshSave(['UPG_TOP_01']);
     const simLv1 = new StageSimulation(c1, s1.getState(), { mode: 'campaign', levelId: '1-1', seed: 805 });
-    expect(simLv1.mods.toppingTapsNeeded).toBe(2);
+    expect(simLv1.mods.toppingTapsNeeded).toBe(1);
 
     const { catalog: c2, store: s2 } = makeFreshSave(['UPG_TOP_01', 'UPG_TOP_02']);
     const simLv2 = new StageSimulation(c2, s2.getState(), { mode: 'campaign', levelId: '1-1', seed: 806 });
@@ -1370,7 +1372,7 @@ describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 T
     expect(simLv2.state.workbench.trays.pickle).toBe(6);
   });
 
-  it('L2 Drowsy Red-Fez Old Man falls asleep after 14s, pauses auto-work, wakes on WAKE_OLDMAN or snack feed', () => {
+  it('L2 Drowsy Red-Fez Old Man falls asleep after 22s, pauses auto-work, wakes on WAKE_OLDMAN or snack feed', () => {
     const { catalog, store } = makeFreshSave();
     const sim = new StageSimulation(catalog, store.getState(), {
       mode: 'campaign',
@@ -1378,11 +1380,11 @@ describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 T
       seed: 807,
     });
     sim.state.countdownTimer = 0;
-    expect(sim.state.oldManAwakeTimer).toBe(14.0);
+    expect(sim.state.oldManAwakeTimer).toBe(22.0);
     expect(sim.state.oldManSleeping).toBe(false);
 
-    // Tick 14.5s -> Old Man nods off Zzz!
-    for (let i = 0; i < 145; i++) sim.tick(0.1);
+    // Tick 22.5s -> Old Man nods off Zzz!
+    for (let i = 0; i < 225; i++) sim.tick(0.1);
     expect(sim.state.oldManSleeping).toBe(true);
 
     // While sleeping, draining meat bowl & ticking 6s produces ZERO auto-shave!
@@ -1391,10 +1393,10 @@ describe('V8 Five-Layer Gameplay Architecture (L1 Craft, L2 Drowsy Old Man, L3 T
     for (let i = 0; i < 60; i++) sim.tick(0.1);
     expect(sim.state.workbench.trays.meat).toBe(0);
 
-    // WAKE_OLDMAN immediately wakes him & restores 14s stamina -> resumes carving!
+    // WAKE_OLDMAN immediately wakes him & restores 22s stamina -> resumes carving!
     sim.dispatch({ type: 'WAKE_OLDMAN' });
     expect(sim.state.oldManSleeping).toBe(false);
-    expect(sim.state.oldManAwakeTimer).toBe(14.0);
+    expect(sim.state.oldManAwakeTimer).toBe(22.0);
     for (let i = 0; i < 30; i++) sim.tick(0.1);
     expect(sim.state.workbench.trays.meat).toBeGreaterThan(0);
 

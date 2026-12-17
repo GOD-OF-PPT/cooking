@@ -1069,7 +1069,10 @@ export class HomeScreen {
         spring.targetY = -3;
       }
     });
-    node.on('pointerout', () => releaseVisual(false));
+    node.on('pointerout', () => {
+      // Never clear an active press on pointerout (prevents button press-shrink from swallowing taps!)
+      if (!isDown) releaseVisual(false);
+    });
     node.on('pointerdown', (ev) => {
       isDown = true;
       this.audio.unlockOnGesture();

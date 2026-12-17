@@ -626,34 +626,36 @@ export class WorkbenchView {
         bowl.addChild(xMark);
       }
 
-      // Swinging twine-tied kraft `补料!` hangtag over the front walnut shelf lip when an unlocked bowl hits 0
+      // Compact kraft hangtag perched cleanly on the bowl front rim (`y = 44`, NEVER overlapping the White Sauce bottle nozzle below!)
       if (isUnlocked && stock <= 0) {
         const twine = new Graphics();
         twine
-          .moveTo(0, 28)
-          .quadraticCurveTo(6, 44, 2, 54)
-          .stroke({ color: 0xd9c3a3, width: 2.2, alpha: 0.9 });
+          .moveTo(0, 16)
+          .quadraticCurveTo(4, 24, 1, 30)
+          .stroke({ color: 0xd9c3a3, width: 2.0, alpha: 0.9 });
         bowl.addChild(twine);
 
         const tagHolder = new Container();
-        tagHolder.position.set(2, 68);
-        tagHolder.rotation = -0.055;
+        tagHolder.position.set(2, 44);
+        tagHolder.rotation = -0.045;
+        const tw = 96;
+        const th = 42;
         const tagTex = this.atlases.getCraftSprite('ui_tag_refill');
         if (tagTex) {
           const tsp = new Sprite(tagTex);
           tsp.anchor.set(0.5);
-          tsp.width = 104;
-          tsp.height = 56;
+          tsp.width = tw;
+          tsp.height = th;
           tagHolder.addChild(tsp);
         } else {
           const fb = new Graphics();
-          fb.roundRect(-48, -22, 96, 44, 6)
+          fb.roundRect(-tw / 2, -th / 2, tw, th, 6)
             .fill({ color: CRAFT_PALETTE.kraft })
             .stroke({ color: CRAFT_PALETTE.espresso, width: 1.8 });
           tagHolder.addChild(fb);
         }
 
-        const neededChops = Math.max(1, Math.min(3, this.mods.toppingTapsNeeded));
+        const neededChops = Math.max(1, Math.min(2, this.mods.toppingTapsNeeded));
         const isChopTray =
           meta.key === 'pickle' || meta.key === 'tomatoOnion' || meta.key === 'cheese';
         const tagText =
@@ -662,22 +664,22 @@ export class WorkbenchView {
             : meta.key === 'fries'
               ? '炸薯!'
               : isChopTray && state.prepTargetTray === meta.key && state.prepChopCount > 0
-                ? `切 ${state.prepChopCount}/${neededChops}!`
+                ? `切 ${state.prepChopCount}/${neededChops}`
                 : isChopTray && neededChops > 1
-                  ? '连切补料!'
+                  ? '点切补料'
                   : '补料!';
         const tTxt = new Text({
           text: tagText,
           style: {
             fontFamily: CRAFT_FONT,
-            fontSize: tagText.length > 4 ? 14.5 : 17,
+            fontSize: tagText.length > 3 ? 13.5 : 15.5,
             fontWeight: '900',
             fill: CRAFT_PALETTE.espresso,
           },
         });
         tTxt.anchor.set(0.5);
-        tTxt.position.set(4, 1);
-        fitTextWidth(tTxt, 82);
+        tTxt.position.set(Math.round(tw * 0.09), 0);
+        fitTextWidth(tTxt, Math.round(tw * 0.68));
         tagHolder.addChild(tTxt);
         bowl.addChild(tagHolder);
         this.bowlTags.set(meta.key, tagHolder);
@@ -820,24 +822,14 @@ export class WorkbenchView {
       this.row2Layer.addChild(frontWall);
     }
 
-    // Crisp named stock labels (`白酱 ×12` / `摇瓶 1/2!` / `连摇补酱`) on front plank lip ONLY for unlocked sauces
-    const neededPumps = this.mods.toppingTapsNeeded <= 1 ? 1 : 2;
+    // Crisp named stock labels (`白酱 ×12` / `点此补酱`) on front plank lip ONLY for unlocked sauces
     FIXED_THREE_SAUCES.forEach((meta, idx) => {
       if (!unlockedWrapSet.has(meta.key)) return;
       const stock = state.workbench.trays[meta.key];
       const isInfinite = meta.key === 'pomegranate' && this.mods.pomegranateInfinite;
       const isEmpty = !isInfinite && stock <= 0;
-      const pumpingThis = isEmpty && state.saucePumpTarget === meta.key && state.saucePumpCount > 0;
       const lbl = new Text({
-        text: pumpingThis
-          ? `摇瓶 ${state.saucePumpCount}/${neededPumps}!`
-          : isEmpty
-            ? neededPumps > 1
-              ? '连摇补酱'
-              : '点此补酱'
-            : isInfinite
-              ? `${meta.label} ∞`
-              : `${meta.label} ×${stock}`,
+        text: isEmpty ? '点此补酱' : isInfinite ? `${meta.label} ∞` : `${meta.label} ×${stock}`,
         style: {
           fontFamily: CRAFT_FONT,
           fontSize: 13,
@@ -936,6 +928,7 @@ export class WorkbenchView {
     sh.ellipse(4, 20, 80, 50).fill({ color: 0x100804, alpha: 0.44 });
     pitaBoard.addChild(sh);
 
+    const pitaStock = state.workbench.trays.tortilla;
     const paddleTex = this.atlases.getCraftSprite('prop_flatbread_board');
     if (paddleTex) {
       const psp = new Sprite(paddleTex);
@@ -943,6 +936,10 @@ export class WorkbenchView {
       const pr = paddleTex.width / Math.max(1, paddleTex.height);
       psp.width = 188;
       psp.height = Math.round(188 / pr);
+      if (pitaStock <= 0) {
+        psp.tint = 0x8a725c;
+        psp.alpha = 0.48;
+      }
       pitaBoard.addChild(psp);
     } else {
       const pitaTex = this.atlases.getCraftSprite('food_tortilla');
@@ -951,11 +948,25 @@ export class WorkbenchView {
         sp.anchor.set(0.5);
         sp.width = 124;
         sp.height = 124;
+        if (pitaStock <= 0) sp.alpha = 0.35;
         pitaBoard.addChild(sp);
       }
     }
-    // V8.1 Wooden Flatbread Paddle Stack Counter (`拍饼 ×8` when mat empty -> `×7` when mat occupied, or `点此补饼!`)
-    const pitaStock = state.workbench.trays.tortilla;
+    if (pitaStock <= 0) {
+      const emptyBanner = new Graphics();
+      emptyBanner
+        .roundRect(-64, -15, 128, 30, 8)
+        .fill({ color: 0xfae7b8, alpha: 0.96 })
+        .stroke({ color: 0x991b1b, width: 1.8 });
+      const eTxt = new Text({
+        text: '空栈 · 点补+8',
+        style: { fontFamily: CRAFT_FONT, fontSize: 13, fontWeight: '900', fill: 0x8b1e16 },
+      });
+      eTxt.anchor.set(0.5);
+      fitTextWidth(eTxt, 114);
+      pitaBoard.addChild(emptyBanner, eTxt);
+    }
+    // V8.2 Wooden Flatbread Paddle Stack Counter (`拍饼 ×8` when mat empty -> `×7` when mat occupied, or `点此补饼!`)
     const matEmpty = !state.workbench.activeWrap;
     const isFlashingPaddle = this.flashTray === 'tortilla';
     const pitaLabel =
@@ -1116,7 +1127,7 @@ export class WorkbenchView {
 
       const promptTab = new Container();
       promptTab.position.set(cx, cy + 4);
-      const pw = 158;
+      const pw = 172;
       const ph = 46;
       const pSh = new Graphics();
       pSh.roundRect(-pw / 2 + 2, -ph / 2 + 4, pw, ph - 2, 8).fill({ color: 0x160d08, alpha: 0.28 });
@@ -1140,14 +1151,14 @@ export class WorkbenchView {
         text: '点此 / 左铲拍饼',
         style: {
           fontFamily: CRAFT_FONT,
-          fontSize: 15.5,
+          fontSize: 15,
           fontWeight: '900',
           fill: this.flashTray === 'tortilla' ? 0x8b1e16 : CRAFT_PALETTE.espresso,
         },
       });
       pTxt.anchor.set(0.5);
-      pTxt.position.set(4, 0);
-      fitTextWidth(pTxt, pw - 22);
+      pTxt.position.set(Math.round(pw * 0.09), 0);
+      fitTextWidth(pTxt, Math.round(pw * 0.68));
       promptTab.addChild(pTxt);
       mat.addChild(promptTab);
       this.matActionTabNode = promptTab;
@@ -1208,8 +1219,9 @@ export class WorkbenchView {
         style: { fontFamily: CRAFT_FONT, fontSize: 13.5, fontWeight: '900', fill: textColor },
       });
       txt.anchor.set(0.5);
-      txt.position.set(4, 0);
-      fitTextWidth(txt, w - 22);
+      // Offset neatly right of the left-side brass eyelet grommet on `ui_tag_refill`!
+      txt.position.set(Math.round(w * 0.09), 0);
+      fitTextWidth(txt, Math.round(w * 0.68));
       tab.addChild(txt);
       tab.eventMode = 'static';
       tab.cursor = 'pointer';
@@ -1279,12 +1291,12 @@ export class WorkbenchView {
         this.matActionTabNode = isMistakeWrap ? feedTab : rollTab;
         this.matActionBaseY = baseY;
       } else {
-        const multiCustomerTriage = waitingWrapCustCount >= 2 && !this.mods.wrapAutoPackage;
+        void waitingWrapCustCount;
         const rightTab = wantsGrillNow
           ? buildMatPullTab(
               mz.w - 74,
               baseY,
-              122,
+              128,
               42,
               '送压烤铁板 ↑',
               0xffe498,
@@ -1294,22 +1306,12 @@ export class WorkbenchView {
           : buildMatPullTab(
               mz.w - 74,
               baseY,
-              124,
+              128,
               42,
-              hasMatchingCustomer
-                ? multiCustomerTriage
-                  ? '点选上方顾客 ↑'
-                  : '点客/上甩飞送 ↑'
-                : '等客来飞送',
+              hasMatchingCustomer ? '飞送出餐 ↑' : '等客来飞送',
               hasMatchingCustomer ? 0xffe896 : 0xf2dfc0,
               CRAFT_PALETTE.espresso,
-              () => {
-                if (multiCustomerTriage && hasMatchingCustomer) {
-                  this.callbacks.onSelectCustomerHint?.();
-                } else {
-                  this.callbacks.onAutoServeWrap('active');
-                }
-              },
+              () => this.callbacks.onAutoServeWrap('active'),
             );
         mat.addChild(rightTab);
         this.matActionTabNode = rightTab;
@@ -1337,7 +1339,7 @@ export class WorkbenchView {
           consumed = true;
           downPos = null;
           this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
-        } else if (dyUp >= 24 && Math.abs(dx) < 64 && wrap.bitmask !== 0) {
+        } else if (dyUp >= 20 && Math.abs(dx) < 68 && wrap.bitmask !== 0) {
           consumed = true;
           downPos = null;
           this.triggerWrapBounce(1.3);
@@ -1348,7 +1350,7 @@ export class WorkbenchView {
           this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
         }
       } else if (dist >= 20) {
-        // Rolled wrap: smoothly enter real drag in ANY direction (including straight upward to Old Man, Grill, or Customer!)
+        // Rolled wrap: smoothly enter real drag in ANY direction (to Customer, Grill, or Old Man!)
         consumed = true;
         downPos = null;
         this.callbacks.onDragStartItem({ kind: 'wrap', source: 'active' }, ev.global.x, ev.global.y);
@@ -1359,24 +1361,16 @@ export class WorkbenchView {
         if (wrap.burned || isRolledUnmatchedMistake) {
           this.callbacks.onFeedOldMan(-1);
         } else if (wrap.rolled) {
+          // V8.2 Zero-Nag Serving: tapping rolled wrap serves matching customer immediately (tapping any customer directly still overrides!)
           if (wantsGrillNow) {
             this.callbacks.onSendToGrill(-1);
-          } else if (waitingWrapCustCount >= 2 && !this.mods.wrapAutoPackage) {
-            // V8 L1.5 Player-Chosen Customer Triage: prompt player to pick target customer or flick toward them!
-            this.triggerWrapBounce(0.8);
-            this.callbacks.onSelectCustomerHint?.();
           } else {
             this.callbacks.onAutoServeWrap('active');
           }
         } else if (wrap.bitmask !== 0) {
-          if (this.mods.wrapAutoRoll) {
-            this.triggerWrapBounce(1.3);
-            this.callbacks.onSwipeRoll();
-          } else {
-            // V8 L1.4 True Upward Roll-Swipe: Lv0 single-tap gently nudges the upward roll tab instead of auto-rolling!
-            this.triggerWrapBounce(0.75);
-            this.callbacks.onRollGestureHint?.();
-          }
+          // V8.2 Harmonious Roll: BOTH upward swipe AND tapping the filled open wrap smoothly roll & sleeve!
+          this.triggerWrapBounce(1.3);
+          this.callbacks.onSwipeRoll();
         }
       }
       downPos = null;
